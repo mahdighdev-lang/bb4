@@ -7,10 +7,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bb4.api import items, projects, search
+from bb4.api import folders, items, projects, search
 from bb4.config import REPO_ROOT, get_db_path
 from bb4.db import connect, migrate
-from bb4.repositories import NotFoundError, ValidationError
+from bb4.repositories import ConflictError, NotFoundError, ValidationError
 
 # Only answer requests addressed to the local machine (blocks DNS rebinding).
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
@@ -47,11 +47,15 @@ def create_app(
     async def _invalid(_: Request, exc: ValidationError):
         return JSONResponse(status_code=422, content={"detail": str(exc)})
 
+    @app.exception_handler(ConflictError)
+    async def _conflict(_: Request, exc: ConflictError):
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
+
     @app.get("/api/health", tags=["meta"])
     def health():
         return {"status": "ok"}
 
-    for module in (projects, items, search):
+    for module in (projects, items, search, folders):
         app.include_router(module.router, prefix="/api")
 
     # Serve the built UI (npm run build) so one process runs everything.

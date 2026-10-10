@@ -1,4 +1,6 @@
-import type { NextAction, Note, Project, SearchResult, Status } from "./types";
+import type {
+  FileHit, Folder, NextAction, Note, Project, ScanReport, SearchResult, Status,
+} from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -77,4 +79,16 @@ export const api = {
 
   search: (q: string, signal?: AbortSignal) =>
     request<SearchResult[]>(`/search?q=${encodeURIComponent(q)}&limit=8`, { signal }),
+  searchFiles: (q: string, signal?: AbortSignal) =>
+    request<FileHit[]>(`/files/search?q=${encodeURIComponent(q)}&limit=5`, { signal }),
+
+  listFolders: () => request<Folder[]>("/folders"),
+  /** Records permission only; nothing is read until a scan. */
+  grantFolder: (path: string, projectId: number | null = null) =>
+    request<Folder>("/folders", json("POST", { path, project_id: projectId })),
+  linkFolder: (id: number, projectId: number | null) =>
+    request<Folder>(`/folders/${id}`, json("PATCH", { project_id: projectId })),
+  /** Removes access and the index; the files on disk are never touched. */
+  revokeFolder: (id: number) => request<void>(`/folders/${id}`, { method: "DELETE" }),
+  scanFolder: (id: number) => request<ScanReport>(`/folders/${id}/scan`, { method: "POST" }),
 };

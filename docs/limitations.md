@@ -31,6 +31,24 @@ in code; the rest are accepted for now or scheduled.
 | Deleted-project snapshots in `data/deleted/` are never pruned | Accepted deliberately: they are user data, tiny, and only a person should discard them |
 | No desktop packaging | Out of scope for this milestone |
 
+## File indexing (Milestone 2)
+| Limitation | Status |
+|---|---|
+| Indexing a folder could read secrets or leave the granted tree | **Mitigated**: secret-looking names never opened, text allow-list, links never followed, protected locations and BB4's own data dir refused (all tested) |
+| A flaky/disconnected drive could wipe the index | **Mitigated**: unreachable folder or capped scan keeps existing entries |
+| Revoking or re-scanning huge folders was O(n²) | **Mitigated**: FTS rowid == file id (1,500-file scan + revoke tested) |
+| Granting by accident | **Mitigated**: confirmation dialog stating exactly what will happen; revoke is one click and non-destructive |
+| Indexed text is stored in the database (and in older backups) | **Open, by design**: DB is not encrypted. Use Stop access to remove the live index; delete old files in `data/backups/` manually if needed. Encryption at rest is a future decision |
+| Index goes stale until the next scan | Accepted: on-demand scans only; no file watcher. UI shows last-scanned time |
+| Scan blocks its request (max 60 s / 20,000 files, then reports `truncated`) | Accepted: personal-scale folders; background jobs would add a job system |
+| Only plain-text types; no PDF/Office/images; files over 1 MB skipped, 200k chars indexed | Accepted for this milestone (text extraction is a separate feature) |
+| Network (UNC) paths, drive roots and whole home folder cannot be granted | By design |
+| Folder path must be typed/pasted (a browser cannot reveal real paths) | Accepted; a native picker comes with desktop packaging |
+| File results can only be copied, not opened | By design: opening apps is OS automation (explicitly out of scope) |
+| Real symlinks: tested only where the OS permits creating them; junctions tested | Accepted; the scanner skips both kinds |
+| Project/note/action index still deletes via a column scan per write | Open, minor at personal scale; fix = rowid-keyed index in a later migration |
+| Tested on Windows only | Accepted: the product targets Windows |
+
 ## Search
 - FTS5 is keyword/prefix matching only: no typo tolerance, synonyms or meaning
   ("semantic search" is explicitly out of scope).

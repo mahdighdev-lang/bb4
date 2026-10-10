@@ -1,4 +1,4 @@
-﻿import axe from "axe-core";
+import axe from "axe-core";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -45,6 +45,28 @@ describe("accessibility (axe-core)", () => {
 
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: /Delete project/ }));
+    await screen.findByRole("alertdialog");
+    expect(await violations(container)).toEqual([]);
+  });
+});
+
+
+describe("accessibility: folders view", () => {
+  it("folders list and grant dialog have no violations", async () => {
+    window.location.hash = "#/folders";
+    mockApi({
+      "GET /api/projects": () => [project()],
+      "GET /api/folders": () => [
+        { id: 1, path: "E:\\Docs", project_id: null, created_at: "2026-01-01T00:00:00Z", last_scanned_at: null, file_count: 3 },
+      ],
+    });
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    await screen.findByText("E:\\Docs");
+    expect(await violations(container)).toEqual([]);
+
+    await user.type(screen.getByLabelText("Folder path"), "E:\\More");
+    await user.click(screen.getByRole("button", { name: "Grant access…" }));
     await screen.findByRole("alertdialog");
     expect(await violations(container)).toEqual([]);
   });

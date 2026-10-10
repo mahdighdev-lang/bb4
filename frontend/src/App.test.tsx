@@ -125,3 +125,35 @@ describe("unsaved changes guard", () => {
     await waitFor(() => expect(closeTab()).toBe(true));
   });
 });
+
+
+describe("navigation to Folders", () => {
+  it("opens the Folders view from the header and restores it from the hash", async () => {
+    mockApi({
+      "GET /api/projects": () => [],
+      "GET /api/folders": () => [],
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Folders" }));
+    expect(await screen.findByText("Folders BB4 may read")).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/folders");
+  });
+
+  it("asks before leaving unsaved edits for the Folders view", async () => {
+    window.location.hash = "#/projects/1";
+    mockApi({
+      "GET /api/projects": () => [project()],
+      "GET /api/projects/1": () => project(),
+      "GET /api/projects/1/notes": () => [],
+      "GET /api/projects/1/actions": () => [],
+      "GET /api/folders": () => [],
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByLabelText("Project description"), " more");
+    await user.click(screen.getByRole("button", { name: "Folders" }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Discard unsaved changes?");
+    expect(window.location.hash).toBe("#/projects/1");
+  });
+});

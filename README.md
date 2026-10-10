@@ -4,8 +4,9 @@ Local-first personal AI desktop assistant for Windows. Runs as a local web app
 (FastAPI + SQLite backend, React + TypeScript frontend). The backend listens on
 `127.0.0.1` only.
 
-**Status: Milestone 1 feature-complete, awaiting review** — database,
-repositories, full-text search, HTTP API and web UI. See `docs/decisions/` and `docs/limitations.md`.
+**Status:** Milestone 1 (projects, notes, actions, search, API, UI) complete.
+Milestone 2 (local file indexing with explicit folder permissions) complete,
+awaiting review. See `docs/decisions/` and `docs/limitations.md`.
 
 ## Setup (backend)
 
@@ -17,6 +18,17 @@ python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
 .\.venv\Scripts\python -m pytest
 ```
+
+## Searching your files
+
+Open **Folders** in the header, paste a folder path and confirm. BB4 then
+indexes plain-text files there (read-only) and they show up in the command bar
+(Ctrl+K) under your projects. Selecting a file result copies its path.
+Secret-looking files (`.env`, keys, credentials), links, binaries and
+dependency folders are skipped. **Stop access** removes the index; your files
+are never modified. See `docs/decisions/0004-file-indexing.md` for the rules and
+`docs/limitations.md` for caveats (notably: indexed text is stored in the local
+database and its backups).
 
 ## Run the whole app (one process)
 
@@ -76,8 +88,12 @@ database is created/migrated; an existing database is snapshotted to
 | PATCH/DELETE | `/api/notes/{id}` | edit / delete a note |
 | PATCH/DELETE | `/api/actions/{id}` | edit title, mark done / delete |
 | GET | `/api/search?q=` | command-bar search (`limit`, `status`) |
+| GET/POST | `/api/folders` | list / grant a folder (`{path, project_id?}`) |
+| PATCH/DELETE | `/api/folders/{id}` | link to a project / stop access (index only) |
+| POST | `/api/folders/{id}/scan` | scan now; returns a report |
+| GET | `/api/files/search?q=` | search indexed files (`limit`, `folder_id`) |
 
-Errors: 404 not found, 422 invalid input (`{"detail": "..."}`).
+Errors: 404 not found, 409 conflict, 422 invalid input (`{"detail": "..."}`).
 
 ## Configuration
 
@@ -90,6 +106,7 @@ and holds user data — never commit it.
 ```
 backend/bb4/db/          connection + SQL migrations
 backend/bb4/repositories/ data access (projects, notes, actions, search)
+backend/bb4/files/       folder-grant policy and the read-only scanner
 backend/bb4/api/         FastAPI routers and schemas; bb4/main.py app factory
 backend/tests/           pytest suite
 frontend/                React + TypeScript (Vite, Vitest)

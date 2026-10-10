@@ -1,21 +1,35 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { Highlight } from "../highlight";
-import type { SearchResult } from "../types";
+import type { FileHit, SearchResult } from "../types";
 
 interface Props {
   onSelect: (projectId: number) => void;
   debounceMs?: number;
 }
 
+type Item = { type: "project"; result: SearchResult } | { type: "file"; hit: FileHit };
+
+const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
+
 export function CommandBar({ onSelect, debounceMs = 200 }: Props) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResult[]>([]);
+  const [projects, setProjects] = useState<SearchResult[]>([]);
+  const [files, setFiles] = useState<FileHit[]>([]);
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
+
+  const items = useMemo<Item[]>(
+    () => [
+      ...projects.map((result): Item => ({ type: "project", result })),
+      ...files.map((hit): Item => ({ type: "file", hit })),
+    ],
+    [projects, files],
+  );
 
   // Ctrl/Cmd+K focuses the command bar from anywhere.
   useEffect(() => {
@@ -29,28 +43,34 @@ export function CommandBar({ onSelect, debounceMs = 200 }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Debounced search; superseded requests are aborted so stale results
-  // can never overwrite newer ones.
+  // Debounced search; superseded requests are aborted so stale results can
+  // never overwrite newer ones. A file-search failure never hides project
+  // results (files are a bonus; projects are the core).
   useEffect(() => {
     const q = query.trim();
     if (!q) {
-      setResults([]);
+      setProjects([]);
+      setFiles([]);
       setError(null);
       return;
     }
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      api
-        .search(q, controller.signal)
-        .then((r) => {
-          setResults(r);
+      Promise.allSettled([api.search(q, controller.signal), api.searchFiles(q, controller.signal)])
+        .then(([p, f]) => {
+          if (controller.signal.aborted) return;
+          if (p.status === "rejected") {
+            if (isAbort(p.reason)) return;
+            setProjects([]);
+            setFiles([]);
+            setError(p.reason instanceof Error ? p.reason.message : "Search failed");
+            return;
+          }
+          setProjects(p.value);
+          setFiles(f.status === "fulfilled" ? f.value : []);
           setActive(0);
           setError(null);
-        })
-        .catch((e: unknown) => {
-          if (e instanceof DOMException && e.name === "AbortError") return;
-          setResults([]);
-          setError(e instanceof Error ? e.message : "Search failed");
+          setNotice(null);
         });
     }, debounceMs);
     return () => {
@@ -59,28 +79,43 @@ export function CommandBar({ onSelect, debounceMs = 200 }: Props) {
     };
   }, [query, debounceMs]);
 
-  const choose = (r: SearchResult | undefined) => {
-    if (!r) return;
-    onSelect(r.project.id);
+  const close = () => {
     setQuery("");
-    setResults([]);
+    setProjects([]);
+    setFiles([]);
+    setNotice(null);
     setOpen(false);
     inputRef.current?.blur();
+  };
+
+  const choose = async (item: Item | undefined) => {
+    if (!item) return;
+    if (item.type === "project") {
+      onSelect(item.result.project.id);
+      close();
+      return;
+    }
+    // Opening files in other apps would be OS automation (out of scope):
+    // copy the path so the user can open it themselves.
+    try {
+      await navigator.clipboard.writeText(item.hit.path);
+      setNotice(`Path copied: ${item.hit.path}`);
+    } catch {
+      setNotice(`Path: ${item.hit.path}`);
+    }
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActive((a) => Math.min(a + 1, results.length - 1));
+      setActive((a) => Math.min(a + 1, items.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((a) => Math.max(a - 1, 0));
     } else if (e.key === "Enter") {
-      choose(results[active]);
+      void choose(items[active]);
     } else if (e.key === "Escape") {
-      setQuery("");
-      setOpen(false);
-      inputRef.current?.blur();
+      close();
     }
   };
 
@@ -95,8 +130,8 @@ export function CommandBar({ onSelect, debounceMs = 200 }: Props) {
         aria-label="Search projects"
         aria-expanded={showPanel}
         aria-controls={listId}
-        aria-activedescendant={results[active] ? `${listId}-${active}` : undefined}
-        placeholder="Search projects, notes, actions…  (Ctrl+K)"
+        aria-activedescendant={items[active] ? `${listId}-${active}` : undefined}
+        placeholder="Search projects, notes, actions, files…  (Ctrl+K)"
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -110,34 +145,49 @@ export function CommandBar({ onSelect, debounceMs = 200 }: Props) {
       {showPanel && (
         <ul id={listId} role="listbox" className="results">
           {error && <li className="results-message error">{error}</li>}
-          {!error && results.length === 0 && (
-            <li className="results-message">No matches</li>
-          )}
-          {results.map((r, i) => (
-            <li
-              key={r.project.id}
-              id={`${listId}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              className={i === active ? "active" : undefined}
-              onMouseDown={(e) => {
+          {!error && items.length === 0 && <li className="results-message">No matches</li>}
+          {notice && <li className="results-message">{notice}</li>}
+          {items.map((item, i) => {
+            const common = {
+              id: `${listId}-${i}`,
+              role: "option" as const,
+              "aria-selected": i === active,
+              className: i === active ? "active" : undefined,
+              onMouseDown: (e: React.MouseEvent) => {
                 e.preventDefault(); // keep focus so blur doesn't close first
-                choose(r);
-              }}
-              onMouseEnter={() => setActive(i)}
-            >
-              <span className="result-name">{r.project.name}</span>
-              <span className={`badge status-${r.project.status}`}>{r.project.status}</span>
-              {r.matches
-                .filter((m) => m.kind !== "project")
-                .slice(0, 2)
-                .map((m) => (
-                  <div key={`${m.kind}-${m.ref_id}`} className="result-snippet">
-                    <em>{m.kind}</em> <Highlight text={m.snippet} />
-                  </div>
-                ))}
-            </li>
-          ))}
+                void choose(item);
+              },
+              onMouseEnter: () => setActive(i),
+            };
+            if (item.type === "project") {
+              const { project, matches } = item.result;
+              return (
+                <li key={`p-${project.id}`} {...common}>
+                  <span className="result-name">{project.name}</span>
+                  <span className={`badge status-${project.status}`}>{project.status}</span>
+                  {matches
+                    .filter((m) => m.kind !== "project")
+                    .slice(0, 2)
+                    .map((m) => (
+                      <div key={`${m.kind}-${m.ref_id}`} className="result-snippet">
+                        <em>{m.kind}</em> <Highlight text={m.snippet} />
+                      </div>
+                    ))}
+                </li>
+              );
+            }
+            const { hit } = item;
+            return (
+              <li key={`f-${hit.file_id}`} {...common}>
+                <span className="result-name">{hit.rel_path}</span>
+                <span className="badge">file</span>
+                <div className="result-snippet">
+                  <Highlight text={hit.snippet} />
+                </div>
+                <div className="result-snippet path">{hit.path} · Enter copies path</div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

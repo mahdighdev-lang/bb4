@@ -1,6 +1,5 @@
-class NotFoundError(LookupError):
-    """The requested record does not exist."""
+"""Re-exported for convenience; the classes live in bb4.errors."""
 
+from bb4.errors import ConflictError, NotFoundError, ValidationError
 
-class ValidationError(ValueError):
-    """The supplied data is not acceptable."""
+__all__ = ["ConflictError", "NotFoundError", "ValidationError"]

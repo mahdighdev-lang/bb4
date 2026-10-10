@@ -2,24 +2,38 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { CommandBar } from "./components/CommandBar";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { FoldersPanel } from "./components/FoldersPanel";
 import { ProjectDetail } from "./components/ProjectDetail";
 import { ProjectList } from "./components/ProjectList";
 import type { Project, Status } from "./types";
 
-/** Selected project lives in the URL hash (#/projects/3) so reload keeps it. */
-function readHash(): number | null {
-  const m = /^#\/projects\/(\d+)$/.exec(window.location.hash);
-  return m ? Number(m[1]) : null;
+/** The current screen lives in the URL hash so reload keeps it. */
+type Route = { view: "home" } | { view: "folders" } | { view: "project"; id: number };
+
+function parseHash(): Route {
+  const hash = window.location.hash;
+  if (hash === "#/folders") return { view: "folders" };
+  const m = /^#\/projects\/(\d+)$/.exec(hash);
+  return m ? { view: "project", id: Number(m[1]) } : { view: "home" };
 }
+
+function toHash(r: Route): string {
+  if (r.view === "folders") return "#/folders";
+  if (r.view === "project") return `#/projects/${r.id}`;
+  return "";
+}
+
+const sameRoute = (a: Route, b: Route) => toHash(a) === toHash(b);
 
 export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [filter, setFilter] = useState<Status | "all">("all");
-  const [selectedId, setSelectedId] = useState<number | null>(readHash);
+  const [route, setRoute] = useState<Route>(parseHash);
   const [error, setError] = useState<string | null>(null);
+  const selectedId = route.view === "project" ? route.id : null;
 
   useEffect(() => {
-    const onHash = () => setSelectedId(readHash());
+    const onHash = () => setRoute(parseHash());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -29,19 +43,24 @@ export default function App() {
   const setDirty = useCallback((d: boolean) => {
     dirty.current = d;
   }, []);
-  const [pendingId, setPendingId] = useState<number | null | undefined>(undefined);
+  const [pending, setPending] = useState<Route | null>(null);
 
-  const go = useCallback((id: number | null) => {
-    window.location.hash = id === null ? "" : `#/projects/${id}`;
-    setSelectedId(id);
+  const go = useCallback((r: Route) => {
+    window.location.hash = toHash(r);
+    setRoute(r);
   }, []);
 
-  const select = useCallback(
-    (id: number | null) => {
-      if (dirty.current && id !== selectedId) setPendingId(id);
-      else go(id);
+  const navigate = useCallback(
+    (r: Route) => {
+      if (dirty.current && !sameRoute(r, route)) setPending(r);
+      else go(r);
     },
-    [go, selectedId],
+    [go, route],
+  );
+
+  const selectProject = useCallback(
+    (id: number) => navigate({ view: "project", id }),
+    [navigate],
   );
 
   // Closing/reloading the tab with unsaved input triggers the browser prompt.
@@ -70,7 +89,23 @@ export default function App() {
     <div className="app">
       <header>
         <h1>BB4</h1>
-        <CommandBar onSelect={select} />
+        <nav className="topnav" aria-label="Main">
+          <button
+            className="link"
+            aria-current={route.view !== "folders" ? "page" : undefined}
+            onClick={() => navigate({ view: "home" })}
+          >
+            Projects
+          </button>
+          <button
+            className="link"
+            aria-current={route.view === "folders" ? "page" : undefined}
+            onClick={() => navigate({ view: "folders" })}
+          >
+            Folders
+          </button>
+        </nav>
+        <CommandBar onSelect={selectProject} />
       </header>
       {error && (
         <p role="alert" className="error banner">
@@ -83,38 +118,40 @@ export default function App() {
           selectedId={selectedId}
           filter={filter}
           onFilter={setFilter}
-          onSelect={select}
+          onSelect={selectProject}
           onCreate={async (name) => {
             const p = await api.createProject(name);
             await refresh();
-            select(p.id); // asks first if the open project has unsaved input
+            selectProject(p.id); // asks first if the open project has unsaved input
           }}
         />
-        {selectedId === null ? (
+        {route.view === "folders" ? (
+          <FoldersPanel projects={projects} />
+        ) : route.view === "home" ? (
           <main className="detail empty">Select a project, or press Ctrl+K to search.</main>
         ) : (
           <ProjectDetail
-            key={selectedId}
-            projectId={selectedId}
+            key={route.id}
+            projectId={route.id}
             onChanged={() => void refresh()}
             onDirtyChange={setDirty}
             onDeleted={() => {
-              go(null);
+              go({ view: "home" });
               void refresh();
             }}
           />
         )}
       </div>
-      {pendingId !== undefined && (
+      {pending !== null && (
         <ConfirmDialog
           title="Discard unsaved changes?"
           message="You have unsaved edits in this project. Leaving now will lose them."
           confirmLabel="Discard changes"
-          onCancel={() => setPendingId(undefined)}
+          onCancel={() => setPending(null)}
           onConfirm={() => {
             dirty.current = false;
-            go(pendingId);
-            setPendingId(undefined);
+            go(pending);
+            setPending(null);
           }}
         />
       )}

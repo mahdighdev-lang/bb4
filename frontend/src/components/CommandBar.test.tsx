@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { errorResponse, mockApi, project } from "../test/mockApi";
@@ -31,7 +31,7 @@ describe("CommandBar", () => {
     await user.type(input, "rocket");
     expect(await screen.findByRole("option", { name: /Rocket Engine/ })).toBeInTheDocument();
     expect(screen.getByText("nozzle").tagName).toBe("MARK");
-    expect(calls.at(-1)?.url).toBe("/api/search?q=rocket&limit=8");
+    expect(calls.map((c) => c.url)).toContain("/api/search?q=rocket&limit=8");
 
     await user.keyboard("{Enter}");
     expect(onSelect).toHaveBeenCalledWith(7);
@@ -84,5 +84,68 @@ describe("CommandBar", () => {
     render(<CommandBar onSelect={vi.fn()} />);
     await user.keyboard("{Control>}k{/Control}");
     expect(screen.getByRole("combobox")).toHaveFocus();
+  });
+});
+
+
+describe("file results", () => {
+  const fileHit = {
+    file_id: 4,
+    folder_id: 1,
+    rel_path: "src/engine.py",
+    path: "E:\\Docs\\src\\engine.py",
+    project_id: null,
+    snippet: "def \u27e6ignite\u27e7():",
+  };
+
+  it("shows files after projects, highlighted, and Enter copies the path", async () => {
+    mockApi({
+      "GET /api/search": () => [],
+      "GET /api/files/search": () => [fileHit],
+    });
+    const user = userEvent.setup(); // installs its own clipboard stub; spy on it
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    render(<CommandBar onSelect={vi.fn()} debounceMs={0} />);
+    await user.type(screen.getByRole("combobox"), "ignite");
+    const option = await screen.findByRole("option", { name: /engine\.py/ });
+    expect(within(option).getByText("ignite").tagName).toBe("MARK");
+    expect(option).toHaveTextContent("E:\\Docs\\src\\engine.py");
+
+    await user.keyboard("{Enter}");
+    expect(writeText).toHaveBeenCalledWith("E:\\Docs\\src\\engine.py");
+    expect(await screen.findByText(/Path copied/)).toBeInTheDocument();
+  });
+
+  it("falls back to showing the path when the clipboard is unavailable", async () => {
+    mockApi({ "GET /api/search": () => [], "GET /api/files/search": () => [fileHit] });
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
+    render(<CommandBar onSelect={vi.fn()} debounceMs={0} />);
+    await user.type(screen.getByRole("combobox"), "ignite");
+    await user.click(await screen.findByRole("option", { name: /engine\.py/ }));
+    expect(await screen.findByText(/^Path: E:/)).toBeInTheDocument();
+  });
+
+  it("a failing file search never hides project results", async () => {
+    mockApi({
+      "GET /api/search": () => [hit],
+      "GET /api/files/search": () => errorResponse(500, "index broken"),
+    });
+    render(<CommandBar onSelect={vi.fn()} debounceMs={0} />);
+    await userEvent.setup().type(screen.getByRole("combobox"), "rocket");
+    expect(await screen.findByRole("option", { name: /Rocket Engine/ })).toBeInTheDocument();
+    expect(screen.queryByText("index broken")).toBeNull();
+  });
+
+  it("keyboard navigation moves from projects into files", async () => {
+    const onSelect = vi.fn();
+    mockApi({ "GET /api/search": () => [hit], "GET /api/files/search": () => [fileHit] });
+    const user = userEvent.setup();
+    render(<CommandBar onSelect={onSelect} debounceMs={0} />);
+    await user.type(screen.getByRole("combobox"), "rocket");
+    await screen.findAllByRole("option");
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("option", { name: /engine\.py/ })).toHaveAttribute("aria-selected", "true");
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });
