@@ -251,6 +251,7 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const [tts, setTts] = useState<TtsStatus | null>(null);
   const [llm, setLlm] = useState<LLMStatus | null>(null);
+  const [webSources, setWebSources] = useState<string[]>([]); // names a web lookup would use
   const [dictation, setDictation] = useState<"idle" | "recording" | "transcribing">("idle");
   const [phase, setPhase] = useState<Phase | null>(null); // non-null = voice conversation
   const [readingId, setReadingId] = useState<number | null>(null);
@@ -317,6 +318,10 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
       .llmStatus()
       .then(setLlm)
       .catch(() => setLlm(null));
+    api
+      .webStatus()
+      .then((s) => setWebSources(s.providers))
+      .catch(() => setWebSources([]));
   }, []);
 
   useEffect(() => {
@@ -889,7 +894,8 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
           )}
           {useWeb && (
             <p className="muted">
-              Only a few keywords from your message are sent to Wikipedia and DuckDuckGo. Your
+              Only a few keywords from your message are sent to{" "}
+              {webSources.length > 0 ? webSources.join(" and ") : "Wikipedia and DuckDuckGo"}. Your
               notes and files are never sent.
             </p>
           )}

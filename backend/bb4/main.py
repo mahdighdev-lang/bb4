@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bb4.api import assistant, chat, folders, items, projects, search, voice
+from bb4.api import assistant, chat, folders, items, projects, search, voice, web
 from bb4.config import REPO_ROOT, get_db_path
 from bb4.db import connect, migrate
 from bb4.llm import (
@@ -121,7 +121,7 @@ def create_app(
     def health():
         return {"status": "ok"}
 
-    for module in (projects, items, search, folders, assistant, chat, voice):
+    for module in (projects, items, search, folders, assistant, chat, voice, web):
         app.include_router(module.router, prefix="/api")
 
     # Serve the built UI (npm run build) so one process runs everything.

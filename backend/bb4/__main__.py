@@ -215,6 +215,10 @@ def main(argv: list[str] | None = None) -> int:
     restore.add_argument("file", type=Path)
     args = parser.parse_args(argv)
 
+    from bb4 import config
+
+    config.load_env_file()  # the git-ignored .env (real environment variables win)
+
     if args.command == "restore":
         return _restore(args.file)
     if args.command == "seed-demo":

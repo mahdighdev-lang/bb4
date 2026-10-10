@@ -132,6 +132,8 @@ export const api = {
       signal,
     }),
 
+  /** Which sources a web lookup would use (no network call). */
+  webStatus: () => request<{ providers: string[]; brave: boolean }>("/web/status"),
   llmStatus: () => request<LLMStatus>("/llm/status"),
   chooseModel: (model: string) => request<LLMStatus>("/llm/model", json("PUT", { model })),
   listFolders: () => request<Folder[]>("/folders"),

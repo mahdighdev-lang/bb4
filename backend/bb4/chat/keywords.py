@@ -17,7 +17,8 @@ _STOP = frozenset(
     who whom why will with would yes you your yours hi hello hey thanks thank find give
     make know need want look looking help can't don't
     project projects note notes action actions task tasks next open still status
-    current currently list items item thing things going stand""".split()
+    current currently list items item thing things going stand
+    search searching web online internet google browse""".split()
 )
 
 

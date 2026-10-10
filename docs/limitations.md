@@ -99,7 +99,9 @@ in code; the rest are accepted for now or scheduled.
 | Model echoed the prompt scaffolding | **Observed and fixed** (`clean_reply`), with regression tests built from the real outputs |
 | Irrelevant web hits (e.g. an unrelated TV episode for a telescope query) | **Observed; mitigated** by a relevance filter. Heuristic |
 | Web search sends the user's keywords to third parties | **By design, opt-in per message**, query shown on the answer, only keywords sent; never notes/files/history |
-| DuckDuckGo has no official API | **Open**: best-effort HTML parsing may break or be rate limited; the failure is shown, and Wikipedia still works. Google is not usable (API closed to new users; scraping prohibited). Brave/SearXNG adapters can be added |
+| DuckDuckGo has no official API | **Open**: best-effort HTML parsing may break or be rate limited; the failure is shown, and Wikipedia still works. Google is not usable (API closed to new users; scraping prohibited). **Brave Search is now available as an optional source** (ADR 0012, needs your own API key in `.env`), with DuckDuckGo as its fallback |
+| Web results are snippets, so shop prices are often missing | **Open**: Brave helps with extra snippets but doesn't guarantee prices; reading a page you choose is a possible next step |
+| Brave adapter not tested against the live API | **Open**: built from Brave's documented response shape and covered with mocked replies; the first real search with your key is the first live test |
 | Web results are snippets/extracts only | Accepted: no page fetching, which avoids SSRF and page-borne injection; answers from the web are shallow |
 | Keyword (not semantic) retrieval | Open: paraphrases can be missed; semantic search is a separate decision |
 | Model cites sources unreliably | Observed: the UI lists all sources used and marks cited ones only when present |

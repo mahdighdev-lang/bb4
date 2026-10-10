@@ -65,6 +65,14 @@ describe("ChatView", () => {
     expect(screen.getByText(/From your projects and files/)).toBeInTheDocument();
   });
 
+  it("names the real web sources in the privacy hint", async () => {
+    const { user } = setup(null, {
+      "GET /api/web/status": () => ({ providers: ["Brave Search", "Wikipedia"], brave: true }),
+    });
+    await user.click(screen.getByLabelText(/Search the web for this message/));
+    expect(await screen.findByText(/sent to Brave Search and Wikipedia\./)).toBeInTheDocument();
+  });
+
   it("tells the user when an answer was cut off", async () => {
     const base = reply();
     const { user } = setup(null, {

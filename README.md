@@ -52,6 +52,22 @@ note in a project, and delete a chat at any time (projects and files are never
 affected). Notes or web text that read like instructions to an AI are left out
 of what the model sees, and the answer says so.
 
+### Better web results: Brave Search (optional)
+
+By default the web switch uses Wikipedia and DuckDuckGo. For stronger results add a
+[Brave Search API](https://brave.com/search/api/) key (Brave has a free plan; check
+its current terms, limits and whether a card is required):
+
+1. Copy `.env.example` to `.env` (it is git-ignored) and set
+   `BB4_BRAVE_API_KEY=your-key` on its own line. Never paste the key into chat or
+   commit it.
+2. Restart BB4. The hint under the message box now says "sent to Brave Search and
+   Wikipedia", and the **Assistant** page isn't involved.
+
+Brave is tried first; DuckDuckGo is only a fallback if Brave fails (the answer says
+so). The same rules apply: opt-in per message, only a few keywords leave your
+computer, results are snippets (many shop pages still don't expose prices there).
+
 ## Project chats and memory
 
 Every chat belongs to a project or to **General**. Open a project and use

@@ -48,6 +48,37 @@ def get_voice_threads() -> int:
         return 4
 
 
+def get_brave_api_key() -> str | None:
+    """Optional Brave Search API key (a secret: env / the git-ignored .env only)."""
+    key = os.environ.get("BB4_BRAVE_API_KEY", "").strip()
+    return key or None
+
+
+def load_env_file(path: Path | None = None) -> int:
+    """Load KEY=VALUE lines from the git-ignored .env into the environment.
+
+    Real environment variables win (nothing is overridden). Returns how many
+    values were set. A missing or unreadable file is not an error."""
+    path = path or REPO_ROOT / ".env"
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return 0
+    loaded = 0
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and value and key not in os.environ:
+            os.environ[key] = value
+            loaded += 1
+    return loaded
+
+
 def get_db_path() -> Path:
     """Database file location: BB4_DB_PATH, else <repo>/data/bb4.db."""
     override = os.environ.get("BB4_DB_PATH")
