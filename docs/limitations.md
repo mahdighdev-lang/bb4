@@ -15,9 +15,16 @@ in code; the rest are accepted for now or scheduled.
 | Backups are never pruned | Open: add retention when backups are wired in |
 | Single user, no auth, localhost only | By design; revisit before any network exposure or packaging |
 
-## Search (step 4)
+## Search
 - FTS5 is keyword/prefix matching only: no typo tolerance, synonyms or meaning
   ("semantic search" is explicitly out of scope).
+- Every word is prefix-matched, so short words ("an") match broadly.
+- Multi-word queries are ANDed across a whole project, not within one record,
+  and exact-phrase search is not supported. At most 8 distinct words are used.
+- Each query reads all hits for each word (no SQL-level limit) so AND is exact;
+  fine for personal-scale data, revisit if a database reaches ~100k records.
+- Index maintenance deletes by an unindexed column (a scan per write); also
+  fine at this scale.
 
 ## What this assistant cannot do (by design, for now)
 - No LLM, voice, autonomous agents, or OS automation yet. When an LLM is added:

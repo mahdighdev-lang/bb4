@@ -4,8 +4,8 @@ Local-first personal AI desktop assistant for Windows. Runs as a local web app
 (FastAPI + SQLite backend, React + TypeScript frontend). The backend listens on
 `127.0.0.1` only.
 
-**Status: Milestone 1 in progress** — project structure and database layer done;
-repositories, API, search and UI to follow. See `docs/decisions/`.
+**Status: Milestone 1 in progress** — database, repositories and full-text
+search done; API and UI to follow. See `docs/decisions/` and `docs/limitations.md`.
 
 ## Setup (backend)
 
@@ -28,6 +28,7 @@ and holds user data — never commit it.
 
 ```
 backend/bb4/db/          connection + SQL migrations
+backend/bb4/repositories/ data access (projects, notes, actions, search)
 backend/tests/           pytest suite
 frontend/                React + TypeScript (not started)
 docs/decisions/          architecture decision records
