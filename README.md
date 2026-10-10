@@ -5,7 +5,7 @@ Local-first personal AI desktop assistant for Windows. Runs as a local web app
 `127.0.0.1` only.
 
 **Status: Milestone 1 in progress** — database, repositories and full-text
-search done; API and UI to follow. See `docs/decisions/` and `docs/limitations.md`.
+search and HTTP API done; UI to follow. See `docs/decisions/` and `docs/limitations.md`.
 
 ## Setup (backend)
 
@@ -18,6 +18,29 @@ python -m venv .venv
 .\.venv\Scripts\python -m pytest
 ```
 
+## Run the API
+
+```powershell
+cd backend
+.\.venv\Scripts\python -m bb4        # http://127.0.0.1:8000 (localhost only)
+```
+
+Interactive API docs are at `http://127.0.0.1:8000/docs`. On startup the
+database is created/migrated; an existing database is snapshotted to
+`data/backups/` before any schema upgrade.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET/POST | `/api/projects` | list (`?status=`) / create |
+| GET/PATCH/DELETE | `/api/projects/{id}` | read / edit / delete (cascades) |
+| GET/POST | `/api/projects/{id}/notes` | list / add notes |
+| GET/POST | `/api/projects/{id}/actions` | list (`?include_done=`) / add next actions |
+| PATCH/DELETE | `/api/notes/{id}` | edit / delete a note |
+| PATCH/DELETE | `/api/actions/{id}` | edit title, mark done / delete |
+| GET | `/api/search?q=` | command-bar search (`limit`, `status`) |
+
+Errors: 404 not found, 422 invalid input (`{"detail": "..."}`).
+
 ## Configuration
 
 Copy `.env.example` to `.env` (git-ignored). The database defaults to
@@ -29,6 +52,7 @@ and holds user data — never commit it.
 ```
 backend/bb4/db/          connection + SQL migrations
 backend/bb4/repositories/ data access (projects, notes, actions, search)
+backend/bb4/api/         FastAPI routers and schemas; bb4/main.py app factory
 backend/tests/           pytest suite
 frontend/                React + TypeScript (not started)
 docs/decisions/          architecture decision records

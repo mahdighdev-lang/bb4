@@ -6,11 +6,12 @@ in code; the rest are accepted for now or scheduled.
 ## Data layer
 | Limitation | Status |
 |---|---|
-| Forward-only migrations; a bad one can't be undone | **Mitigated**: snapshot to `data/backups/` before upgrading an existing DB (wiring into app startup happens in step 5), each migration atomic |
+| Forward-only migrations; a bad one can't be undone | **Mitigated**: snapshot to `data/backups/` on app startup before upgrading an existing DB; each migration atomic |
 | "Database is locked" under concurrent requests | **Mitigated**: `busy_timeout` 5 s, WAL |
 | Unbounded text sizes | **Mitigated**: name 200, title 500, description 5 000, note 20 000 chars |
 | Project delete is a hard, cascading delete | Open. `archived` status is the non-destructive alternative; UI must confirm; consider export-before-delete |
-| One SQLite connection must not be shared across threads | Open: the API (step 5) opens a connection per request |
+| One SQLite connection must not be shared across threads | **Mitigated**: API opens a connection per request |
+| API has no authentication | Accepted: localhost-only bind, Host allow-list, no CORS. Any local process or user on this machine can call it |
 | No pagination on lists | Accepted: single user, hundreds of projects at most |
 | Backups are never pruned | Open: add retention when backups are wired in |
 | Single user, no auth, localhost only | By design; revisit before any network exposure or packaging |
