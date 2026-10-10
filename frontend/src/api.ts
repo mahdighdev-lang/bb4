@@ -1,0 +1,80 @@
+import type { NextAction, Note, Project, SearchResult, Status } from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** FastAPI's `detail` is a string for our errors, a list for schema errors. */
+function describe(detail: unknown, fallback: string): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const msgs = detail
+      .map((d) => (d && typeof d === "object" && "msg" in d ? String(d.msg) : null))
+      .filter(Boolean);
+    if (msgs.length) return msgs.join("; ");
+  }
+  return fallback;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new ApiError(0, "Cannot reach the BB4 backend. Is it running?");
+  }
+  if (!res.ok) {
+    let detail: unknown;
+    try {
+      detail = (await res.json()).detail;
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(res.status, describe(detail, `Request failed (${res.status})`));
+  }
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  body: JSON.stringify(body),
+});
+
+export const api = {
+  listProjects: (status?: Status) =>
+    request<Project[]>(`/projects${status ? `?status=${status}` : ""}`),
+  getProject: (id: number) => request<Project>(`/projects/${id}`),
+  createProject: (name: string, description = "") =>
+    request<Project>("/projects", json("POST", { name, description })),
+  updateProject: (id: number, fields: Partial<Pick<Project, "name" | "description" | "status">>) =>
+    request<Project>(`/projects/${id}`, json("PATCH", fields)),
+  /** Irreversible (a snapshot is kept server-side). Call only after confirmation. */
+  deleteProject: (id: number) =>
+    request<void>(`/projects/${id}?confirm=true`, { method: "DELETE" }),
+
+  listNotes: (projectId: number) => request<Note[]>(`/projects/${projectId}/notes`),
+  addNote: (projectId: number, body: string) =>
+    request<Note>(`/projects/${projectId}/notes`, json("POST", { body })),
+  updateNote: (id: number, body: string) =>
+    request<Note>(`/notes/${id}`, json("PATCH", { body })),
+  deleteNote: (id: number) => request<void>(`/notes/${id}`, { method: "DELETE" }),
+
+  listActions: (projectId: number) => request<NextAction[]>(`/projects/${projectId}/actions`),
+  addAction: (projectId: number, title: string) =>
+    request<NextAction>(`/projects/${projectId}/actions`, json("POST", { title })),
+  updateAction: (id: number, fields: { title?: string; done?: boolean }) =>
+    request<NextAction>(`/actions/${id}`, json("PATCH", fields)),
+  deleteAction: (id: number) => request<void>(`/actions/${id}`, { method: "DELETE" }),
+
+  search: (q: string, signal?: AbortSignal) =>
+    request<SearchResult[]>(`/search?q=${encodeURIComponent(q)}&limit=8`, { signal }),
+};

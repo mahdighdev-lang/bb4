@@ -4,8 +4,8 @@ Local-first personal AI desktop assistant for Windows. Runs as a local web app
 (FastAPI + SQLite backend, React + TypeScript frontend). The backend listens on
 `127.0.0.1` only.
 
-**Status: Milestone 1 in progress** — database, repositories and full-text
-search and HTTP API done; UI to follow. See `docs/decisions/` and `docs/limitations.md`.
+**Status: Milestone 1 feature-complete, awaiting review** — database,
+repositories, full-text search, HTTP API and web UI. See `docs/decisions/` and `docs/limitations.md`.
 
 ## Setup (backend)
 
@@ -17,6 +17,24 @@ python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
 .\.venv\Scripts\python -m pytest
 ```
+
+## Setup and run (frontend)
+
+Requires Node 20+. In two terminals:
+
+```powershell
+# 1. API (http://127.0.0.1:8000)
+cd backend
+.\.venv\Scripts\python -m bb4
+
+# 2. UI (http://127.0.0.1:5173, proxies /api to the backend)
+cd frontend
+npm install
+npm run dev
+```
+
+Open <http://127.0.0.1:5173>. Press **Ctrl+K** to search. Frontend checks:
+`npm test`, `npm run typecheck`, `npm run build`.
 
 ## Run the API
 
@@ -32,7 +50,7 @@ database is created/migrated; an existing database is snapshotted to
 | Method | Path | Purpose |
 |---|---|---|
 | GET/POST | `/api/projects` | list (`?status=`) / create |
-| GET/PATCH/DELETE | `/api/projects/{id}` | read / edit / delete (cascades) |
+| GET/PATCH/DELETE | `/api/projects/{id}` | read / edit / delete (needs `?confirm=true`; cascades; snapshot saved to `data/deleted/`) |
 | GET/POST | `/api/projects/{id}/notes` | list / add notes |
 | GET/POST | `/api/projects/{id}/actions` | list (`?include_done=`) / add next actions |
 | PATCH/DELETE | `/api/notes/{id}` | edit / delete a note |
@@ -54,7 +72,7 @@ backend/bb4/db/          connection + SQL migrations
 backend/bb4/repositories/ data access (projects, notes, actions, search)
 backend/bb4/api/         FastAPI routers and schemas; bb4/main.py app factory
 backend/tests/           pytest suite
-frontend/                React + TypeScript (not started)
+frontend/                React + TypeScript (Vite, Vitest)
 docs/decisions/          architecture decision records
 data/                    local database (git-ignored)
 ```
