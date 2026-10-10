@@ -6,8 +6,8 @@ Local-first personal AI desktop assistant for Windows. Runs as a local web app
 
 **Status:** Milestone 1 (projects, notes, actions, search, API, UI) complete.
 Milestone 2 (local file indexing with explicit folder permissions) complete.
-Milestone 3 (local, free LLM assistant via Ollama) implemented; needs the
-Ollama install to finish before it can be used end to end. See `docs/decisions/` and `docs/limitations.md`.
+Milestone 3 (local, free LLM assistant via Ollama) complete and verified
+end to end with `llama3.2:3b` on an RTX 3050 4 GB. See `docs/decisions/` and `docs/limitations.md`.
 
 ## Setup (backend)
 
@@ -37,6 +37,11 @@ winget install Ollama.Ollama
 [Environment]::SetEnvironmentVariable('OLLAMA_MODELS','E:\ollama-models','User')
 ollama pull llama3.2:3b          # ~2 GB, fits a 4 GB GPU
 ```
+
+Note: if `winget` stalls on the ~1.5 GB installer, download `OllamaSetup.exe`
+from the official GitHub release, compare its SHA-256 with the digest shown on
+the release page, and run it with `/VERYSILENT`. The first request after the
+model has been idle takes about a minute (model load); later ones take seconds.
 
 Open **Assistant** in the header to check status or switch model. Settings:
 `BB4_OLLAMA_MODEL`, `BB4_OLLAMA_URL` (must be localhost), `BB4_LLM_TIMEOUT`.

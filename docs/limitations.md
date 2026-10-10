@@ -58,6 +58,8 @@ in code; the rest are accepted for now or scheduled.
 | Model proposes junk/duplicate actions | **Mitigated**: schema-constrained JSON, de-dup vs existing actions, length/count caps, explicit click to add |
 | Overloading a 4 GB GPU / laptop | **Mitigated**: one generation at a time, 4k context, 400-token answers, 180 s timeout |
 | Huge projects exceed the context window | **Mitigated, not removed**: ~10k char budget; the UI reports how many records did not fit; newest notes and open actions are preferred |
+| Small model ignores the "cite [n]" instruction | **Observed (llama3.2:3b, real run)**: the summary was accurate to the records but cited no sources, and a suggestion cited only the project header. The UI therefore shows all records used and marks cited ones only when present; do not rely on citations as proof |
+| First request after idle is slow | **Observed**: ~54 s cold (model load), then 1–3 s warm on this RTX 3050 4 GB; Ollama unloads the model after ~5 min idle. The model ran ~80% GPU / 20% CPU (2.9 GB incl. 4k context) |
 | Cancel does not stop the server's work | **Open**: aborting the browser request frees the UI, but Ollama finishes the current generation and the busy-lock stays held until then (a following request may get 409 "busy"). Fix needs streaming |
 | No streaming; long waits on CPU-bound models | **Open**: timer + Cancel shown; ~3B on this GPU should be quick, 7B+ slow |
 | Only project records are given to the model | By design: file contents are not sent to the model in this milestone (RAG over files is a separate, opt-in decision) |
