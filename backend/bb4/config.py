@@ -25,6 +25,24 @@ def get_llm_timeout() -> float:
         return 180.0
 
 
+def get_voice_model() -> str:
+    """Speech-to-text model: distilled Whisper small, English (~317 MB, MIT)."""
+    return os.environ.get("BB4_VOICE_MODEL", "distil-small.en")
+
+
+def get_voice_models_dir() -> Path:
+    override = os.environ.get("BB4_VOICE_MODEL_DIR")
+    return Path(override) if override else REPO_ROOT / "data" / "models" / "whisper"
+
+
+def get_voice_threads() -> int:
+    """CPU threads for speech-to-text; leave cores for the chat model."""
+    try:
+        return max(1, int(os.environ.get("BB4_VOICE_THREADS", "4")))
+    except ValueError:
+        return 4
+
+
 def get_db_path() -> Path:
     """Database file location: BB4_DB_PATH, else <repo>/data/bb4.db."""
     override = os.environ.get("BB4_DB_PATH")

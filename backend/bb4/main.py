@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bb4.api import assistant, chat, folders, items, projects, search
+from bb4.api import assistant, chat, folders, items, projects, search, voice
 from bb4.config import REPO_ROOT, get_db_path
 from bb4.db import connect, migrate
 from bb4.llm import (
@@ -15,6 +15,7 @@ from bb4.llm import (
 )
 from bb4.llm.service import ProviderFactory, default_provider_factory
 from bb4.repositories import ConflictError, NotFoundError, ValidationError
+from bb4.voice import AudioRejected, Transcriber, VoiceError, VoiceUnavailable
 from bb4.web.service import WebSearchFactory, default_web_providers
 
 _LLM_STATUS = {
@@ -34,6 +35,7 @@ def create_app(
     frontend_dist: str | Path | None = None,
     provider_factory: ProviderFactory | None = None,
     web_provider_factory: WebSearchFactory | None = None,
+    transcriber: Transcriber | None = None,
 ) -> FastAPI:
     path = Path(db_path) if db_path else get_db_path()
     dist = Path(frontend_dist) if frontend_dist else DEFAULT_FRONTEND_DIST
@@ -52,6 +54,22 @@ def create_app(
     app.state.db_path = path
     app.state.provider_factory = provider_factory or default_provider_factory
     app.state.web_provider_factory = web_provider_factory or default_web_providers
+    # One shared transcriber: loading the speech model is expensive, so it is
+    # created lazily on first use and then reused.
+    app.state._transcriber = transcriber
+
+    def _transcriber_factory() -> Transcriber:
+        if app.state._transcriber is None:
+            from bb4 import config
+            from bb4.voice.whisper import FasterWhisperTranscriber
+
+            app.state._transcriber = FasterWhisperTranscriber(
+                config.get_voice_model(), config.get_voice_models_dir(),
+                config.get_voice_threads(),
+            )
+        return app.state._transcriber
+
+    app.state.transcriber_factory = _transcriber_factory
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
     @app.exception_handler(NotFoundError)
@@ -66,6 +84,11 @@ def create_app(
     async def _conflict(_: Request, exc: ConflictError):
         return JSONResponse(status_code=409, content={"detail": str(exc)})
 
+    @app.exception_handler(VoiceError)
+    async def _voice_error(_: Request, exc: VoiceError):
+        status = 503 if isinstance(exc, VoiceUnavailable) else 422 if isinstance(exc, AudioRejected) else 502
+        return JSONResponse(status_code=status, content={"detail": str(exc)})
+
     @app.exception_handler(LLMError)
     async def _llm_error(_: Request, exc: LLMError):
         return JSONResponse(
@@ -76,7 +99,7 @@ def create_app(
     def health():
         return {"status": "ok"}
 
-    for module in (projects, items, search, folders, assistant, chat):
+    for module in (projects, items, search, folders, assistant, chat, voice):
         app.include_router(module.router, prefix="/api")
 
     # Serve the built UI (npm run build) so one process runs everything.

@@ -15,11 +15,16 @@ export function mockApi(routes: Record<string, Handler>) {
   const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
-    const call: Call = {
-      method,
-      url,
-      body: init?.body ? JSON.parse(String(init.body)) : undefined,
-    };
+    // JSON bodies are parsed; anything else (e.g. an audio Blob) is passed through.
+    let body: unknown = init?.body;
+    if (typeof body === "string") {
+      try {
+        body = JSON.parse(body);
+      } catch {
+        /* leave as text */
+      }
+    }
+    const call: Call = { method, url, body };
     calls.push(call);
     const handler = routes[`${method} ${url.split("?")[0]}`];
     if (!handler) return errorResponse(500, `no mock for ${method} ${url}`);

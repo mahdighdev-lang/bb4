@@ -108,3 +108,21 @@ describe("accessibility: assistant", () => {
     expect(await violations(container)).toEqual([]);
   });
 });
+
+
+describe("accessibility: voice controls", () => {
+  it("chat view with voice available has no violations", async () => {
+    window.location.hash = "";
+    mockApi({
+      "GET /api/projects": () => [project()],
+      "GET /api/chats": () => [],
+      "GET /api/voice/status": () => ({
+        available: true, model: "distil-small.en", engine_installed: true,
+        model_downloaded: true, error: null,
+      }),
+    });
+    const { container } = render(<App />);
+    await screen.findByRole("button", { name: "Voice conversation" });
+    expect(await violations(container)).toEqual([]);
+  });
+});

@@ -18,6 +18,13 @@ dev = [
     "pytest>=8",
     "httpx>=0.27",
 ]
+# Local speech-to-text (optional): pip install -e ".[voice]"
+voice = [
+    "faster-whisper>=1.0",
+    # av 19 removed an argument faster-whisper 1.2 still passes (found by testing
+    # the real engine); keep below 19 until faster-whisper supports it.
+    "av>=11,<19",
+]
 
 [tool.setuptools.packages.find]
 include = ["bb4*"]

@@ -1,6 +1,6 @@
 import type {
   AiSuggestions, AiSummary, Chat, ChatMessage, FileHit, Folder, LLMStatus, NextAction, Note,
-  Project, ScanReport, SearchResult, Status,
+  Project, ScanReport, SearchResult, Status, Transcript, VoiceStatus,
 } from "./types";
 
 export class ApiError extends Error {
@@ -29,7 +29,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(`/api${path}`, {
       ...init,
-      headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+      // Callers sending non-JSON bodies (audio) pass their own headers.
+      headers: init?.headers ?? (init?.body ? { "Content-Type": "application/json" } : undefined),
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
@@ -91,6 +92,16 @@ export const api = {
   /** `web` must be true only when the user switched it on for this message. */
   sendMessage: (id: number, content: string, web: boolean, signal?: AbortSignal) =>
     request<ChatMessage>(`/chats/${id}/messages`, { ...json("POST", { content, web }), signal }),
+
+  voiceStatus: () => request<VoiceStatus>("/voice/status"),
+  /** Sends a recording to the LOCAL speech engine; returns the text only. */
+  transcribe: (audio: Blob, signal?: AbortSignal) =>
+    request<Transcript>("/voice/transcribe", {
+      method: "POST",
+      body: audio,
+      headers: { "Content-Type": audio.type || "audio/webm" },
+      signal,
+    }),
 
   llmStatus: () => request<LLMStatus>("/llm/status"),
   chooseModel: (model: string) => request<LLMStatus>("/llm/model", json("PUT", { model })),

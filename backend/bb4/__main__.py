@@ -55,6 +55,42 @@ def _seed_demo() -> int:
     return 0
 
 
+_VOICE_REPOS = {
+    "distil-small.en": ("Systran/faster-distil-whisper-small.en", "317 MB"),
+    "base.en": ("Systran/faster-whisper-base.en", "138 MB"),
+    "small.en": ("Systran/faster-whisper-small.en", "461 MB"),
+}
+
+
+def _voice_setup(model: str, assume_yes: bool) -> int:
+    from bb4 import config
+
+    if model not in _VOICE_REPOS:
+        print(f"Unknown model '{model}'. Choose one of: {', '.join(_VOICE_REPOS)}", file=sys.stderr)
+        return 2
+    repo, size = _VOICE_REPOS[model]
+    target = config.get_voice_models_dir() / model
+    print(f"Speech model '{model}': {size}, MIT licence")
+    print(f"  from: https://huggingface.co/{repo}")
+    print(f"  to:   {target}")
+    if (target / "model.bin").is_file():
+        print("Already downloaded; nothing to do.")
+        return 0
+    if not assume_yes:
+        print("Re-run with --yes to download it.")
+        return 1
+    try:
+        from faster_whisper.utils import download_model
+    except ImportError:
+        print('The speech engine is missing. Run: pip install -e ".[voice]"', file=sys.stderr)
+        return 2
+    target.parent.mkdir(parents=True, exist_ok=True)
+    download_model(model, output_dir=str(target))
+    ok = (target / "model.bin").is_file()
+    print("Done." if ok else "Download finished but model.bin is missing.", file=sys.stderr if not ok else sys.stdout)
+    return 0 if ok else 1
+
+
 def _eval(model: str, runs: int, out: Path | None, skip_cold: bool) -> int:
     from bb4 import config
     from bb4.evals import runner
@@ -107,6 +143,9 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--runs", type=int, default=3)
     ev.add_argument("--json", type=Path, default=None, help="write the full report here")
     ev.add_argument("--skip-cold-start", action="store_true")
+    vs = sub.add_parser("voice-setup", help="download the local speech-to-text model")
+    vs.add_argument("--model", default="distil-small.en")
+    vs.add_argument("--yes", action="store_true", help="confirm the download")
     sub.add_parser("seed-demo", help="add clearly labelled demo projects to try the assistant")
     restore = sub.add_parser("restore", help="restore a deleted project from its snapshot")
     restore.add_argument("file", type=Path)
@@ -116,6 +155,8 @@ def main(argv: list[str] | None = None) -> int:
         return _restore(args.file)
     if args.command == "seed-demo":
         return _seed_demo()
+    if args.command == "voice-setup":
+        return _voice_setup(args.model, args.yes)
     if args.command == "eval":
         return _eval(args.model, max(1, args.runs), args.json, args.skip_cold_start)
 

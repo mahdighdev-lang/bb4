@@ -103,6 +103,21 @@ export interface AiSuggestions {
   generated?: boolean;
 }
 
+export interface VoiceStatus {
+  available: boolean;
+  model: string;
+  engine_installed: boolean;
+  model_downloaded: boolean;
+  error: string | null;
+}
+
+export interface Transcript {
+  text: string;
+  duration_s: number;
+  elapsed_ms: number;
+  model: string;
+}
+
 export interface Chat {
   id: number;
   title: string;

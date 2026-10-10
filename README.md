@@ -46,6 +46,31 @@ note in a project, and delete a chat at any time (projects and files are never
 affected). Notes or web text that read like instructions to an AI are left out
 of what the model sees, and the answer says so.
 
+## Voice
+
+Talk to BB4 and hear it answer. Everything is local: your voice is turned into
+text on this computer, and the audio is never saved or sent anywhere.
+
+One-time setup (the model is 317 MB, MIT licence):
+
+```powershell
+cd backend
+.\.venv\Scripts\python -m pip install -e ".[voice]"
+.\.venv\Scripts\python -m bb4 voice-setup --yes      # shows source, size and licence first
+```
+
+In **Chat**:
+
+- **Speak** — record, press **Stop recording**, and the words appear in the
+  message box for you to check. Nothing is sent until you press Send.
+- **Voice conversation** — hands-free: it listens, answers, speaks the answer
+  with an offline Windows voice, then listens again. Say "stop" (or press **End
+  conversation**) to finish. Web search is off during voice conversations.
+- **Read aloud** on any answer.
+
+See `docs/decisions/0008-voice.md` and `docs/limitations.md` for the details
+(it takes a few seconds per turn; English only).
+
 ## The assistant (local model, free)
 
 BB4's assistant runs a small language model on your own computer through
@@ -166,12 +191,14 @@ database is created/migrated; an existing database is snapshotted to
 | GET/POST | `/api/chats` | list / create conversations |
 | GET/DELETE | `/api/chats/{id}` | read / delete (needs `?confirm=true`) |
 | POST | `/api/chats/{id}/messages` | one chat turn (`{content, web}`; web off by default) |
+| GET | `/api/voice/status` | is local speech-to-text ready? (never downloads) |
+| POST | `/api/voice/transcribe` | raw audio body (`audio/webm`, `audio/wav`...) -> `{text}` |
 | GET/PUT | `/api/llm/status`, `/api/llm/model` | local model status / choose model |
 | POST | `/api/projects/{id}/ai/summary` | summarise a project (read-only) |
 | POST | `/api/projects/{id}/ai/suggestions` | propose next actions (nothing created) |
 
-Errors: 404 not found, 409 conflict/busy, 422 invalid input, 502/503/504 model
-problems (`{"detail": "..."}`).
+Errors: 404 not found, 409 conflict/busy, 413/415/422 bad audio, 422 invalid
+input, 502/503/504 model or speech-engine problems (`{"detail": "..."}`).
 
 ## Configuration
 

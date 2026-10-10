@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import type { Chat, ChatMessage, ChatSource, Project } from "../types";
+import type { Chat, ChatMessage, ChatSource, Project, VoiceStatus } from "../types";
+import { micSupported, startRecording, type Recording } from "../voice/recorder";
+import { hasOfflineVoice, speak, stopSpeaking, ttsSupported } from "../voice/speech";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 interface Props {
@@ -12,6 +14,11 @@ interface Props {
 const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
 
+/** Spoken phrases that end a voice conversation. */
+const END_PHRASE = /^(stop|stop listening|end( the)? conversation|goodbye|that'?s all|cancel)[.!?\s]*$/i;
+const MIN_AUDIO_BYTES = 1500; // anything smaller is silence/noise: don't transcribe
+const MAX_QUIET_ROUNDS = 3;
+
 const KIND_LABEL: Record<ChatSource["kind"], string> = {
   project: "project",
   note: "note",
@@ -19,6 +26,22 @@ const KIND_LABEL: Record<ChatSource["kind"], string> = {
   file: "file",
   web: "web",
 };
+
+type Phase = "listening" | "transcribing" | "thinking" | "speaking";
+const PHASE_TEXT: Record<Phase, string> = {
+  listening: "Listening… speak when you're ready",
+  transcribing: "Transcribing…",
+  thinking: "Thinking it over…",
+  speaking: "Speaking…",
+};
+
+function micMessage(e: unknown): string {
+  if (e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError"))
+    return "Microphone access was blocked. Allow it in the browser's address bar and try again.";
+  if (e instanceof DOMException && e.name === "NotFoundError")
+    return "No microphone was found on this computer.";
+  return message(e);
+}
 
 function SourceList({ sources, cited }: { sources: ChatSource[]; cited: number[] }) {
   if (sources.length === 0) return null;
@@ -63,14 +86,18 @@ function SourceList({ sources, cited }: { sources: ChatSource[]; cited: number[]
   );
 }
 
-function Assistant({
+function Reply({
   msg,
   projects,
-  onSaved,
+  reading,
+  canRead,
+  onRead,
 }: {
   msg: ChatMessage;
   projects: Project[];
-  onSaved: (text: string) => void;
+  reading: boolean;
+  canRead: boolean;
+  onRead: (msg: ChatMessage) => void;
 }) {
   const [target, setTarget] = useState<number | "">("");
   const [saving, setSaving] = useState(false);
@@ -84,7 +111,6 @@ function Assistant({
       await api.addNote(target, msg.content);
       const name = projects.find((p) => p.id === target)?.name ?? "the project";
       setStatus(`Saved as a note in ${name}.`);
-      onSaved(name);
     } catch (e) {
       setStatus(message(e));
     } finally {
@@ -118,29 +144,36 @@ function Assistant({
           <SourceList sources={meta.sources} cited={meta.cited} />
         </>
       )}
-      {projects.length > 0 && (
-        <div className="row meta">
-          <label>
-            <span className="visually-hidden">Save this answer as a note in</span>
-            <select
-              aria-label="Save as a note in project"
-              value={target}
-              onChange={(e) => setTarget(e.target.value === "" ? "" : Number(e.target.value))}
-            >
-              <option value="">Save as a note in…</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button className="link" disabled={target === "" || saving} onClick={() => void save()}>
-            Save
+      <div className="row meta">
+        {canRead && (
+          <button className="link" onClick={() => onRead(msg)}>
+            {reading ? "Stop reading" : "Read aloud"}
           </button>
-          {status && <span role="status">{status}</span>}
-        </div>
-      )}
+        )}
+        {projects.length > 0 && (
+          <>
+            <label>
+              <span className="visually-hidden">Save this answer as a note in</span>
+              <select
+                aria-label="Save as a note in project"
+                value={target}
+                onChange={(e) => setTarget(e.target.value === "" ? "" : Number(e.target.value))}
+              >
+                <option value="">Save as a note in…</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="link" disabled={target === "" || saving} onClick={() => void save()}>
+              Save
+            </button>
+          </>
+        )}
+        {status && <span role="status">{status}</span>}
+      </div>
     </div>
   );
 }
@@ -154,10 +187,29 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Voice
+  const [voice, setVoice] = useState<VoiceStatus | null>(null);
+  const [dictation, setDictation] = useState<"idle" | "recording" | "transcribing">("idle");
+  const [phase, setPhase] = useState<Phase | null>(null); // non-null = voice conversation
+  const [readingId, setReadingId] = useState<number | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+
   const controller = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  // The chat we just created ourselves: skip re-fetching it (would flash empty).
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const justCreated = useRef<number | null>(null);
+  const activeChat = useRef<number | null>(chatId);
+  const recording = useRef<Recording | null>(null);
+  const conversing = useRef(false);
+  const sttController = useRef<AbortController | null>(null);
+
+  const canListen = micSupported() && voice?.available === true;
+  const canSpeak = ttsSupported();
+
+  useEffect(() => {
+    activeChat.current = chatId;
+  }, [chatId]);
 
   // A failing list is already reported by the app-level banner; don't repeat it.
   const refreshList = useCallback(async () => {
@@ -171,6 +223,10 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
   useEffect(() => {
     void refreshList();
   }, [refreshList]);
+
+  useEffect(() => {
+    api.voiceStatus().then(setVoice).catch(() => setVoice(null));
+  }, []);
 
   useEffect(() => {
     if (chatId === null) {
@@ -198,58 +254,236 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
     return () => clearInterval(t);
   }, [pending]);
 
-  useEffect(() => () => controller.current?.abort(), []);
+  // Leaving the screen stops everything: requests, the microphone, and speech.
+  useEffect(
+    () => () => {
+      conversing.current = false;
+      controller.current?.abort();
+      sttController.current?.abort();
+      recording.current?.cancel();
+      stopSpeaking();
+    },
+    [],
+  );
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
   }, [messages, pending]);
 
-  const send = async () => {
-    const text = input.trim();
-    if (!text || pending) return;
+  /** One chat turn. Returns the reply, or null if it failed / was cancelled. */
+  const sendText = async (text: string, web: boolean, fromBox: boolean): Promise<ChatMessage | null> => {
+    const clean = text.trim();
+    if (!clean) return null;
     const ctl = new AbortController();
     controller.current = ctl;
-    const web = useWeb;
-    setPending(text);
+    setPending(clean);
     setError(null);
     try {
-      let id = chatId;
+      let id = activeChat.current;
       if (id === null) {
         const created = await api.createChat();
         id = created.id;
+        activeChat.current = id;
         justCreated.current = id;
         onOpenChat(id);
       }
-      const reply = await api.sendMessage(id, text, web, ctl.signal);
+      const reply = await api.sendMessage(id, clean, web, ctl.signal);
       setMessages((m) => [
         ...m,
         {
-          id: -Date.now(), conversation_id: id!, role: "user", content: text,
+          id: -Date.now(), conversation_id: id!, role: "user", content: clean,
           meta: null, created_at: new Date().toISOString(),
         },
         reply,
       ]);
-      setInput("");
-      setUseWeb(false); // web access is per message, never sticky
+      if (fromBox) {
+        setInput("");
+        setUseWeb(false); // web access is per message, never sticky
+      }
       void refreshList();
+      return reply;
     } catch (e) {
-      if (!isAbort(e)) setError(message(e)); // input is kept so nothing is lost
+      if (!isAbort(e)) setError(message(e)); // typed text is kept so nothing is lost
+      return null;
     } finally {
       setPending(null);
     }
   };
 
+  const send = () => {
+    if (!input.trim() || pending || phase) return;
+    void sendText(input, useWeb, true);
+  };
+
+  // --- reading aloud --------------------------------------------------------
+  const read = (msg: ChatMessage) => {
+    if (readingId === msg.id) {
+      stopSpeaking();
+      setReadingId(null);
+      return;
+    }
+    const { started, done } = speak(msg.content);
+    if (!started) {
+      setVoiceNote("No offline voice was found on this computer, so BB4 can't read aloud.");
+      return;
+    }
+    setReadingId(msg.id);
+    void done.then(() => setReadingId((cur) => (cur === msg.id ? null : cur)));
+  };
+
+  // --- dictation: speak into the message box ----------------------------------
+  const transcribeInto = async (blob: Blob): Promise<string | null> => {
+    if (blob.size < MIN_AUDIO_BYTES) return "";
+    const ctl = new AbortController();
+    sttController.current = ctl;
+    try {
+      return (await api.transcribe(blob, ctl.signal)).text.trim();
+    } catch (e) {
+      if (!isAbort(e)) setError(message(e));
+      return null;
+    }
+  };
+
+  // Independent of React state, so the auto-stop callback can't see a stale value.
+  const stopDictation = async () => {
+    const rec = recording.current;
+    if (!rec) return;
+    recording.current = null;
+    setDictation("transcribing");
+    const blob = await rec.stop();
+    const text = await transcribeInto(blob);
+    setDictation("idle");
+    if (text) {
+      setInput((cur) => (cur.trim() ? `${cur.trim()} ${text}` : text));
+      inputRef.current?.focus();
+    } else if (text === "") {
+      setVoiceNote("I didn't catch anything. Try again a little closer to the microphone.");
+    }
+  };
+
+  const toggleDictation = async () => {
+    if (dictation === "recording") return stopDictation();
+    if (dictation !== "idle") return;
+    setVoiceNote(null);
+    setError(null);
+    try {
+      recording.current = await startRecording({
+        maxMs: 60_000,
+        onAutoStop: () => void stopDictation(), // the 60 s cap
+      });
+      setDictation("recording");
+    } catch (e) {
+      setError(micMessage(e));
+    }
+  };
+
+  // --- hands-free conversation (half-duplex: it never listens while it talks) ----
+  const listenOnce = (): Promise<string | null> =>
+    new Promise((resolve) => {
+      let settled = false;
+      const finish = async (rec: Recording) => {
+        if (settled) return;
+        settled = true;
+        const blob = await rec.stop();
+        recording.current = null;
+        if (!conversing.current) return resolve(null);
+        setPhase("transcribing");
+        resolve(await transcribeInto(blob));
+      };
+      startRecording({
+        maxMs: 30_000,
+        autoStop: { silenceMs: 1300, noSpeechMs: 8000 },
+        onAutoStop: () => recording.current && void finish(recording.current),
+      })
+        .then((rec) => {
+          recording.current = rec;
+          if (!conversing.current) {
+            rec.cancel();
+            settled = true;
+            resolve(null);
+          }
+        })
+        .catch((e: unknown) => {
+          setError(micMessage(e));
+          settled = true;
+          resolve(null);
+        });
+    });
+
+  const endConversation = (note?: string) => {
+    conversing.current = false;
+    recording.current?.cancel();
+    recording.current = null;
+    sttController.current?.abort();
+    controller.current?.abort();
+    stopSpeaking();
+    setPhase(null);
+    if (note) setVoiceNote(note);
+  };
+
+  const startConversation = async () => {
+    if (conversing.current) return;
+    if (!canSpeak || !hasOfflineVoice()) {
+      // Without an offline voice the answers couldn't be heard; say so up front.
+      setVoiceNote(
+        "No offline voice was found on this computer, so a spoken conversation isn't possible. " +
+          "You can still use Speak to dictate messages.",
+      );
+      return;
+    }
+    conversing.current = true;
+    setError(null);
+    setVoiceNote(null);
+    let quiet = 0;
+    while (conversing.current) {
+      setPhase("listening");
+      const text = await listenOnce();
+      if (!conversing.current) break;
+      if (text === null) {
+        endConversation();
+        break;
+      }
+      if (!text) {
+        quiet += 1;
+        if (quiet >= MAX_QUIET_ROUNDS) {
+          endConversation("I didn't hear anything for a while, so I stopped listening.");
+          break;
+        }
+        continue;
+      }
+      quiet = 0;
+      if (END_PHRASE.test(text)) {
+        endConversation("Voice conversation ended.");
+        break;
+      }
+      setPhase("thinking");
+      // Web search stays off in hands-free mode: it is a per-message, visible choice.
+      const reply = await sendText(text, false, false);
+      if (!reply || !conversing.current) {
+        endConversation();
+        break;
+      }
+      setPhase("speaking");
+      await speak(reply.content).done;
+    }
+    setPhase(null);
+  };
+
   const modelName = [...messages].reverse().find((m) => m.meta)?.meta?.model;
+  const busy = pending !== null || phase !== null;
 
   return (
     <main className="chat">
       <aside className="chat-list" aria-label="Conversations">
-        <button onClick={() => onOpenChat(null)}>New chat</button>
+        <button onClick={() => onOpenChat(null)} disabled={phase !== null}>
+          New chat
+        </button>
         <ul>
           {chats.map((c) => (
             <li key={c.id}>
               <button
                 className={c.id === chatId ? "project selected" : "project"}
                 aria-current={c.id === chatId ? "page" : undefined}
+                disabled={phase !== null}
                 onClick={() => onOpenChat(c.id)}
               >
                 <span>{c.title}</span>
@@ -264,7 +498,7 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
         {chatId !== null && (
           <div className="row">
             <span className="spacer" />
-            <button className="link" onClick={() => setConfirmDelete(true)}>
+            <button className="link" onClick={() => setConfirmDelete(true)} disabled={phase !== null}>
               Delete this chat…
             </button>
           </div>
@@ -289,7 +523,14 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
                 <p className="note-body">{m.content}</p>
               </div>
             ) : (
-              <Assistant key={m.id} msg={m} projects={projects} onSaved={() => undefined} />
+              <Reply
+                key={m.id}
+                msg={m}
+                projects={projects}
+                reading={readingId === m.id}
+                canRead={canSpeak}
+                onRead={read}
+              />
             ),
           )}
           {pending && (
@@ -301,9 +542,11 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
                 <span role="status" className="muted">
                   Thinking it over… {seconds}s
                 </span>{" "}
-                <button className="link" onClick={() => controller.current?.abort()}>
-                  Cancel
-                </button>
+                {phase === null && (
+                  <button className="link" onClick={() => controller.current?.abort()}>
+                    Cancel
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -316,25 +559,38 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
           </p>
         )}
 
+        {phase !== null && (
+          <div className="voice-panel" role="group" aria-label="Voice conversation">
+            <span role="status">{PHASE_TEXT[phase]}</span>
+            <span className="muted">
+              Say &ldquo;stop&rdquo; to end. Web search is off during voice conversations.
+            </span>
+            <button className="danger" onClick={() => endConversation("Voice conversation ended.")}>
+              End conversation
+            </button>
+          </div>
+        )}
+
         <form
           className="composer"
           onSubmit={(e) => {
             e.preventDefault();
-            void send();
+            send();
           }}
         >
           <textarea
+            ref={inputRef}
             aria-label="Message"
             placeholder="Ask about your projects, notes or files…"
             value={input}
             rows={2}
             maxLength={4000}
-            disabled={pending !== null}
+            disabled={busy || dictation !== "idle"}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                void send();
+                send();
               }
             }}
           />
@@ -344,22 +600,72 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
                 type="checkbox"
                 checked={useWeb}
                 onChange={(e) => setUseWeb(e.target.checked)}
-                disabled={pending !== null}
+                disabled={busy}
               />{" "}
               Search the web for this message
             </label>
             <span className="spacer" />
-            <button type="submit" disabled={!input.trim() || pending !== null}>
+            <button
+              type="button"
+              onClick={() => void toggleDictation()}
+              disabled={!canListen || busy || dictation === "transcribing"}
+              aria-pressed={dictation === "recording"}
+              title={canListen ? undefined : "Voice input isn't set up"}
+            >
+              {dictation === "recording"
+                ? "Stop recording"
+                : dictation === "transcribing"
+                  ? "Transcribing…"
+                  : "Speak"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void startConversation()}
+              disabled={!canListen || busy || dictation !== "idle"}
+            >
+              Voice conversation
+            </button>
+            <button type="submit" disabled={!input.trim() || busy || dictation !== "idle"}>
               Send
             </button>
           </div>
+          {dictation === "recording" && (
+            <p className="muted" role="status">
+              Recording… click Stop recording when you&apos;re done. The text will appear in the
+              box for you to check before sending.
+            </p>
+          )}
+          {voice && !voice.available && (
+            <p className="muted">
+              Voice input isn&apos;t set up yet{voice.error ? `: ${voice.error}` : "."}
+            </p>
+          )}
+          {voice?.available && !micSupported() && (
+            <p className="muted">This browser can&apos;t use a microphone here.</p>
+          )}
+          {voiceNote && (
+            <p className="muted" role="note">
+              {voiceNote}
+            </p>
+          )}
           {useWeb && (
             <p className="muted">
               Only a few keywords from your message are sent to Wikipedia and DuckDuckGo. Your
               notes and files are never sent.
             </p>
           )}
-          {modelName && <p className="muted">Answers by {modelName}, a small model on this computer. It can be wrong; check the sources.</p>}
+          {canListen && (
+            <p className="muted">
+              Your voice is turned into text on this computer; the audio is never saved or sent
+              anywhere.
+            </p>
+          )}
+          {modelName && (
+            <p className="muted">
+              Answers by {modelName}, a small model on this computer. It can be wrong; check the
+              sources.
+            </p>
+          )}
         </form>
       </section>
 

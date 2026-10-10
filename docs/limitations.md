@@ -49,6 +49,22 @@ in code; the rest are accepted for now or scheduled.
 | Project/note/action index still deletes via a column scan per write | Open, minor at personal scale; fix = rowid-keyed index in a later migration |
 | Tested on Windows only | Accepted: the product targets Windows |
 
+## Voice (Milestone 5)
+| Limitation | Status |
+|---|---|
+| Audio could leak to cloud speech services | **Eliminated by design**: local engine; browser speech recognition and online voices are never used |
+| Not instant: ~5 s between you finishing and the answer starting (transcribe ~1.5 s + model ~3 s warm; first request after idle much longer) | **Accepted**; the panel shows Listening / Transcribing / Thinking / Speaking so you always know where it is |
+| Half-duplex: you can't interrupt it while it speaks (it doesn't listen then) | **Open**: avoids the echo loop; "End conversation" stops it instantly. Barge-in needs echo cancellation work |
+| Voice quality: Windows' offline voices are robotic | **Open**: a neural offline voice (e.g. Piper) is a possible upgrade |
+| Accuracy was measured on clean synthetic speech only | **Open**: expect more errors with accents, noise and a distant microphone; dictation lets you correct before sending |
+| English only | Accepted (fixed to `en` for speed/accuracy) |
+| CPU contention with the 7B chat model | **Accepted**: speech threads are capped at 4 (`BB4_VOICE_THREADS`) |
+| End-of-speech uses a volume threshold | **Open**: loud rooms may never "end", quiet speakers may be cut off; the 30 s cap and the Speak button (manual stop) are the fallbacks |
+| Web search is off in voice conversations | **By design**: a per-message, visible choice |
+| Needs the optional extra and a 317 MB model download | **Documented**: `pip install -e ".[voice]"` then `python -m bb4 voice-setup --yes`; `av` is pinned `<19` |
+| Microphone permission is per browser/site | Accepted; the UI explains a blocked microphone |
+| Voice commands only produce chat text ("stop" ends the call); there is no voice control of the app | **By design** for safety |
+
 ## Model quality and speed (default qwen2.5:7b)
 | Limitation | Status |
 |---|---|
