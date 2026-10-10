@@ -120,3 +120,23 @@ def test_file_database_persists(tmp_path):
     c2 = connect(path)
     assert c2.execute("SELECT name FROM projects").fetchone()["name"] == "persisted"
     c2.close()
+
+
+def test_backups_are_pruned_to_newest_n(tmp_path):
+    from bb4.db import connect, migrate
+
+    migs = tmp_path / "migs"
+    migs.mkdir()
+    (migs / "0001_a.sql").write_text("CREATE TABLE a (v TEXT);")
+    conn = connect(tmp_path / "bb4.db")
+    backups = tmp_path / "backups"
+    migrate(conn, migs, backup_dir=backups, keep_backups=2)
+
+    for n in range(2, 6):  # four upgrades -> four snapshots, only 2 kept
+        (migs / f"{n:04d}_m.sql").write_text(f"CREATE TABLE t{n} (id INTEGER);")
+        migrate(conn, migs, backup_dir=backups, keep_backups=2)
+        assert len(list(backups.glob("*.db"))) == min(n - 1, 2)
+
+    names = sorted(p.name.split("-")[1] for p in backups.glob("*.db"))
+    assert names == ["v3", "v4"]  # the two most recent upgrades
+    conn.close()

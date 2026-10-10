@@ -40,9 +40,9 @@ def test_project_crud(client):
     assert (r.json()["name"], r.json()["status"]) == ("Beta", "paused")
     assert r.json()["description"] == "first"  # untouched
 
-    assert client.delete(f"/api/projects/{p['id']}").status_code == 204
+    assert client.delete(f"/api/projects/{p['id']}?confirm=true").status_code == 204
     assert client.get(f"/api/projects/{p['id']}").status_code == 404
-    assert client.delete(f"/api/projects/{p['id']}").status_code == 404
+    assert client.delete(f"/api/projects/{p['id']}?confirm=true").status_code == 404
 
 
 def test_list_status_filter(client):
@@ -138,7 +138,7 @@ def test_project_delete_cascades_via_api(client):
     p = make_project(client)
     n = client.post(f"/api/projects/{p['id']}/notes", json={"body": "n"}).json()
     a = client.post(f"/api/projects/{p['id']}/actions", json={"title": "a"}).json()
-    assert client.delete(f"/api/projects/{p['id']}").status_code == 204
+    assert client.delete(f"/api/projects/{p['id']}?confirm=true").status_code == 204
     assert client.patch(f"/api/notes/{n['id']}", json={"body": "x"}).status_code == 404
     assert client.patch(f"/api/actions/{a['id']}", json={"done": True}).status_code == 404
 
@@ -168,7 +168,7 @@ def test_search_reflects_edits_and_deletes(client):
     assert len(client.get("/api/search", params={"q": "kayak"}).json()) == 1
     client.patch(f"/api/projects/{p['id']}", json={"name": "Canoe"})
     assert client.get("/api/search", params={"q": "kayak"}).json() == []
-    client.delete(f"/api/projects/{p['id']}")
+    client.delete(f"/api/projects/{p['id']}?confirm=true")
     assert client.get("/api/search", params={"q": "canoe"}).json() == []
 
 
@@ -220,3 +220,48 @@ def test_concurrent_requests(client):
         codes = list(pool.map(create, range(24)))
     assert codes == [201] * 24
     assert len(client.get("/api/projects").json()) == 24
+
+
+# --- delete safety ----------------------------------------------------------
+
+def test_delete_requires_confirmation(client):
+    p = make_project(client)
+    assert client.delete(f"/api/projects/{p['id']}").status_code == 400
+    assert client.delete(f"/api/projects/{p['id']}?confirm=false").status_code == 400
+    assert client.get(f"/api/projects/{p['id']}").status_code == 200
+
+
+def test_delete_writes_recoverable_snapshot(tmp_path):
+    import json
+
+    path = tmp_path / "data" / "bb4.db"
+    with TestClient(create_app(path), base_url="http://localhost") as c:
+        p = make_project(c, "Precious", description="keep me")
+        c.post(f"/api/projects/{p['id']}/notes", json={"body": "important note"})
+        c.post(f"/api/projects/{p['id']}/actions", json={"title": "do thing"})
+        assert c.delete(f"/api/projects/{p['id']}?confirm=true").status_code == 204
+        assert c.get(f"/api/projects/{p['id']}").status_code == 404
+
+    [snap] = (tmp_path / "data" / "deleted").glob(f"project-{p['id']}-*.json")
+    data = json.loads(snap.read_text(encoding="utf-8"))
+    assert data["project"]["name"] == "Precious"
+    assert [n["body"] for n in data["notes"]] == ["important note"]
+    assert [a["title"] for a in data["next_actions"]] == ["do thing"]
+
+
+def test_delete_missing_project_writes_nothing(tmp_path):
+    path = tmp_path / "data" / "bb4.db"
+    with TestClient(create_app(path), base_url="http://localhost") as c:
+        assert c.delete("/api/projects/999?confirm=true").status_code == 404
+    assert not (tmp_path / "data" / "deleted").exists()
+
+
+def test_failed_snapshot_aborts_delete(tmp_path):
+    path = tmp_path / "data" / "bb4.db"
+    with TestClient(create_app(path), base_url="http://localhost",
+                    raise_server_exceptions=False) as c:
+        p = make_project(c)
+        # A file where the snapshot directory should be makes the write fail.
+        (tmp_path / "data" / "deleted").write_text("not a directory")
+        assert c.delete(f"/api/projects/{p['id']}?confirm=true").status_code == 500
+        assert c.get(f"/api/projects/{p['id']}").status_code == 200  # still there

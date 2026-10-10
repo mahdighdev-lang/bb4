@@ -44,7 +44,7 @@ def current_version(conn: sqlite3.Connection) -> int:
 def _backup(conn: sqlite3.Connection, backup_dir: Path, version: int) -> Path:
     """Consistent snapshot via SQLite's online backup API (safe under WAL)."""
     backup_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")  # never collides
     target = backup_dir / f"bb4-v{version}-{stamp}.db"
     dest = sqlite3.connect(target)
     try:
@@ -54,15 +54,30 @@ def _backup(conn: sqlite3.Connection, backup_dir: Path, version: int) -> Path:
     return target
 
 
+def prune_backups(backup_dir: Path, keep: int) -> list[Path]:
+    """Delete all but the newest `keep` snapshots (only files we created)."""
+    snapshots = sorted(
+        (p for p in backup_dir.glob("bb4-v*-*.db") if p.is_file()),
+        key=lambda p: (p.stat().st_mtime_ns, p.name),
+        reverse=True,
+    )
+    removed = snapshots[keep:]
+    for path in removed:
+        path.unlink()
+    return removed
+
+
 def migrate(
     conn: sqlite3.Connection,
     directory: Path = MIGRATIONS_DIR,
     backup_dir: Path | None = None,
+    keep_backups: int = 10,
 ) -> int:
     """Apply all pending migrations. Returns the resulting schema version.
 
     If backup_dir is given and an existing (non-empty) database is about to be
-    upgraded, a snapshot is written there first.
+    upgraded, a snapshot is written there first, and older snapshots beyond the
+    newest `keep_backups` are pruned.
     """
     migrations = discover(directory)
     latest = len(migrations)
@@ -74,6 +89,7 @@ def migrate(
         )
     if backup_dir is not None and 0 < version < latest:
         _backup(conn, Path(backup_dir), version)
+        prune_backups(Path(backup_dir), max(keep_backups, 1))
     for number, path in migrations[version:]:
         sql = path.read_text(encoding="utf-8")
         try:

@@ -1,13 +1,15 @@
+import json
 import sqlite3
+from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from bb4.api.deps import get_db
 from bb4.api.schemas import (
     ActionCreate, ActionOut, NoteCreate, NoteOut, ProjectCreate, ProjectOut,
     ProjectUpdate, Status,
 )
-from bb4.repositories import NotFoundError, actions, notes, projects
+from bb4.repositories import NotFoundError, actions, export, notes, projects
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -38,10 +40,26 @@ def update_project(
 
 
 @router.delete("/{project_id}", status_code=204)
-def delete_project(project_id: int, db: sqlite3.Connection = Depends(get_db)):
-    """Permanently deletes the project with its notes and next actions."""
-    if not projects.delete(db, project_id):
-        raise NotFoundError(f"Project {project_id} not found")
+def delete_project(
+    project_id: int,
+    request: Request,
+    confirm: bool = False,
+    db: sqlite3.Connection = Depends(get_db),
+):
+    """Deletes the project with its notes and next actions.
+
+    Requires ?confirm=true. A JSON snapshot is written to data/deleted/ first;
+    if that fails the project is left untouched.
+    """
+    if not confirm:
+        raise HTTPException(400, "Deleting a project requires confirm=true")
+    snapshot = export.export_project(db, project_id)  # 404 if missing
+    directory = request.app.state.db_path.parent / "deleted"
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    path = directory / f"project-{project_id}-{stamp}.json"
+    path.write_text(json.dumps(snapshot, indent=2, ensure_ascii=False), encoding="utf-8")
+    projects.delete(db, project_id)
     return Response(status_code=204)
 
 
