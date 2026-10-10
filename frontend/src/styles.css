@@ -99,6 +99,12 @@ header {
 .result-snippet em { font-style: normal; opacity: 0.8; margin-right: 0.25rem; }
 mark { background: var(--mark); color: inherit; border-radius: 2px; }
 
+.assistant { margin-top: 1.5rem; padding: 0.75rem 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.assistant h2 { margin-top: 0; }
+.ai-result { margin-top: 0.75rem; }
+.ai-sources { margin-top: 0.5rem; font-size: 0.85rem; color: var(--muted); }
+.ai-sources li.cited { color: var(--text); }
+.ai-sources em { font-style: normal; opacity: 0.8; }
 .topnav { display: flex; gap: 0.25rem; }
 .topnav button[aria-current="page"] { font-weight: 600; text-decoration: underline; }
 .page-title { margin-top: 0; font-size: 1.25rem; }

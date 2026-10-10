@@ -112,6 +112,51 @@ class FileHit(BaseModel):
     snippet: str
 
 
+# --- assistant (local LLM) ---
+class ModelChoice(_Strict):
+    model: str = Field(max_length=100)
+
+
+class LLMStatus(BaseModel):
+    provider: str
+    base_url: str
+    reachable: bool
+    model: str
+    model_installed: bool
+    installed_models: list[str]
+    error: str | None
+
+
+class ContextSource(BaseModel):
+    n: int
+    kind: Literal["project", "note", "action"]
+    ref_id: int
+    label: str
+
+
+class SummaryOut(BaseModel):
+    summary: str
+    cited: list[int]
+    sources: list[ContextSource]
+    omitted: int
+    model: str
+    elapsed_ms: int
+
+
+class SuggestionOut(BaseModel):
+    title: str
+    why: str
+    sources: list[int]
+
+
+class SuggestionsOut(BaseModel):
+    suggestions: list[SuggestionOut]
+    sources: list[ContextSource]
+    omitted: int
+    model: str
+    elapsed_ms: int
+
+
 # --- search ---
 class SearchMatch(BaseModel):
     kind: Literal["project", "note", "action"]

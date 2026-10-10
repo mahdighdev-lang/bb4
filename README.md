@@ -5,8 +5,9 @@ Local-first personal AI desktop assistant for Windows. Runs as a local web app
 `127.0.0.1` only.
 
 **Status:** Milestone 1 (projects, notes, actions, search, API, UI) complete.
-Milestone 2 (local file indexing with explicit folder permissions) complete,
-awaiting review. See `docs/decisions/` and `docs/limitations.md`.
+Milestone 2 (local file indexing with explicit folder permissions) complete.
+Milestone 3 (local, free LLM assistant via Ollama) implemented; needs the
+Ollama install to finish before it can be used end to end. See `docs/decisions/` and `docs/limitations.md`.
 
 ## Setup (backend)
 
@@ -18,6 +19,29 @@ python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
 .\.venv\Scripts\python -m pytest
 ```
+
+## The assistant (local model, free)
+
+BB4's assistant runs a small language model on your own computer through
+[Ollama](https://ollama.com); nothing is sent to the internet and there is no
+per-use cost. Each project has **Summarise project** and **Suggest next actions**
+buttons. The assistant only reads that project's records, shows which records it
+used, and never changes anything by itself — a suggestion becomes a next action
+only when you click **Add as next action**.
+
+Setup (once):
+
+```powershell
+winget install Ollama.Ollama
+# keep models off C: (set before the first pull, then restart Ollama):
+[Environment]::SetEnvironmentVariable('OLLAMA_MODELS','E:\ollama-models','User')
+ollama pull llama3.2:3b          # ~2 GB, fits a 4 GB GPU
+```
+
+Open **Assistant** in the header to check status or switch model. Settings:
+`BB4_OLLAMA_MODEL`, `BB4_OLLAMA_URL` (must be localhost), `BB4_LLM_TIMEOUT`.
+Details and caveats: `docs/decisions/0005-local-llm.md`,
+`docs/limitations.md`.
 
 ## Searching your files
 
@@ -92,8 +116,12 @@ database is created/migrated; an existing database is snapshotted to
 | PATCH/DELETE | `/api/folders/{id}` | link to a project / stop access (index only) |
 | POST | `/api/folders/{id}/scan` | scan now; returns a report |
 | GET | `/api/files/search?q=` | search indexed files (`limit`, `folder_id`) |
+| GET/PUT | `/api/llm/status`, `/api/llm/model` | local model status / choose model |
+| POST | `/api/projects/{id}/ai/summary` | summarise a project (read-only) |
+| POST | `/api/projects/{id}/ai/suggestions` | propose next actions (nothing created) |
 
-Errors: 404 not found, 409 conflict, 422 invalid input (`{"detail": "..."}`).
+Errors: 404 not found, 409 conflict/busy, 422 invalid input, 502/503/504 model
+problems (`{"detail": "..."}`).
 
 ## Configuration
 
@@ -107,6 +135,7 @@ and holds user data — never commit it.
 backend/bb4/db/          connection + SQL migrations
 backend/bb4/repositories/ data access (projects, notes, actions, search)
 backend/bb4/files/       folder-grant policy and the read-only scanner
+backend/bb4/llm/         provider interface, Ollama + fake adapters, context, tasks
 backend/bb4/api/         FastAPI routers and schemas; bb4/main.py app factory
 backend/tests/           pytest suite
 frontend/                React + TypeScript (Vite, Vitest)

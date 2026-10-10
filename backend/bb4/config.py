@@ -6,6 +6,24 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+def get_ollama_url() -> str:
+    """Local model server. Must be a loopback address (enforced by the adapter)."""
+    return os.environ.get("BB4_OLLAMA_URL", "http://127.0.0.1:11434")
+
+
+def get_default_model() -> str:
+    """Model used until the user picks another in the UI."""
+    return os.environ.get("BB4_OLLAMA_MODEL", "llama3.2:3b")
+
+
+def get_llm_timeout() -> float:
+    """Seconds to wait for one completion (small local models can be slow)."""
+    try:
+        return max(5.0, float(os.environ.get("BB4_LLM_TIMEOUT", "180")))
+    except ValueError:
+        return 180.0
+
+
 def get_db_path() -> Path:
     """Database file location: BB4_DB_PATH, else <repo>/data/bb4.db."""
     override = os.environ.get("BB4_DB_PATH")

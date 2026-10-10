@@ -7,10 +7,19 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bb4.api import folders, items, projects, search
+from bb4.api import assistant, folders, items, projects, search
 from bb4.config import REPO_ROOT, get_db_path
 from bb4.db import connect, migrate
+from bb4.llm import (
+    BadModelOutput, LLMError, ProviderBusy, ProviderError, ProviderTimeout, ProviderUnavailable,
+)
+from bb4.llm.service import ProviderFactory, default_provider_factory
 from bb4.repositories import ConflictError, NotFoundError, ValidationError
+
+_LLM_STATUS = {
+    ProviderUnavailable: 503, ProviderTimeout: 504, ProviderBusy: 409,
+    BadModelOutput: 502, ProviderError: 502,
+}
 
 # Only answer requests addressed to the local machine (blocks DNS rebinding).
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
@@ -20,7 +29,9 @@ DEFAULT_FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 
 
 def create_app(
-    db_path: str | Path | None = None, frontend_dist: str | Path | None = None
+    db_path: str | Path | None = None,
+    frontend_dist: str | Path | None = None,
+    provider_factory: ProviderFactory | None = None,
 ) -> FastAPI:
     path = Path(db_path) if db_path else get_db_path()
     dist = Path(frontend_dist) if frontend_dist else DEFAULT_FRONTEND_DIST
@@ -37,6 +48,7 @@ def create_app(
 
     app = FastAPI(title="BB4", version="0.1.0", lifespan=lifespan)
     app.state.db_path = path
+    app.state.provider_factory = provider_factory or default_provider_factory
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
     @app.exception_handler(NotFoundError)
@@ -51,11 +63,17 @@ def create_app(
     async def _conflict(_: Request, exc: ConflictError):
         return JSONResponse(status_code=409, content={"detail": str(exc)})
 
+    @app.exception_handler(LLMError)
+    async def _llm_error(_: Request, exc: LLMError):
+        return JSONResponse(
+            status_code=_LLM_STATUS.get(type(exc), 502), content={"detail": str(exc)}
+        )
+
     @app.get("/api/health", tags=["meta"])
     def health():
         return {"status": "ok"}
 
-    for module in (projects, items, search, folders):
+    for module in (projects, items, search, folders, assistant):
         app.include_router(module.router, prefix="/api")
 
     # Serve the built UI (npm run build) so one process runs everything.

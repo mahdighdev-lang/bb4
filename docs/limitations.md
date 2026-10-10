@@ -49,6 +49,23 @@ in code; the rest are accepted for now or scheduled.
 | Project/note/action index still deletes via a column scan per write | Open, minor at personal scale; fix = rowid-keyed index in a later migration |
 | Tested on Windows only | Accepted: the product targets Windows |
 
+## Assistant (Milestone 3)
+| Limitation | Status |
+|---|---|
+| Hosted-model cost and data leaving the machine | **Eliminated by design**: Ollama on loopback only; non-local URLs refused; proxies ignored |
+| Model can invent facts | **Mitigated, not removed**: answers cite numbered records, invalid citations are dropped, the model is named, UI says it can be wrong. A 3B model will still make mistakes; the user must check |
+| Prompt injection through notes | **Mitigated**: records are data with an explicit guard; system prompt never holds user data; outputs are text/proposals only, so there is nothing for an injection to trigger. A small model can still be steered into a bad *summary* |
+| Model proposes junk/duplicate actions | **Mitigated**: schema-constrained JSON, de-dup vs existing actions, length/count caps, explicit click to add |
+| Overloading a 4 GB GPU / laptop | **Mitigated**: one generation at a time, 4k context, 400-token answers, 180 s timeout |
+| Huge projects exceed the context window | **Mitigated, not removed**: ~10k char budget; the UI reports how many records did not fit; newest notes and open actions are preferred |
+| Cancel does not stop the server's work | **Open**: aborting the browser request frees the UI, but Ollama finishes the current generation and the busy-lock stays held until then (a following request may get 409 "busy"). Fix needs streaming |
+| No streaming; long waits on CPU-bound models | **Open**: timer + Cancel shown; ~3B on this GPU should be quick, 7B+ slow |
+| Only project records are given to the model | By design: file contents are not sent to the model in this milestone (RAG over files is a separate, opt-in decision) |
+| No chat/conversation memory | By design: two focused tasks; open-ended chat is where 3B models fail |
+| Ollama must be installed and running by the user | Accepted; the Assistant page shows exactly what is missing and the command to fix it |
+| Quality is mostly English | Accepted |
+| Model name is free text (validated by pattern only) | Accepted: server reports "not installed" with the pull command |
+
 ## Search
 - FTS5 is keyword/prefix matching only: no typo tolerance, synonyms or meaning
   ("semantic search" is explicitly out of scope).

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { STATUSES, type NextAction, type Note, type Project, type Status } from "../types";
+import { AssistantPanel } from "./AssistantPanel";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 interface Props {
@@ -158,6 +159,16 @@ export function ProjectDetail({ projectId, onChanged, onDeleted, onDirtyChange }
           </div>
         </form>
       </section>
+
+      <AssistantPanel
+        key={project.id}
+        projectId={project.id}
+        onAddAction={async (title) => {
+          await api.addAction(project.id, title);
+          await load();
+          onChanged();
+        }}
+      />
 
       <section aria-label="Next actions">
         <h2>Next actions</h2>

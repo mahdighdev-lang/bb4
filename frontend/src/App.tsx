@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { AssistantSettings } from "./components/AssistantSettings";
 import { CommandBar } from "./components/CommandBar";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { FoldersPanel } from "./components/FoldersPanel";
@@ -8,17 +9,23 @@ import { ProjectList } from "./components/ProjectList";
 import type { Project, Status } from "./types";
 
 /** The current screen lives in the URL hash so reload keeps it. */
-type Route = { view: "home" } | { view: "folders" } | { view: "project"; id: number };
+type Route =
+  | { view: "home" }
+  | { view: "folders" }
+  | { view: "assistant" }
+  | { view: "project"; id: number };
 
 function parseHash(): Route {
   const hash = window.location.hash;
   if (hash === "#/folders") return { view: "folders" };
+  if (hash === "#/assistant") return { view: "assistant" };
   const m = /^#\/projects\/(\d+)$/.exec(hash);
   return m ? { view: "project", id: Number(m[1]) } : { view: "home" };
 }
 
 function toHash(r: Route): string {
   if (r.view === "folders") return "#/folders";
+  if (r.view === "assistant") return "#/assistant";
   if (r.view === "project") return `#/projects/${r.id}`;
   return "";
 }
@@ -92,7 +99,9 @@ export default function App() {
         <nav className="topnav" aria-label="Main">
           <button
             className="link"
-            aria-current={route.view !== "folders" ? "page" : undefined}
+            aria-current={
+              route.view === "home" || route.view === "project" ? "page" : undefined
+            }
             onClick={() => navigate({ view: "home" })}
           >
             Projects
@@ -103,6 +112,13 @@ export default function App() {
             onClick={() => navigate({ view: "folders" })}
           >
             Folders
+          </button>
+          <button
+            className="link"
+            aria-current={route.view === "assistant" ? "page" : undefined}
+            onClick={() => navigate({ view: "assistant" })}
+          >
+            Assistant
           </button>
         </nav>
         <CommandBar onSelect={selectProject} />
@@ -127,6 +143,8 @@ export default function App() {
         />
         {route.view === "folders" ? (
           <FoldersPanel projects={projects} />
+        ) : route.view === "assistant" ? (
+          <AssistantSettings />
         ) : route.view === "home" ? (
           <main className="detail empty">Select a project, or press Ctrl+K to search.</main>
         ) : (

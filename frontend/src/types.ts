@@ -60,6 +60,46 @@ export interface FileHit {
   snippet: string;
 }
 
+export interface LLMStatus {
+  provider: string;
+  base_url: string;
+  reachable: boolean;
+  model: string;
+  model_installed: boolean;
+  installed_models: string[];
+  error: string | null;
+}
+
+export interface ContextSource {
+  n: number;
+  kind: "project" | "note" | "action";
+  ref_id: number;
+  label: string;
+}
+
+export interface AiSummary {
+  summary: string;
+  cited: number[];
+  sources: ContextSource[];
+  omitted: number;
+  model: string;
+  elapsed_ms: number;
+}
+
+export interface AiSuggestion {
+  title: string;
+  why: string;
+  sources: number[];
+}
+
+export interface AiSuggestions {
+  suggestions: AiSuggestion[];
+  sources: ContextSource[];
+  omitted: number;
+  model: string;
+  elapsed_ms: number;
+}
+
 export interface SearchMatch {
   kind: "project" | "note" | "action";
   ref_id: number;

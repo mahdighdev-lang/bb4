@@ -1,5 +1,6 @@
 import type {
-  FileHit, Folder, NextAction, Note, Project, ScanReport, SearchResult, Status,
+  AiSuggestions, AiSummary, FileHit, Folder, LLMStatus, NextAction, Note, Project,
+  ScanReport, SearchResult, Status,
 } from "./types";
 
 export class ApiError extends Error {
@@ -81,6 +82,15 @@ export const api = {
     request<SearchResult[]>(`/search?q=${encodeURIComponent(q)}&limit=8`, { signal }),
   searchFiles: (q: string, signal?: AbortSignal) =>
     request<FileHit[]>(`/files/search?q=${encodeURIComponent(q)}&limit=5`, { signal }),
+
+  llmStatus: () => request<LLMStatus>("/llm/status"),
+  chooseModel: (model: string) => request<LLMStatus>("/llm/model", json("PUT", { model })),
+  /** Read-only: returns text; nothing is created or changed. */
+  summarize: (projectId: number, signal?: AbortSignal) =>
+    request<AiSummary>(`/projects/${projectId}/ai/summary`, { method: "POST", signal }),
+  /** Proposals only; the user adds one via addAction. */
+  suggestActions: (projectId: number, signal?: AbortSignal) =>
+    request<AiSuggestions>(`/projects/${projectId}/ai/suggestions`, { method: "POST", signal }),
 
   listFolders: () => request<Folder[]>("/folders"),
   /** Records permission only; nothing is read until a scan. */

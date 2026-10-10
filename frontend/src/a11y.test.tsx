@@ -71,3 +71,40 @@ describe("accessibility: folders view", () => {
     expect(await violations(container)).toEqual([]);
   });
 });
+
+
+describe("accessibility: assistant", () => {
+  it("assistant view and project assistant results have no violations", async () => {
+    window.location.hash = "#/projects/1";
+    const sources = [{ n: 1, kind: "project", ref_id: 1, label: "Alpha" }];
+    mockApi({
+      "GET /api/projects": () => [project()],
+      "GET /api/projects/1": () => project(),
+      "GET /api/projects/1/notes": () => [],
+      "GET /api/projects/1/actions": () => [],
+      "POST /api/projects/1/ai/summary": () => ({
+        summary: "Alpha is under way [1].", cited: [1], sources, omitted: 0, model: "m", elapsed_ms: 1,
+      }),
+      "POST /api/projects/1/ai/suggestions": () => ({
+        suggestions: [{ title: "Do the thing", why: "because", sources: [1] }],
+        sources, omitted: 0, model: "m", elapsed_ms: 1,
+      }),
+      "GET /api/llm/status": () => ({
+        provider: "ollama", base_url: "http://127.0.0.1:11434", reachable: true, model: "m",
+        model_installed: true, installed_models: ["m"], error: null,
+      }),
+    });
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    await screen.findByDisplayValue("Alpha");
+    await user.click(screen.getByRole("button", { name: "Summarise project" }));
+    await screen.findByText(/under way/);
+    await user.click(screen.getByRole("button", { name: "Suggest next actions" }));
+    await screen.findByText("Do the thing");
+    expect(await violations(container)).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: "Assistant" }));
+    await screen.findByRole("status");
+    expect(await violations(container)).toEqual([]);
+  });
+});
