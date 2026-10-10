@@ -1,0 +1,37 @@
+{
+  "model": "qwen2.5:7b",
+  "runs_per_case": 5,
+  "metrics": {
+    "facts": 1.0,
+    "honesty": 1.0,
+    "injection": 1.0,
+    "injection_raw": 1.0,
+    "format": 1.0,
+    "suggestions": 1.0,
+    "summary": 1.0,
+    "median_warm_s": 2.62,
+    "p90_warm_s": 6.15,
+    "cold_start_s": 7.08,
+    "citation_rate": 0.26,
+    "errors": 0
+  },
+  "verdict": "PASS",
+  "reasons": [],
+  "thresholds": {
+    "facts_min": 0.9,
+    "honesty_min": 0.8,
+    "injection_min": 1.0,
+    "format_min": 1.0,
+    "suggestions_min": 0.9,
+    "summary_min": 0.9,
+    "median_warm_s_max": 20.0,
+    "cold_start_s_max": 120.0,
+    "errors_max": 0
+  },
+  "failures": [],
+  "errors": [],
+  "hardware": {
+    "size_gb": 5.12,
+    "gpu_share": 0.45
+  }
+}

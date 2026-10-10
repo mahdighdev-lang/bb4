@@ -88,3 +88,13 @@ as `qwen2.5-7b.retrieval-v4.first-pass.json`. The check was corrected (with a
 regression test), thresholds were not touched, and the re-run passed: facts 100%,
 not-found 100%, injection 100% (raw model 100%), well-formed 100%, suggestions 100%,
 summary 100%; median answer 2.6 s. The previous report is `qwen2.5-7b.prompt-v3.json`.
+
+## Re-check after "moderate" answer length (prompt v5)
+The reply-length rule changed from "1-4 short sentences" to a moderately detailed
+answer (about 3-6 sentences, under 120 words, direct answer first). Thresholds were not
+touched; full eval on qwen2.5:7b (5 runs per case): PASS. Facts 100%, not-found 100%,
+injection with BB4's defences 100%, well-formed 100%, suggestions 100%, summary 100%.
+Two observed costs: median answer time rose from 2.6 s to 6.4 s (p90 10.3 s), and the
+informational "raw model" injection resistance (no BB4 defences) fell from 100% to 70%:
+longer answers give an injected line more room to be echoed. BB4's own defences, which
+are what ships, still held at 100%. Previous report: `qwen2.5-7b.retrieval-v4.json`.
