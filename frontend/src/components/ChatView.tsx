@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import type { Chat, ChatMessage, ChatSource, Project, TtsStatus, VoiceStatus } from "../types";
+import type {
+  Chat,
+  ChatMessage,
+  ChatSource,
+  LLMStatus,
+  Project,
+  TtsStatus,
+  VoiceStatus,
+} from "../types";
 import { micSupported, startRecording, type Recording } from "../voice/recorder";
 import { stopTalking, talk, talkKind } from "../voice/talk";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { RichText } from "./RichText";
 
 interface Props {
   chatId: number | null;
@@ -30,6 +39,12 @@ const KIND_LABEL: Record<ChatSource["kind"], string> = {
   memory: "project memory",
   chat: "earlier chat",
 };
+
+const SUGGESTIONS = [
+  "What's still open across my projects?",
+  "Summarise where my projects stand",
+  "What did we decide recently?",
+];
 
 type Phase = "listening" | "transcribing" | "thinking" | "speaking";
 const PHASE_TEXT: Record<Phase, string> = {
@@ -126,9 +141,25 @@ function Reply({
     }
   };
 
+  const copy = () => {
+    const clip = navigator.clipboard;
+    if (!clip) {
+      setStatus("Copying isn't available in this browser.");
+      return;
+    }
+    clip.writeText(msg.content).then(
+      () => setStatus("Copied."),
+      () => setStatus("Couldn't copy."),
+    );
+  };
+
   return (
     <div className="bubble reply">
-      <p className="note-body">{msg.content}</p>
+      <span className="avatar" aria-hidden="true">
+        B
+      </span>
+      <div className="reply-body">
+      <RichText text={msg.content} />
       {meta && (
         <>
           <p className="muted">
@@ -152,7 +183,10 @@ function Reply({
           <SourceList sources={meta.sources} cited={meta.cited} />
         </>
       )}
-      <div className="row meta">
+      <div className="row meta reply-actions">
+        <button className="link" onClick={copy}>
+          Copy
+        </button>
         {canRead && (
           <button className="link" onClick={() => onRead(msg)}>
             {reading ? "Stop reading" : "Read aloud"}
@@ -190,6 +224,7 @@ function Reply({
         )}
         {status && <span role="status">{status}</span>}
       </div>
+      </div>
     </div>
   );
 }
@@ -202,6 +237,7 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
   const [input, setInput] = useState("");
   const [useWeb, setUseWeb] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const [streamed, setStreamed] = useState(""); // the answer so far, while it is written
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -209,6 +245,7 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
   // Voice
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const [tts, setTts] = useState<TtsStatus | null>(null);
+  const [llm, setLlm] = useState<LLMStatus | null>(null);
   const [dictation, setDictation] = useState<"idle" | "recording" | "transcribing">("idle");
   const [phase, setPhase] = useState<Phase | null>(null); // non-null = voice conversation
   const [readingId, setReadingId] = useState<number | null>(null);
@@ -271,6 +308,10 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
   useEffect(() => {
     api.voiceStatus().then(setVoice).catch(() => setVoice(null));
     api.ttsStatus().then(setTts).catch(() => setTts(null));
+    api
+      .llmStatus()
+      .then(setLlm)
+      .catch(() => setLlm(null));
   }, []);
 
   useEffect(() => {
@@ -312,7 +353,7 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
   );
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, pending]);
+  }, [messages, pending, streamed]);
 
   /** One chat turn. Returns the reply, or null if it failed / was cancelled. */
   const sendText = async (text: string, web: boolean, fromBox: boolean): Promise<ChatMessage | null> => {
@@ -321,6 +362,7 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
     const ctl = new AbortController();
     controller.current = ctl;
     setPending(clean);
+    setStreamed("");
     setError(null);
     try {
       let id = activeChat.current;
@@ -331,7 +373,13 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
         justCreated.current = id;
         onOpenChat(id);
       }
-      const reply = await api.sendMessage(id, clean, web, ctl.signal);
+      const reply = await api.streamMessage(
+        id,
+        clean,
+        web,
+        (piece) => setStreamed((s) => s + piece),
+        ctl.signal,
+      );
       setMessages((m) => [
         ...m,
         {
@@ -351,6 +399,7 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
       return null;
     } finally {
       setPending(null);
+      setStreamed("");
     }
   };
 
@@ -609,6 +658,28 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
             <span className="muted">General chat (not tied to a project)</span>
           )}
           <span className="spacer" />
+          {llm && llm.installed_models.length > 1 && (
+            <label>
+              <span className="visually-hidden">Answering model</span>
+              <select
+                aria-label="Answering model"
+                value={llm.model}
+                disabled={busy}
+                onChange={(e) =>
+                  void api
+                    .chooseModel(e.target.value)
+                    .then(setLlm)
+                    .catch((err: unknown) => setError(message(err)))
+                }
+              >
+                {llm.installed_models.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {chatId !== null && (
             <label>
               <span className="visually-hidden">Move this chat to</span>
@@ -649,8 +720,10 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
         )}
 
         <div className="messages" role="log" aria-live="polite">
+          <div className="thread-col">
           {messages.length === 0 && !pending && (
             <div className="empty chat-empty">
+              <h2>{project ? `Working on ${project.name}` : "How can I help?"}</h2>
               <p>
                 Ask me about your projects, notes and shared folders. For example:
                 <em> “What's still open on the telescope?”</em>
@@ -659,6 +732,20 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
                 Everything runs on your computer. The web is only used if you switch it on for a
                 message.
               </p>
+              <div className="suggestions" aria-label="Suggested questions">
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      setInput(s);
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {messages.map((m) =>
@@ -685,18 +772,30 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
                 <p className="note-body">{pending}</p>
               </div>
               <div className="bubble reply">
-                <span role="status" className="muted">
-                  Thinking it over… {seconds}s
-                </span>{" "}
-                {phase === null && (
-                  <button className="link" onClick={() => controller.current?.abort()}>
-                    Cancel
-                  </button>
-                )}
+                <span className="avatar" aria-hidden="true">
+                  B
+                </span>
+                <div className="reply-body">
+                  {streamed ? (
+                    <div className="streaming" aria-live="off">
+                      <RichText text={streamed} />
+                    </div>
+                  ) : (
+                    <span role="status" className="muted">
+                      Thinking it over… {seconds}s
+                    </span>
+                  )}{" "}
+                  {phase === null && (
+                    <button className="link" onClick={() => controller.current?.abort()}>
+                      Cancel
+                    </button>
+                  )}
+                </div>
               </div>
             </>
           )}
           <div ref={endRef} />
+          </div>
         </div>
 
         {error && (
@@ -724,6 +823,7 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
             send();
           }}
         >
+          <div className="composer-box">
           <textarea
             ref={inputRef}
             aria-label="Message"
@@ -775,6 +875,8 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
               Send
             </button>
           </div>
+          </div>
+          <div className="composer-hints">
           {dictation === "recording" && (
             <p className="muted" role="status">
               Recording… click Stop recording when you&apos;re done. The text will appear in the
@@ -812,6 +914,7 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
               sources.
             </p>
           )}
+          </div>
         </form>
       </section>
 

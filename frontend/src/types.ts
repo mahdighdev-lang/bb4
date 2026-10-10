@@ -70,39 +70,6 @@ export interface LLMStatus {
   error: string | null;
 }
 
-export interface ContextSource {
-  n: number;
-  kind: "project" | "note" | "action";
-  ref_id: number;
-  label: string;
-}
-
-export interface AiSummary {
-  summary: string;
-  cited: number[];
-  sources: ContextSource[];
-  omitted: number;
-  model: string;
-  elapsed_ms: number;
-  /** false: BB4 answered itself (nothing to summarise); no model was used. */
-  generated?: boolean;
-}
-
-export interface AiSuggestion {
-  title: string;
-  why: string;
-  sources: number[];
-}
-
-export interface AiSuggestions {
-  suggestions: AiSuggestion[];
-  sources: ContextSource[];
-  omitted: number;
-  model: string;
-  elapsed_ms: number;
-  generated?: boolean;
-}
-
 export interface VoiceStatus {
   available: boolean;
   model: string;

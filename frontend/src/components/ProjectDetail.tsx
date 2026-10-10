@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { STATUSES, type NextAction, type Note, type Project, type Status } from "../types";
-import { AssistantPanel } from "./AssistantPanel";
 import { ProjectMemoryPanel } from "./ProjectMemoryPanel";
 import { ConfirmDialog } from "./ConfirmDialog";
 
@@ -160,16 +159,6 @@ export function ProjectDetail({ projectId, onChanged, onDeleted, onDirtyChange }
           </div>
         </form>
       </section>
-
-      <AssistantPanel
-        key={project.id}
-        projectId={project.id}
-        onAddAction={async (title) => {
-          await api.addAction(project.id, title);
-          await load();
-          onChanged();
-        }}
-      />
 
       <ProjectMemoryPanel key={`memory-${project.id}`} projectId={project.id} />
 

@@ -1,7 +1,8 @@
 """Ollama adapter (https://ollama.com). Talks only to a loopback address."""
 
+import json
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from urllib.parse import urlparse
 
 import httpx
@@ -73,6 +74,87 @@ class OllamaProvider:
             else f"Model '{self.model}' isn't installed yet. Run: ollama pull {self.model}",
         )
 
+    def _check(self, resp: httpx.Response) -> None:
+        if resp.status_code == 200:
+            return
+        detail = ""
+        try:
+            detail = str(resp.json().get("error", ""))
+        except ValueError:
+            pass
+        if resp.status_code == 404:
+            raise ProviderError(
+                f"Model '{self.model}' isn't installed yet. Run: ollama pull {self.model}"
+            )
+        raise ProviderError(f"Model server error ({resp.status_code}): {detail[:200]}")
+
+    def stream(
+        self,
+        messages: Sequence[Message],
+        *,
+        max_tokens: int = 400,
+        temperature: float = 0.2,
+    ) -> Iterator[str | Completion]:
+        """Yield text as Ollama produces it, then one final Completion."""
+        payload = {
+            "model": self.model,
+            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "stream": True,
+            "options": {
+                "temperature": temperature,
+                "num_predict": max_tokens,
+                "num_ctx": self.num_ctx,
+            },
+        }
+        started = time.monotonic()
+        parts: list[str] = []
+        final: dict | None = None
+        try:
+            with self._client(self.timeout) as client:
+                with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as resp:
+                    if resp.status_code != 200:
+                        resp.read()
+                        self._check(resp)
+                    for line in resp.iter_lines():
+                        if not line.strip():
+                            continue
+                        try:
+                            obj = json.loads(line)
+                        except ValueError:
+                            raise ProviderError("Unexpected reply from the model server") from None
+                        if not isinstance(obj, dict):
+                            raise ProviderError("Unexpected reply from the model server")
+                        if obj.get("error"):
+                            raise ProviderError(
+                                f"Model server error: {str(obj['error'])[:200]}"
+                            )
+                        piece = (obj.get("message") or {}).get("content") or ""
+                        if piece:
+                            parts.append(piece)
+                            yield piece
+                        if obj.get("done"):
+                            final = obj
+                            break
+        except httpx.TimeoutException:
+            raise ProviderTimeout(
+                f"The model took longer than {self.timeout:.0f}s to answer. "
+                "Try again, or switch to a smaller model."
+            ) from None
+        except httpx.HTTPError:
+            raise ProviderUnavailable(
+                f"Ollama doesn't seem to be running at {self.base_url}. "
+                "Start it and try again."
+            ) from None
+        if final is None:
+            raise ProviderError("The model server stopped before it finished answering")
+        yield Completion(
+            text="".join(parts),
+            model=final.get("model", self.model),
+            elapsed_ms=int((time.monotonic() - started) * 1000),
+            prompt_tokens=final.get("prompt_eval_count"),
+            completion_tokens=final.get("eval_count"),
+        )
+
     def generate(
         self,
         messages: Sequence[Message],
@@ -108,17 +190,7 @@ class OllamaProvider:
                 "Start it and try again."
             ) from None
 
-        if resp.status_code != 200:
-            detail = ""
-            try:
-                detail = str(resp.json().get("error", ""))
-            except ValueError:
-                pass
-            if resp.status_code == 404:
-                raise ProviderError(
-                    f"Model '{self.model}' isn't installed yet. Run: ollama pull {self.model}"
-                )
-            raise ProviderError(f"Model server error ({resp.status_code}): {detail[:200]}")
+        self._check(resp)
 
         try:
             body = resp.json()

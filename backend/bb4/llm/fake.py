@@ -1,6 +1,6 @@
 """Deterministic provider for tests and offline development. No network."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 
 from bb4.llm.base import Completion, Message, ProviderStatus
 from bb4.llm.errors import LLMError
@@ -46,3 +46,17 @@ class FakeProvider:
             raise self._error
         text = self._reply(messages) if callable(self._reply) else self._reply
         return Completion(text=text, model=self.model, elapsed_ms=1)
+
+    def stream(
+        self,
+        messages: Sequence[Message],
+        *,
+        max_tokens: int = 400,
+        temperature: float = 0.2,
+    ) -> Iterator[str | Completion]:
+        """Same reply as generate(), delivered a few words at a time."""
+        done = self.generate(messages, max_tokens=max_tokens, temperature=temperature)
+        words = done.text.split(" ")
+        for i, w in enumerate(words):
+            yield w if i == 0 else f" {w}"
+        yield done

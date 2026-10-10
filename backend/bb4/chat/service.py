@@ -11,15 +11,15 @@ Privacy rules enforced here (and tested):
 
 import re
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass
 from urllib.parse import urlparse
 
 from bb4.chat.keywords import keywords
 from bb4.chat.retrieval import Evidence, retrieve
-from bb4.llm.base import LLMProvider, Message
-from bb4.llm.errors import BadModelOutput
-from bb4.llm.tasks import _generate
+from bb4.llm.base import Completion, LLMProvider, Message
+from bb4.llm.errors import BadModelOutput, LLMError
+from bb4.llm.tasks import _generate, generation_slot
 from bb4.repositories import chats, memory, projects
 from bb4.repositories._common import require_text
 from bb4.web import WebSearchProvider
@@ -129,14 +129,25 @@ def _render(sources: list[Source], texts: dict[int, str]) -> str:
     return "\n".join(lines)
 
 
-def answer(
+@dataclass
+class Turn:
+    """Everything decided before the model is called (retrieval, sources, prompt)."""
+
+    conversation_id: int
+    text: str
+    messages: list[Message]
+    sources: list[Source]
+    grounded: bool
+    web_meta: dict
+
+
+def prepare(
     conn: sqlite3.Connection,
-    provider: LLMProvider,
     web_providers: Sequence[WebSearchProvider],
     conversation_id: int,
     text: str,
     use_web: bool = False,
-) -> dict:
+) -> Turn:
     text = require_text(text, "content")
     if len(text) > chats.MAX_MESSAGE_CHARS:
         from bb4.errors import ValidationError
@@ -232,12 +243,16 @@ def answer(
         user_turn = f"{about}The user's question: {text}"
     messages.append(Message("user", user_turn))
 
-    out = _generate(provider, messages, max_tokens=500, temperature=0.3)
-    reply = clean_reply(out.text)
+    return Turn(conversation_id, text, messages, sources, grounded, web_meta)
+
+
+def finish(conn: sqlite3.Connection, turn: Turn, raw: str, model: str, elapsed_ms: int) -> dict:
+    """Clean the model's text, work out the citations and save the exchange."""
+    reply = clean_reply(raw)
     if not reply:
         raise BadModelOutput("The model came back with an empty answer. Try again.")
 
-    valid = {s.n for s in sources}
+    valid = {s.n for s in turn.sources}
     cited: list[int] = []
     for m in _CITE.finditer(reply):
         n = int(m.group(1))
@@ -245,18 +260,56 @@ def answer(
             cited.append(n)
 
     meta = {
-        "sources": [asdict(s) for s in sources],
+        "sources": [asdict(s) for s in turn.sources],
         "cited": cited,
-        "grounded": grounded,
-        "web": web_meta,
-        "model": out.model,
-        "elapsed_ms": out.elapsed_ms,
+        "grounded": turn.grounded,
+        "web": turn.web_meta,
+        "model": model,
+        "elapsed_ms": elapsed_ms,
     }
     # Persist only after a successful answer, so a failure leaves no half-turn.
-    chats.add_message(conn, conversation_id, "user", text)
-    chats.rename_if_default(conn, conversation_id, text)
-    assistant = chats.add_message(conn, conversation_id, "assistant", reply, meta)
-    return assistant
+    chats.add_message(conn, turn.conversation_id, "user", turn.text)
+    chats.rename_if_default(conn, turn.conversation_id, turn.text)
+    return chats.add_message(conn, turn.conversation_id, "assistant", reply, meta)
+
+
+def answer(
+    conn: sqlite3.Connection,
+    provider: LLMProvider,
+    web_providers: Sequence[WebSearchProvider],
+    conversation_id: int,
+    text: str,
+    use_web: bool = False,
+) -> dict:
+    turn = prepare(conn, web_providers, conversation_id, text, use_web)
+    out = _generate(provider, turn.messages, max_tokens=500, temperature=0.3)
+    return finish(conn, turn, out.text, out.model, out.elapsed_ms)
+
+
+def stream_events(conn: sqlite3.Connection, provider: LLMProvider, turn: Turn) -> Iterator[dict]:
+    """The same turn, delivered as events: many {"type": "delta", "text"}, then
+    one {"type": "done", "message"} (the saved, cleaned answer) or one
+    {"type": "error", "detail"}. The shown text is replaced by the cleaned
+    answer on "done"; nothing is saved unless the turn completes."""
+    try:
+        with generation_slot():
+            final: Completion | None = None
+            if hasattr(provider, "stream"):
+                source = provider.stream(turn.messages, max_tokens=500, temperature=0.3)
+            else:  # a provider without streaming still works: one piece
+                whole = provider.generate(turn.messages, max_tokens=500, temperature=0.3)
+                source = iter([whole.text, whole])
+            for item in source:
+                if isinstance(item, Completion):
+                    final = item
+                elif item:
+                    yield {"type": "delta", "text": item}
+            if final is None:
+                raise BadModelOutput("The model stopped before it finished. Try again.")
+        message = finish(conn, turn, final.text, final.model, final.elapsed_ms)
+        yield {"type": "done", "message": message}
+    except LLMError as exc:
+        yield {"type": "error", "detail": str(exc), "kind": type(exc).__name__}
 
 
 def _source_from(ev: Evidence, n: int) -> Source:

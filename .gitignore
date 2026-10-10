@@ -21,6 +21,9 @@ __pycache__/
 node_modules/
 frontend/dist/
 
+# Built launcher (rebuild with scripts\build-exe.ps1)
+/BB4.exe
+
 # OS / editor
 .DS_Store
 Thumbs.db

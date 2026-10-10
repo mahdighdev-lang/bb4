@@ -42,12 +42,39 @@ function toHash(r: Route): string {
 
 const sameRoute = (a: Route, b: Route) => toHash(a) === toHash(b);
 
+type Theme = "system" | "light" | "dark";
+const NEXT_THEME: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
+
+/** Appearance preference, remembered in this browser only. */
+function useTheme(): [Theme, (t: Theme) => void] {
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      const v = window.localStorage.getItem("bb4-theme");
+      return v === "light" || v === "dark" ? v : "system";
+    } catch {
+      return "system";
+    }
+  });
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "system") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", theme);
+    try {
+      window.localStorage.setItem("bb4-theme", theme);
+    } catch {
+      /* private mode: the choice just isn't remembered */
+    }
+  }, [theme]);
+  return [theme, setTheme];
+}
+
 export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [filter, setFilter] = useState<Status | "all">("all");
   const [route, setRoute] = useState<Route>(parseHash);
   const [error, setError] = useState<string | null>(null);
   const selectedId = route.view === "project" ? route.id : null;
+  const [theme, setTheme] = useTheme();
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash());
@@ -105,7 +132,10 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <h1>BB4</h1>
+        <h1>
+          <img className="brand-mark" src="/logo.png" alt="" width={28} height={28} />
+          BB4
+        </h1>
         <nav className="topnav" aria-label="Main">
           <button
             className="link"
@@ -139,13 +169,20 @@ export default function App() {
           </button>
         </nav>
         <CommandBar onSelect={selectProject} />
+        <button
+          className="theme-toggle"
+          onClick={() => setTheme(NEXT_THEME[theme])}
+          title="Switch between system, light and dark appearance"
+        >
+          Theme: {theme}
+        </button>
       </header>
       {error && (
         <p role="alert" className="error banner">
           {error}
         </p>
       )}
-      <div className="layout">
+      <div className={route.view === "chat" ? "layout is-chat" : "layout"}>
         <ProjectList
           projects={projects}
           selectedId={selectedId}

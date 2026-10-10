@@ -127,38 +127,6 @@ class LLMStatus(BaseModel):
     error: str | None
 
 
-class ContextSource(BaseModel):
-    n: int
-    kind: Literal["project", "note", "action"]
-    ref_id: int
-    label: str
-
-
-class SummaryOut(BaseModel):
-    summary: str
-    cited: list[int]
-    sources: list[ContextSource]
-    omitted: int
-    model: str
-    elapsed_ms: int
-    generated: bool = True  # False: answered by BB4 without a model
-
-
-class SuggestionOut(BaseModel):
-    title: str
-    why: str
-    sources: list[int]
-
-
-class SuggestionsOut(BaseModel):
-    suggestions: list[SuggestionOut]
-    sources: list[ContextSource]
-    omitted: int
-    model: str
-    elapsed_ms: int
-    generated: bool = True
-
-
 # --- chat ---
 class ChatCreate(_Strict):
     title: str = Field(default="New chat", max_length=100)

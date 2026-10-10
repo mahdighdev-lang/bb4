@@ -27,6 +27,12 @@ python -m venv .venv
 (Ollama) if it isn't running, starts BB4, and opens it in your browser at
 <http://127.0.0.1:8000>. Close the window to stop BB4.
 
+- **`BB4.exe`** does the same with the BB4 icon and no console window: it sits
+  in the system tray (right-click: **Open BB4** / **Quit BB4**). It is a small
+  launcher, not a self-contained installer: it must stay in this folder. Rebuild
+  it with `scripts\build-exe.ps1` (uses the C# compiler built into Windows; to
+  change the icon, replace `assets\bb4.ico` first). Windows SmartScreen may warn
+  about it once because it isn't code-signed.
 - First run creates the Python environment and builds the UI by itself
   (needs Python 3.11+ and Node 20+ installed).
 - Use another port with `BB4.bat -Port 8001`.
@@ -108,10 +114,10 @@ English only).
 
 BB4's assistant runs a small language model on your own computer through
 [Ollama](https://ollama.com); nothing is sent to the internet and there is no
-per-use cost. Each project has **Summarise project** and **Suggest next actions**
-buttons. The assistant only reads that project's records, shows which records it
-used, and never changes anything by itself — a suggestion becomes a next action
-only when you click **Add as next action**.
+per-use cost. You use it through **Chat**; the project pages are only for
+managing a project (details, notes, next actions, memory, chats). The assistant
+only reads your data, shows which records it used, and never changes anything by
+itself.
 
 Setup (once):
 
@@ -226,14 +232,12 @@ database is created/migrated; an existing database is snapshotted to
 | GET/PUT | `/api/projects/{id}/memory` | read / replace project memory |
 | POST | `/api/projects/{id}/memory/append`, `/memory/suggest` | add a line / draft an update (not saved) |
 | GET/DELETE | `/api/chats/{id}` | read / delete (needs `?confirm=true`) |
-| POST | `/api/chats/{id}/messages` | one chat turn (`{content, web}`; web off by default) |
+| POST | `/api/chats/{id}/messages` | one chat turn (`{content, web}`; web off by default). Send `Accept: application/x-ndjson` to stream (`delta` / `done` / `error` events) |
 | GET/PUT | `/api/voice/tts/status`, `/api/voice/tts/voice` | installed neural voices / choose one |
 | POST | `/api/voice/speak` | `{text, voice?}` -> WAV, synthesised locally (max 1,000 chars) |
 | GET | `/api/voice/status` | is local speech-to-text ready? (never downloads) |
 | POST | `/api/voice/transcribe` | raw audio body (`audio/webm`, `audio/wav`...) -> `{text}` |
 | GET/PUT | `/api/llm/status`, `/api/llm/model` | local model status / choose model |
-| POST | `/api/projects/{id}/ai/summary` | summarise a project (read-only) |
-| POST | `/api/projects/{id}/ai/suggestions` | propose next actions (nothing created) |
 
 Errors: 404 not found, 409 conflict/busy, 413/415/422 bad audio, 422 invalid
 input, 502/503/504 model or speech-engine problems (`{"detail": "..."}`).

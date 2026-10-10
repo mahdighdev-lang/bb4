@@ -6,6 +6,7 @@ import json
 import re
 import sqlite3
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from bb4.llm.base import LLMProvider, Message
@@ -78,15 +79,22 @@ class SuggestionResult:
     generated: bool = True
 
 
-def _generate(provider: LLMProvider, messages, **kw):
+@contextmanager
+def generation_slot():
+    """Held for the whole of one generation (including a streamed one)."""
     if not _gen_lock.acquire(blocking=False):
         raise ProviderBusy(
             "The assistant is still working on another request. Give it a moment and try again."
         )
     try:
-        return provider.generate(messages, **kw)
+        yield
     finally:
         _gen_lock.release()
+
+
+def _generate(provider: LLMProvider, messages, **kw):
+    with generation_slot():
+        return provider.generate(messages, **kw)
 
 
 def _valid_citations(text: str, ctx: ProjectContext) -> list[int]:
