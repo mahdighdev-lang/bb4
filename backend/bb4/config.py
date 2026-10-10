@@ -13,7 +13,8 @@ def get_ollama_url() -> str:
 
 def get_default_model() -> str:
     """Model used until the user picks another in the UI."""
-    return os.environ.get("BB4_OLLAMA_MODEL", "llama3.2:3b")
+    # qwen2.5:7b passed BB4's evaluation (docs/decisions/0007); llama3.2:3b did not.
+    return os.environ.get("BB4_OLLAMA_MODEL", "qwen2.5:7b")
 
 
 def get_llm_timeout() -> float:

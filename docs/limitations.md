@@ -49,6 +49,16 @@ in code; the rest are accepted for now or scheduled.
 | Project/note/action index still deletes via a column scan per write | Open, minor at personal scale; fix = rowid-keyed index in a later migration |
 | Tested on Windows only | Accepted: the product targets Windows |
 
+## Model quality and speed (default qwen2.5:7b)
+| Limitation | Status |
+|---|---|
+| 7B model is 45% on GPU / 55% on CPU on a 4 GB card | **Accepted trade-off**: answers take ~3 s (p90 ~8 s) and use more CPU/heat/battery than the 3B; the 3B is selectable as the fast option |
+| First request after ~5 min idle reloads the 5 GB model | **Observed**: 9-40 s depending on disk cache |
+| Evaluation is small and synthetic | **Open**: 9 chat cases x 5 runs on invented data; results vary between runs (the 3B ranged 87-100% on identical runs). Extend `bb4/evals` as real failure types appear |
+| Prompt v2 was tuned after seeing failures | **Disclosed** in ADR 0007; instructions are generic, thresholds were never changed |
+| Models rarely cite sources (~20%) | **Open**: the UI lists all sources regardless |
+| 7B still occasionally omits an item or answers instead of saying "not found" (90%) | **Open**: always check the listed sources |
+
 ## Chat and web lookup (Milestone 4)
 | Limitation | Status |
 |---|---|

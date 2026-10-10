@@ -7,7 +7,8 @@ Local-first personal AI desktop assistant for Windows. Runs as a local web app
 **Status:** Milestone 1 (projects, notes, actions, search, API, UI) complete.
 Milestone 2 (local file indexing with explicit folder permissions) complete.
 Milestone 3 (local, free LLM assistant via Ollama) complete and verified
-end to end with `llama3.2:3b` on an RTX 3050 4 GB. See `docs/decisions/` and `docs/limitations.md`.
+end to end on an RTX 3050 4 GB. Default model: `qwen2.5:7b`, chosen by a
+measured comparison against `llama3.2:3b` (ADR 0007). See `docs/decisions/` and `docs/limitations.md`.
 
 ## Setup (backend)
 
@@ -60,7 +61,15 @@ Setup (once):
 winget install Ollama.Ollama
 # keep models off C: (set before the first pull, then restart Ollama):
 [Environment]::SetEnvironmentVariable('OLLAMA_MODELS','E:\ollama-models','User')
-ollama pull llama3.2:3b          # ~2 GB, fits a 4 GB GPU
+ollama pull qwen2.5:7b           # ~4.7 GB; the tested default (see ADR 0007)
+ollama pull llama3.2:3b          # optional: ~2 GB, faster but less accurate
+```
+
+Check any model yourself (synthetic data only, takes a few minutes):
+
+```powershell
+cd backend
+.\.venv\Scripts\python -m bb4 eval --model qwen2.5:7b --runs 5
 ```
 
 Note: if `winget` stalls on the ~1.5 GB installer, download `OllamaSetup.exe`

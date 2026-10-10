@@ -111,8 +111,10 @@ def summarize_project(
             "You are a friendly, plain-spoken assistant helping the user keep track of "
             "their own project. Write a short summary of at most 120 words, in natural "
             "everyday prose, speaking to the user as 'you'. Say what the project is, "
-            "where it stands, and what is still pending. Do not open with phrases like "
-            "'Here is a summary'; just start with the substance. " + _GUARD,
+            "where it stands (include concrete progress and figures from the records, such "
+            "as how many steps are done and any amounts), and what is still pending. Do "
+            "not open with phrases like 'Here is a summary'; just start with the "
+            "substance. " + _GUARD,
         ),
         Message("user", f"Records:\n{ctx.render()}\n\nWrite the summary."),
     ]

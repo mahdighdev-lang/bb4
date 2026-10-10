@@ -281,7 +281,7 @@ def test_model_setting_roundtrip_and_validation(db):
 
 def test_factory_uses_setting_then_default(db, monkeypatch):
     monkeypatch.delenv("BB4_OLLAMA_MODEL", raising=False)
-    assert default_provider_factory(db).model == "llama3.2:3b"
+    assert default_provider_factory(db).model == "qwen2.5:7b"
     monkeypatch.setenv("BB4_OLLAMA_MODEL", "phi3:mini")
     assert default_provider_factory(db).model == "phi3:mini"
     settings.set_value(db, "llm_model", "qwen2.5:3b")

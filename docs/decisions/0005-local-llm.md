@@ -14,7 +14,8 @@ RTX 3050 Laptop (4 GB VRAM), 15 GB RAM.
 - **Loopback only.** The Ollama adapter refuses any base URL that is not
   `localhost` / `127.0.0.1` / `::1`, and ignores proxy environment variables, so
   a misconfiguration cannot send project data off the machine.
-- **Default model `llama3.2:3b`** (~2 GB, fits entirely in 4 GB VRAM). The model
+- **Default model: originally `llama3.2:3b`; superseded by `qwen2.5:7b` after a
+  measured comparison (ADR 0007).** The 3B (~2 GB) fits entirely in 4 GB VRAM. The model
   is a setting (UI, stored in `app_settings`) with env defaults
   (`BB4_OLLAMA_MODEL`, `BB4_OLLAMA_URL`, `BB4_LLM_TIMEOUT`). Models are stored
   on `E:\ollama-models` (`OLLAMA_MODELS`) to keep C: free.

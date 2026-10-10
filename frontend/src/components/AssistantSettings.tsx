@@ -97,8 +97,8 @@ export function AssistantSettings() {
         </button>
       </div>
       <p className="muted">
-        Tip: with a 4 GB graphics card, ~3B models run quickly. ~7–8B models work too, just more
-        slowly.
+        Tip: BB4 was tested with qwen2.5:7b, which answers in a few seconds on a 4 GB graphics
+        card. Smaller models such as llama3.2:3b are faster but made more mistakes in testing.
       </p>
     </main>
   );
