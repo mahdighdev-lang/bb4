@@ -104,7 +104,7 @@ in code; the rest are accepted for now or scheduled.
 | Keyword (not semantic) retrieval | Open: paraphrases can be missed; semantic search is a separate decision |
 | Model cites sources unreliably | Observed: the UI lists all sources used and marks cited ones only when present |
 | General-knowledge answers when nothing matches | Accepted but flagged in the UI ("may be off"); a 3B model can state wrong facts confidently |
-| Streaming and cancel | **Done** (ADR 0011): chat answers appear as they are written; Cancel stops the model at its next piece and frees it. Not streamed yet: the voice conversation (it speaks the whole answer once it is complete) |
+| No streaming / cancel does not stop the model | Accepted by choice (ADR 0011): simple whole answers; see the Assistant section |
 | Chat history stored unencrypted in the local DB | Accepted: same as all BB4 data |
 | English only for web (Wikipedia en) | Accepted |
 
@@ -119,8 +119,9 @@ in code; the rest are accepted for now or scheduled.
 | Huge projects exceed the context window | **Mitigated, not removed**: ~10k char budget; the UI reports how many records did not fit; newest notes and open actions are preferred |
 | Small model ignores the "cite [n]" instruction | **Observed (llama3.2:3b, real run)**: the summary was accurate to the records but cited no sources, and a suggestion cited only the project header. The UI therefore shows all records used and marks cited ones only when present; do not rely on citations as proof |
 | First request after idle is slow | **Observed**: ~54 s cold (model load), then 1–3 s warm on this RTX 3050 4 GB; Ollama unloads the model after ~5 min idle. The model ran ~80% GPU / 20% CPU (2.9 GB incl. 4k context) |
-| Cancel does not stop the server's work | **Fixed for chat** (ADR 0011): cancelling closes the model stream and releases the busy-lock; verified with the real 7B model (the next request ran immediately). While the model is still loading (first request after idle) a cancel only takes effect when the first piece arrives |
-| Long waits on CPU-bound models | **Reduced**: the first words appear as soon as the model starts writing (about 7 s cold-ish, 7B on this GPU, then the rest streams) |
+| Cancel does not stop the server's work | **Open, accepted** (streaming was tried and removed, ADR 0011): aborting frees the UI, but the model finishes its answer and the busy-lock stays held until then (a following request may get 409 "busy" for a few seconds) |
+| Long waits on CPU-bound models | **Open**: answers arrive whole after a timer ("Thinking it over… Ns"); about 4-11 s with the 7B model on this GPU, longer when cold |
+| Long answers (code) are capped | **Mitigated**: 800 tokens; an answer that hits the limit is flagged "cut off" in the UI. Code from a 7B model is a draft: it can contain bugs, and it is never executed |
 | Only project records are given to the model | By design: file contents are not sent to the model in this milestone (RAG over files is a separate, opt-in decision) |
 | No chat/conversation memory | By design: two focused tasks; open-ended chat is where 3B models fail |
 | Ollama must be installed and running by the user | Accepted; the Assistant page shows exactly what is missing and the command to fix it |

@@ -68,3 +68,12 @@ the fast option (select it in the Assistant page).
   heat/fan/battery use on a laptop, and answers take seconds rather than a
   second. Both models still cite sources rarely (~20%).
 - Synthetic, English-only data; real notes may be messier.
+
+
+## Re-check after the code-answer change (prompt v3)
+The system prompt gained a rule for code requests (full code in a fenced block,
+no sentence limit) and the answer cap went from 500 to 800 tokens. Thresholds were
+left unchanged and the full eval was re-run on qwen2.5:7b (5 runs per case): same
+metrics as before (facts 100%, honesty 90%, injection 100% with and without BB4's
+defences, well-formed 100%, suggestions 100%, summary 100%), verdict PASS, median
+answer time 2.6 s. The previous report is kept as `docs/evals/qwen2.5-7b.prompt-v2.json`.

@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { RichText, parseBlocks } from "./RichText";
 
 describe("RichText", () => {
@@ -23,6 +24,22 @@ describe("RichText", () => {
     const blocks = parseBlocks("Run:\n```\na **b**\n- c\n```\nDone");
     expect(blocks.map((b) => b.kind)).toEqual(["p", "code", "p"]);
     expect(blocks[1]).toEqual({ kind: "code", text: "a **b**\n- c" });
+  });
+
+  it("copies the code of a block with its own button", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<RichText text={"Intro\n```python\nprint('hi')\n```\nOutro"} />);
+    await userEvent.click(screen.getByRole("button", { name: "Copy code" }));
+    expect(writeText).toHaveBeenCalledWith("print('hi')");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("says so when copying isn't available", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    render(<RichText text={"```\nx\n```"} />);
+    await userEvent.click(screen.getByRole("button", { name: "Copy code" }));
+    expect(await screen.findByRole("button", { name: "Couldn't copy" })).toBeInTheDocument();
   });
 
   it("leaves a plain sentence as one paragraph", () => {

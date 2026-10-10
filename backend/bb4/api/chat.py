@@ -1,10 +1,6 @@
-import json
 import sqlite3
 
-import anyio
-
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import StreamingResponse
 
 from bb4.api.assistant import get_provider
 from bb4.api.deps import get_db
@@ -13,7 +9,6 @@ from bb4.api.schemas import (
     MemoryAppend, MemoryIn, MemoryOut, MemoryProposalOut,
 )
 from bb4.chat import service
-from bb4.db import connect
 from bb4.llm.base import LLMProvider
 from bb4.llm.memory_task import suggest_memory
 from bb4.repositories import NotFoundError, chats, memory
@@ -63,14 +58,7 @@ def delete_chat(chat_id: int, confirm: bool = False, db: sqlite3.Connection = De
     return Response(status_code=204)
 
 
-NDJSON = "application/x-ndjson"
-
-
-@router.post(
-    "/chats/{chat_id}/messages",
-    response_model=ChatMessageOut,
-    responses={200: {"content": {NDJSON: {}}, "description": "JSON, or a stream of events"}},
-)
+@router.post("/chats/{chat_id}/messages", response_model=ChatMessageOut)
 def send_message(
     chat_id: int,
     body: ChatMessageIn,
@@ -78,50 +66,9 @@ def send_message(
     provider: LLMProvider = Depends(get_provider),
     db: sqlite3.Connection = Depends(get_db),
 ):
-    """One turn. The web is searched only if body.web is true.
-
-    With `Accept: application/x-ndjson` the answer is streamed as one JSON event
-    per line: `{"type":"delta","text"}` ..., then `{"type":"done","message"}` (the
-    saved answer) or `{"type":"error","detail"}`. Otherwise a single JSON message.
-    """
+    """One turn. The web is searched only if body.web is true."""
     web_providers = request.app.state.web_provider_factory() if body.web else []
-    if NDJSON not in request.headers.get("accept", ""):
-        return service.answer(db, provider, web_providers, chat_id, body.content, body.web)
-
-    # Retrieval and validation happen first, so a bad request is a normal HTTP error.
-    turn = service.prepare(db, web_providers, chat_id, body.content, body.web)
-    db_path = request.app.state.db_path
-
-    async def events():
-        # The request's own connection may be closed by now, so open a private one.
-        conn = connect(db_path, check_same_thread=False)
-        it = service.stream_events(conn, provider, turn)
-        end = object()
-
-        def step():
-            return next(it, end)
-
-        try:
-            while True:
-                # Checked between pieces, so closing the tab (Cancel) stops the model
-                # at the next piece and frees the one-at-a-time slot straight away.
-                if await request.is_disconnected():
-                    break
-                ev = await anyio.to_thread.run_sync(step)
-                if ev is end:
-                    break
-                if ev["type"] == "done":
-                    ev = {"type": "done",
-                          "message": ChatMessageOut.model_validate(ev["message"]).model_dump(mode="json")}
-                yield json.dumps(ev) + "\n"
-        finally:
-            with anyio.CancelScope(shield=True):
-                await anyio.to_thread.run_sync(it.close)  # releases the slot, closes the model stream
-                conn.close()
-
-    return StreamingResponse(
-        events(), media_type=NDJSON, headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
-    )
+    return service.answer(db, provider, web_providers, chat_id, body.content, body.web)
 
 
 # --- project memory --------------------------------------------------------------

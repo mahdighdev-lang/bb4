@@ -11,21 +11,22 @@ Privacy rules enforced here (and tested):
 
 import re
 import sqlite3
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from urllib.parse import urlparse
 
 from bb4.chat.keywords import keywords
 from bb4.chat.retrieval import Evidence, retrieve
-from bb4.llm.base import Completion, LLMProvider, Message
-from bb4.llm.errors import BadModelOutput, LLMError
-from bb4.llm.tasks import _generate, generation_slot
+from bb4.llm.base import LLMProvider, Message
+from bb4.llm.errors import BadModelOutput
+from bb4.llm.tasks import _generate
 from bb4.repositories import chats, memory, projects
 from bb4.repositories._common import require_text
 from bb4.web import WebSearchProvider
 from bb4.web.service import lookup
 
 HISTORY_TURNS = 6
+MAX_ANSWER_TOKENS = 800  # room for a short program; the model's 4k context is the limit
 _HISTORY_CLIP = 800
 _CITE = re.compile(r"\[(\d{1,3})\]")
 
@@ -40,7 +41,10 @@ SYSTEM = (
     "your own words. When asked what is open, pending or left to do, mention every open "
     "next action you were given, not just some. Include concrete figures (counts, "
     "amounts, dates) when the sources have them. Never copy or list the sources "
-    "themselves. Never invent facts, names, numbers or links."
+    "themselves. Never invent facts, names, numbers or links. If the user asks you to "
+    "write code or a script, the sentence limit does not apply: give one short sentence "
+    "and then the complete code in a fenced code block, with input checks and error "
+    "handling when they ask for a robust or advanced version."
 )
 NO_SOURCES = (
     " No sources matched this message. If the question is about the user's own projects "
@@ -246,7 +250,10 @@ def prepare(
     return Turn(conversation_id, text, messages, sources, grounded, web_meta)
 
 
-def finish(conn: sqlite3.Connection, turn: Turn, raw: str, model: str, elapsed_ms: int) -> dict:
+def finish(
+    conn: sqlite3.Connection, turn: Turn, raw: str, model: str, elapsed_ms: int,
+    truncated: bool = False,
+) -> dict:
     """Clean the model's text, work out the citations and save the exchange."""
     reply = clean_reply(raw)
     if not reply:
@@ -254,7 +261,9 @@ def finish(conn: sqlite3.Connection, turn: Turn, raw: str, model: str, elapsed_m
 
     valid = {s.n for s in turn.sources}
     cited: list[int] = []
-    for m in _CITE.finditer(reply):
+    # Code like board[1] is not a citation: only look outside fenced code blocks.
+    prose = re.sub(r"(?s)```.*?(?:```|\Z)", " ", reply)
+    for m in _CITE.finditer(prose):
         n = int(m.group(1))
         if n in valid and n not in cited:
             cited.append(n)
@@ -266,6 +275,7 @@ def finish(conn: sqlite3.Connection, turn: Turn, raw: str, model: str, elapsed_m
         "web": turn.web_meta,
         "model": model,
         "elapsed_ms": elapsed_ms,
+        "truncated": truncated,
     }
     # Persist only after a successful answer, so a failure leaves no half-turn.
     chats.add_message(conn, turn.conversation_id, "user", turn.text)
@@ -282,34 +292,8 @@ def answer(
     use_web: bool = False,
 ) -> dict:
     turn = prepare(conn, web_providers, conversation_id, text, use_web)
-    out = _generate(provider, turn.messages, max_tokens=500, temperature=0.3)
-    return finish(conn, turn, out.text, out.model, out.elapsed_ms)
-
-
-def stream_events(conn: sqlite3.Connection, provider: LLMProvider, turn: Turn) -> Iterator[dict]:
-    """The same turn, delivered as events: many {"type": "delta", "text"}, then
-    one {"type": "done", "message"} (the saved, cleaned answer) or one
-    {"type": "error", "detail"}. The shown text is replaced by the cleaned
-    answer on "done"; nothing is saved unless the turn completes."""
-    try:
-        with generation_slot():
-            final: Completion | None = None
-            if hasattr(provider, "stream"):
-                source = provider.stream(turn.messages, max_tokens=500, temperature=0.3)
-            else:  # a provider without streaming still works: one piece
-                whole = provider.generate(turn.messages, max_tokens=500, temperature=0.3)
-                source = iter([whole.text, whole])
-            for item in source:
-                if isinstance(item, Completion):
-                    final = item
-                elif item:
-                    yield {"type": "delta", "text": item}
-            if final is None:
-                raise BadModelOutput("The model stopped before it finished. Try again.")
-        message = finish(conn, turn, final.text, final.model, final.elapsed_ms)
-        yield {"type": "done", "message": message}
-    except LLMError as exc:
-        yield {"type": "error", "detail": str(exc), "kind": type(exc).__name__}
+    out = _generate(provider, turn.messages, max_tokens=MAX_ANSWER_TOKENS, temperature=0.3)
+    return finish(conn, turn, out.text, out.model, out.elapsed_ms, out.truncated)
 
 
 def _source_from(ev: Evidence, n: int) -> Source:

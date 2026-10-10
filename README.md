@@ -232,7 +232,7 @@ database is created/migrated; an existing database is snapshotted to
 | GET/PUT | `/api/projects/{id}/memory` | read / replace project memory |
 | POST | `/api/projects/{id}/memory/append`, `/memory/suggest` | add a line / draft an update (not saved) |
 | GET/DELETE | `/api/chats/{id}` | read / delete (needs `?confirm=true`) |
-| POST | `/api/chats/{id}/messages` | one chat turn (`{content, web}`; web off by default). Send `Accept: application/x-ndjson` to stream (`delta` / `done` / `error` events) |
+| POST | `/api/chats/{id}/messages` | one chat turn (`{content, web}`; web off by default). Returns the whole answer (`meta.truncated` is true if it hit the length limit) |
 | GET/PUT | `/api/voice/tts/status`, `/api/voice/tts/voice` | installed neural voices / choose one |
 | POST | `/api/voice/speak` | `{text, voice?}` -> WAV, synthesised locally (max 1,000 chars) |
 | GET | `/api/voice/status` | is local speech-to-text ready? (never downloads) |

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 /** A tiny, safe renderer for model answers: paragraphs, bullet and numbered lists,
  *  **bold**, `code` and fenced code. It builds React elements only (never HTML),
@@ -61,16 +61,48 @@ function inline(text: string): ReactNode[] {
   });
 }
 
+/** A code block with its own Copy button. Copying is the only thing it does: BB4
+ *  never runs code. */
+function CodeBlock({ code }: { code: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+
+  const copy = () => {
+    const done = (s: "copied" | "failed") => {
+      setState(s);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => setState("idle"), 2000);
+    };
+    const clip = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+    if (!clip) return done("failed");
+    clip.writeText(code).then(
+      () => done("copied"),
+      () => done("failed"),
+    );
+  };
+
+  return (
+    <div className="codeblock">
+      <div className="codeblock-bar">
+        <span className="muted">Code (not run by BB4)</span>
+        <button type="button" className="link" onClick={copy}>
+          {state === "copied" ? "Copied" : state === "failed" ? "Couldn't copy" : "Copy code"}
+        </button>
+      </div>
+      <pre>
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
 export function RichText({ text }: { text: string }) {
   return (
     <div className="rich">
       {parseBlocks(text).map((b, i) => {
-        if (b.kind === "code")
-          return (
-            <pre key={i}>
-              <code>{b.text}</code>
-            </pre>
-          );
+        if (b.kind === "code") return <CodeBlock key={i} code={b.text} />;
         if (b.kind === "p") return <p key={i}>{inline(b.text)}</p>;
         const items = b.items.map((t, j) => <li key={j}>{inline(t)}</li>);
         return b.kind === "ul" ? <ul key={i}>{items}</ul> : <ol key={i}>{items}</ol>;

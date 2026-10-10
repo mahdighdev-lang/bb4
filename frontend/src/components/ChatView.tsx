@@ -172,6 +172,12 @@ function Reply({
             {" · "}
             {meta.model}
           </p>
+          {meta.truncated && (
+            <p className="muted" role="note">
+              This answer was cut off because it reached the model&apos;s length limit. Ask for
+              one part at a time, or for a shorter version.
+            </p>
+          )}
           {meta.web.requested && meta.web.query && (
             <p className="muted">Searched the web for: “{meta.web.query}”</p>
           )}
@@ -237,7 +243,6 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
   const [input, setInput] = useState("");
   const [useWeb, setUseWeb] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
-  const [streamed, setStreamed] = useState(""); // the answer so far, while it is written
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -353,7 +358,7 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
   );
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
-  }, [messages, pending, streamed]);
+  }, [messages, pending]);
 
   /** One chat turn. Returns the reply, or null if it failed / was cancelled. */
   const sendText = async (text: string, web: boolean, fromBox: boolean): Promise<ChatMessage | null> => {
@@ -362,7 +367,6 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
     const ctl = new AbortController();
     controller.current = ctl;
     setPending(clean);
-    setStreamed("");
     setError(null);
     try {
       let id = activeChat.current;
@@ -373,13 +377,7 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
         justCreated.current = id;
         onOpenChat(id);
       }
-      const reply = await api.streamMessage(
-        id,
-        clean,
-        web,
-        (piece) => setStreamed((s) => s + piece),
-        ctl.signal,
-      );
+      const reply = await api.sendMessage(id, clean, web, ctl.signal);
       setMessages((m) => [
         ...m,
         {
@@ -399,7 +397,6 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
       return null;
     } finally {
       setPending(null);
-      setStreamed("");
     }
   };
 
@@ -776,15 +773,9 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
                   B
                 </span>
                 <div className="reply-body">
-                  {streamed ? (
-                    <div className="streaming" aria-live="off">
-                      <RichText text={streamed} />
-                    </div>
-                  ) : (
-                    <span role="status" className="muted">
-                      Thinking it over… {seconds}s
-                    </span>
-                  )}{" "}
+                  <span role="status" className="muted">
+                    Thinking it over… {seconds}s
+                  </span>{" "}
                   {phase === null && (
                     <button className="link" onClick={() => controller.current?.abort()}>
                       Cancel

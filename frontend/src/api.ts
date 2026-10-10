@@ -116,53 +116,6 @@ export const api = {
   sendMessage: (id: number, content: string, web: boolean, signal?: AbortSignal) =>
     request<ChatMessage>(`/chats/${id}/messages`, { ...json("POST", { content, web }), signal }),
 
-  /** Like sendMessage, but `onDelta` receives the answer as it is written. Resolves with
-   *  the saved message. Falls back to a plain JSON reply if the server doesn't stream. */
-  streamMessage: async (
-    id: number,
-    content: string,
-    web: boolean,
-    onDelta: (text: string) => void,
-    signal?: AbortSignal,
-  ): Promise<ChatMessage> => {
-    const res = await send(`/chats/${id}/messages`, {
-      ...json("POST", { content, web }),
-      headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
-      signal,
-    });
-    const type = res.headers?.get("content-type") ?? "";
-    if (!type.includes("ndjson") || !res.body) return (await res.json()) as ChatMessage;
-
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    const handle = (line: string): ChatMessage | null => {
-      if (!line.trim()) return null;
-      const ev = JSON.parse(line) as
-        | { type: "delta"; text: string }
-        | { type: "done"; message: ChatMessage }
-        | { type: "error"; detail: string };
-      if (ev.type === "delta") onDelta(ev.text);
-      else if (ev.type === "error") throw new ApiError(502, ev.detail);
-      else return ev.message;
-      return null;
-    };
-    for (;;) {
-      const { value, done } = await reader.read();
-      buffer += decoder.decode(value, { stream: !done });
-      let nl: number;
-      while ((nl = buffer.indexOf("\n")) >= 0) {
-        const message = handle(buffer.slice(0, nl));
-        buffer = buffer.slice(nl + 1);
-        if (message) return message;
-      }
-      if (done) break;
-    }
-    const last = handle(buffer);
-    if (last) return last;
-    throw new ApiError(0, "The answer was cut off before it finished. Please try again.");
-  },
-
   ttsStatus: () => request<TtsStatus>("/voice/tts/status"),
   chooseVoice: (voice: string) => request<TtsStatus>("/voice/tts/voice", json("PUT", { voice })),
   /** Synthesised locally; returns a WAV. `voice` overrides the saved choice (previews). */

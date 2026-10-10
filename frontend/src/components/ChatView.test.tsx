@@ -65,44 +65,16 @@ describe("ChatView", () => {
     expect(screen.getByText(/From your projects and files/)).toBeInTheDocument();
   });
 
-  it("asks for a streamed answer and shows the saved message when it ends", async () => {
-    const final = reply({ content: "Plywood, painted black." });
-    const ndjson = (...events: unknown[]) =>
-      new Response(events.map((e) => JSON.stringify(e) + "\n").join(""), {
-        status: 200,
-        headers: { "Content-Type": "application/x-ndjson" },
-      });
-    const { calls, user } = setup(1, {
-      "GET /api/chats/1": () => ({ chat: chat(), messages: [] }),
+  it("tells the user when an answer was cut off", async () => {
+    const base = reply();
+    const { user } = setup(null, {
+      "POST /api/chats": () => chat(),
       "POST /api/chats/1/messages": () =>
-        ndjson(
-          { type: "delta", text: "Plywood, " },
-          { type: "delta", text: "painted black." },
-          { type: "done", message: final },
-        ),
+        reply({ meta: { ...base.meta, truncated: true } }),
     });
-    await user.type(screen.getByLabelText("Message"), "What is the tube made of?");
+    await user.type(screen.getByLabelText("Message"), "write a long program");
     await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("Plywood, painted black.")).toBeInTheDocument();
-    expect(screen.getByText(/From your projects and files/)).toBeInTheDocument();
-    expect(calls.filter((c) => c.url === "/api/chats/1/messages")).toHaveLength(1);
-  });
-
-  it("shows a streaming error and keeps what was typed", async () => {
-    const { user } = setup(1, {
-      "GET /api/chats/1": () => ({ chat: chat(), messages: [] }),
-      "POST /api/chats/1/messages": () =>
-        new Response(
-          JSON.stringify({ type: "delta", text: "Plyw" }) + "\n" +
-            JSON.stringify({ type: "error", detail: "Ollama stopped." }) + "\n",
-          { status: 200, headers: { "Content-Type": "application/x-ndjson" } },
-        ),
-    });
-    await user.type(screen.getByLabelText("Message"), "tube?");
-    await user.click(screen.getByRole("button", { name: "Send" }));
-    expect(await screen.findByText("Ollama stopped.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Message")).toHaveValue("tube?");
-    expect(screen.queryByText("Plyw")).not.toBeInTheDocument();
+    expect(await screen.findByText(/cut off because it reached/)).toBeInTheDocument();
   });
 
   it("sources link to projects, open web pages safely, and show file paths", async () => {

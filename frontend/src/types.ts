@@ -141,6 +141,8 @@ export interface ChatMeta {
   web: { requested: boolean; used: boolean; query: string | null; errors: string[] };
   model: string;
   elapsed_ms: number;
+  /** The model hit its length limit; the answer is cut off. */
+  truncated?: boolean;
 }
 
 export interface ChatMessage {

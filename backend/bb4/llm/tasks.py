@@ -81,7 +81,7 @@ class SuggestionResult:
 
 @contextmanager
 def generation_slot():
-    """Held for the whole of one generation (including a streamed one)."""
+    """Held for the whole of one generation."""
     if not _gen_lock.acquire(blocking=False):
         raise ProviderBusy(
             "The assistant is still working on another request. Give it a moment and try again."

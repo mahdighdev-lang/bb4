@@ -193,6 +193,7 @@ class MessageMeta(BaseModel):
     web: WebUse
     model: str
     elapsed_ms: int
+    truncated: bool = False  # the model hit its length limit and the answer is cut off
 
 
 class ChatMessageIn(_Strict):
