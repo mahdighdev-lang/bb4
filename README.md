@@ -18,7 +18,27 @@ python -m venv .venv
 .\.venv\Scripts\python -m pytest
 ```
 
-## Setup and run (frontend)
+## Run the whole app (one process)
+
+```powershell
+cd frontend
+npm install
+npm run build                         # once, and after UI changes
+cd ..\backend
+.\.venv\Scripts\python -m bb4         # UI + API at http://127.0.0.1:8000
+```
+
+### Restoring a deleted project
+
+Deleting a project saves a JSON snapshot in `data/deleted/`. To bring one back
+(as a new project; nothing existing is overwritten):
+
+```powershell
+cd backend
+.\.venv\Scripts\python -m bb4 restore ..\data\deleted\project-3-20261010T072008435977.json
+```
+
+## Development setup (frontend with hot reload)
 
 Requires Node 20+. In two terminals:
 

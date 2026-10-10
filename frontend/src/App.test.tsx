@@ -57,3 +57,71 @@ describe("App", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("boom"));
   });
 });
+
+
+describe("unsaved changes guard", () => {
+  const twoProjects = () =>
+    mockApi({
+      "GET /api/projects": () => [project({ id: 1, name: "Alpha" }), project({ id: 2, name: "Beta" })],
+      "GET /api/projects/1": () => project({ id: 1, name: "Alpha" }),
+      "GET /api/projects/1/notes": () => [],
+      "GET /api/projects/1/actions": () => [],
+      "GET /api/projects/2": () => project({ id: 2, name: "Beta" }),
+      "GET /api/projects/2/notes": () => [],
+      "GET /api/projects/2/actions": () => [],
+    });
+
+  it("switches freely when nothing is unsaved", async () => {
+    window.location.hash = "#/projects/1";
+    twoProjects();
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByDisplayValue("Alpha");
+    await user.click(screen.getByRole("button", { name: /Beta/ }));
+    expect(await screen.findByDisplayValue("Beta")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("asks before discarding unsaved edits; Cancel keeps them", async () => {
+    window.location.hash = "#/projects/1";
+    twoProjects();
+    const user = userEvent.setup();
+    render(<App />);
+    const desc = await screen.findByLabelText("Project description");
+    await user.type(desc, " more");
+    await user.click(screen.getByRole("button", { name: /Beta/ }));
+
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Discard unsaved changes?");
+    expect(window.location.hash).toBe("#/projects/1");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByLabelText("Project description")).toHaveValue("first project more");
+  });
+
+  it("Discard proceeds to the other project", async () => {
+    window.location.hash = "#/projects/1";
+    twoProjects();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByLabelText("Project description"), " more");
+    await user.click(screen.getByRole("button", { name: /Beta/ }));
+    await user.click(await screen.findByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByDisplayValue("Beta")).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/projects/2");
+  });
+
+  it("warns on tab close only while there are unsaved edits", async () => {
+    window.location.hash = "#/projects/1";
+    twoProjects();
+    render(<App />);
+    const desc = await screen.findByLabelText("Project description");
+    const closeTab = () => {
+      const e = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(closeTab()).toBe(false);
+    await userEvent.setup().type(desc, "x");
+    await waitFor(() => expect(closeTab()).toBe(true));
+  });
+});

@@ -18,8 +18,12 @@
   the server also writes a snapshot before deleting (ADR 0002).
 - Errors from the API are shown to the user rather than swallowed.
 
+- In production the backend serves the built `frontend/dist` itself (a
+  catch-all registered after all API routes, confined to that directory, with
+  `index.html` as the client-side-route fallback), so one process suffices.
+- Unsaved input is tracked per open project; leaving it (other project, tab
+  close) asks for confirmation. Deleting a note/action offers a short Undo.
+
 ## Consequences
-- Production serving (backend serving `frontend/dist`) is not wired yet; for
-  now run the Vite dev server alongside the API.
 - Dependencies are resolved by npm at install time; `package-lock.json` pins
   the exact versions that were tested.

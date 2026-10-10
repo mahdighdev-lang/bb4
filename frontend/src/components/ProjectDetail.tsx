@@ -8,11 +8,20 @@ interface Props {
   /** Called after any change so the sidebar can refresh (name, order, status). */
   onChanged: () => void;
   onDeleted: () => void;
+  /** Reports whether there is unsaved input (must be a stable function). */
+  onDirtyChange?: (dirty: boolean) => void;
 }
+
+interface Undo {
+  label: string;
+  restore: () => Promise<unknown>;
+}
+
+const UNDO_WINDOW_MS = 8000;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
-export function ProjectDetail({ projectId, onChanged, onDeleted }: Props) {
+export function ProjectDetail({ projectId, onChanged, onDeleted, onDirtyChange }: Props) {
   const [project, setProject] = useState<Project | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [actions, setActions] = useState<NextAction[]>([]);
@@ -26,6 +35,24 @@ export function ProjectDetail({ projectId, onChanged, onDeleted }: Props) {
   const [newAction, setNewAction] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [undo, setUndo] = useState<Undo | null>(null);
+
+  const fieldsDirty =
+    project !== null &&
+    (name !== project.name || description !== project.description || status !== project.status);
+  const isDirty = fieldsDirty || newNote.trim() !== "" || newAction.trim() !== "";
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  // The undo offer disappears on its own.
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), UNDO_WINDOW_MS);
+    return () => clearTimeout(t);
+  }, [undo]);
 
   const adopt = (p: Project) => {
     setProject(p);
@@ -80,8 +107,7 @@ export function ProjectDetail({ projectId, onChanged, onDeleted }: Props) {
     );
   }
 
-  const dirty =
-    name !== project.name || description !== project.description || status !== project.status;
+  const dirty = fieldsDirty;
 
   return (
     <main className="detail">
@@ -169,7 +195,19 @@ export function ProjectDetail({ projectId, onChanged, onDeleted }: Props) {
               <button
                 className="link"
                 aria-label={`Delete action ${a.title}`}
-                onClick={() => void run(() => api.deleteAction(a.id))}
+                onClick={() =>
+                  void run(
+                    () => api.deleteAction(a.id),
+                    () =>
+                      setUndo({
+                        label: `Deleted action “${a.title}”`,
+                        restore: async () => {
+                          const again = await api.addAction(project.id, a.title);
+                          if (a.done) await api.updateAction(again.id, { done: true });
+                        },
+                      }),
+                  )
+                }
               >
                 ✕
               </button>
@@ -206,11 +244,35 @@ export function ProjectDetail({ projectId, onChanged, onDeleted }: Props) {
               key={n.id}
               note={n}
               onSave={(body) => run(() => api.updateNote(n.id, body))}
-              onDelete={() => run(() => api.deleteNote(n.id))}
+              onDelete={() =>
+                run(
+                  () => api.deleteNote(n.id),
+                  () =>
+                    setUndo({
+                      label: "Deleted note",
+                      restore: () => api.addNote(project.id, n.body),
+                    }),
+                )
+              }
             />
           ))}
         </ul>
       </section>
+
+      {undo && (
+        <div role="status" className="undo">
+          <span>{undo.label}.</span>
+          <button
+            onClick={() => {
+              const pending = undo;
+              setUndo(null);
+              void run(pending.restore);
+            }}
+          >
+            Undo
+          </button>
+        </div>
+      )}
 
       {confirmingDelete && (
         <ConfirmDialog

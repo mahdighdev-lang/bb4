@@ -1,0 +1,51 @@
+﻿import axe from "axe-core";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import App from "./App";
+import { mockApi, project } from "./test/mockApi";
+
+// jsdom has no layout/colour engine, so contrast is checked by hand, not here.
+async function violations(el: Element) {
+  const result = await axe.run(el, { rules: { "color-contrast": { enabled: false } } });
+  return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`);
+}
+
+describe("accessibility (axe-core)", () => {
+  it("the checker itself detects a known violation (guards against a vacuous pass)", async () => {
+    const { container } = render(<button />);
+    const found = await violations(container);
+    expect(found.some((v) => v.startsWith("button-name"))).toBe(true);
+  });
+
+  it("project view, command bar results and delete dialog have no violations", async () => {
+    window.location.hash = "#/projects/1";
+    mockApi({
+      "GET /api/projects": () => [project()],
+      "GET /api/projects/1": () => project(),
+      "GET /api/projects/1/notes": () => [
+        { id: 1, project_id: 1, body: "a note", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+      ],
+      "GET /api/projects/1/actions": () => [
+        { id: 2, project_id: 1, title: "an action", done: false, completed_at: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+      ],
+      "GET /api/search": () => [
+        { project: project(), matches: [{ kind: "note", ref_id: 1, snippet: "a \u27e6note\u27e7" }] },
+      ],
+    });
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    await screen.findByDisplayValue("Alpha");
+    expect(await violations(container)).toEqual([]);
+
+    await user.type(screen.getByRole("combobox", { name: "Search projects" }), "note");
+    // Scope to the results list: <select> options also have role "option".
+    await within(await screen.findByRole("listbox")).findByRole("option");
+    expect(await violations(container)).toEqual([]);
+
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: /Delete project/ }));
+    await screen.findByRole("alertdialog");
+    expect(await violations(container)).toEqual([]);
+  });
+});

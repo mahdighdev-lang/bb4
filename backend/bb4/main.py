@@ -3,12 +3,12 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from bb4.api import items, projects, search
-from bb4.config import get_db_path
+from bb4.config import REPO_ROOT, get_db_path
 from bb4.db import connect, migrate
 from bb4.repositories import NotFoundError, ValidationError
 
@@ -16,8 +16,14 @@ from bb4.repositories import NotFoundError, ValidationError
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 
 
-def create_app(db_path: str | Path | None = None) -> FastAPI:
+DEFAULT_FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
+
+
+def create_app(
+    db_path: str | Path | None = None, frontend_dist: str | Path | None = None
+) -> FastAPI:
     path = Path(db_path) if db_path else get_db_path()
+    dist = Path(frontend_dist) if frontend_dist else DEFAULT_FRONTEND_DIST
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -47,4 +53,19 @@ def create_app(db_path: str | Path | None = None) -> FastAPI:
 
     for module in (projects, items, search):
         app.include_router(module.router, prefix="/api")
+
+    # Serve the built UI (npm run build) so one process runs everything.
+    # Registered last so it can never shadow an API route.
+    if (dist / "index.html").is_file():
+        root = dist.resolve()
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def frontend(full_path: str):
+            if full_path == "api" or full_path.startswith("api/"):
+                raise HTTPException(404, "Not found")
+            candidate = (root / full_path).resolve()
+            if candidate.is_file() and candidate.is_relative_to(root):
+                return FileResponse(candidate)
+            return FileResponse(root / "index.html")  # client-side routes
+
     return app

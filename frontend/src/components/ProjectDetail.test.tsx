@@ -129,3 +129,76 @@ describe("ProjectDetail", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Project 1 not found");
   });
 });
+
+
+describe("undo", () => {
+  it("restores a deleted note via undo", async () => {
+    const { calls, user } = setup({
+      "DELETE /api/notes/11": () => undefined,
+      "POST /api/projects/1/notes": () => ({ ...note, id: 12 }),
+    });
+    await screen.findByText("first note");
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Deleted note");
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST")?.body).toEqual({ body: "first note" }),
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("restoring a completed action keeps it completed", async () => {
+    const doneAction = { ...action, done: true, completed_at: "2026-01-03T00:00:00.000Z" };
+    const { calls, user } = setup({
+      "GET /api/projects/1/actions": () => [doneAction],
+      "DELETE /api/actions/21": () => undefined,
+      "POST /api/projects/1/actions": () => ({ ...action, id: 22 }),
+      "PATCH /api/actions/22": () => ({ ...doneAction, id: 22 }),
+    });
+    await screen.findByText("write spec");
+    await user.click(screen.getByRole("button", { name: /Delete action write spec/ }));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ done: true }),
+    );
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ title: "write spec" });
+  });
+});
+
+describe("dirty reporting", () => {
+  it("reports unsaved edits and clears on save", async () => {
+    const reports: boolean[] = [];
+    mockApi({
+      "GET /api/projects/1": () => project(),
+      "GET /api/projects/1/notes": () => [],
+      "GET /api/projects/1/actions": () => [],
+      "PATCH /api/projects/1": () => project({ description: "changed" }),
+    });
+    const user = userEvent.setup();
+    render(
+      <ProjectDetail projectId={1} onChanged={vi.fn()} onDeleted={vi.fn()}
+        onDirtyChange={(d) => reports.push(d)} />,
+    );
+    const desc = await screen.findByLabelText("Project description");
+    await user.clear(desc);
+    await user.type(desc, "changed");
+    await waitFor(() => expect(reports.at(-1)).toBe(true));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(reports.at(-1)).toBe(false));
+  });
+
+  it("counts typed-but-unsent notes as unsaved", async () => {
+    const reports: boolean[] = [];
+    mockApi({
+      "GET /api/projects/1": () => project(),
+      "GET /api/projects/1/notes": () => [],
+      "GET /api/projects/1/actions": () => [],
+    });
+    render(
+      <ProjectDetail projectId={1} onChanged={vi.fn()} onDeleted={vi.fn()}
+        onDirtyChange={(d) => reports.push(d)} />,
+    );
+    await userEvent.setup().type(await screen.findByLabelText("New note"), "draft");
+    await waitFor(() => expect(reports.at(-1)).toBe(true));
+  });
+});
