@@ -36,28 +36,52 @@ def _plain(snippet: str) -> str:
 
 
 def retrieve(
-    conn: sqlite3.Connection, kws: list[str], budget_chars: int = 6_000
+    conn: sqlite3.Connection,
+    kws: list[str],
+    budget_chars: int = 6_000,
+    project_id: int | None = None,
 ) -> list[Evidence]:
-    if not kws:
+    """Local evidence for a message.
+
+    With `project_id` the search is confined to that project (its notes,
+    actions and the folders linked to it); nothing from other projects can
+    appear, and the project's own header is always included so a question like
+    "what's still open?" has something to work with.
+    """
+    scoped = project_id is not None
+    if not kws and not scoped:
         return []
+    # When scoped, ask for more hits per keyword: other projects' hits would
+    # otherwise crowd the project's own out of the top few before filtering.
+    per_kw = 80 if scoped else _PER_KEYWORD
 
     # Score projects/files by how many distinct keywords they match.
     project_hits: dict[int, dict] = {}
     for kw in kws:
-        for r in search.search(conn, kw, limit=_PER_KEYWORD):
+        for r in search.search(conn, kw, limit=per_kw):
+            if scoped and r["project"]["id"] != project_id:
+                continue
             entry = project_hits.setdefault(
                 r["project"]["id"], {"project": r["project"], "kws": set(), "matches": {}}
             )
             entry["kws"].add(kw)
             for m in r["matches"]:
                 entry["matches"][(m["kind"], m["ref_id"])] = m
+    if scoped and project_id not in project_hits:
+        from bb4.repositories import projects as projects_repo
+
+        own = projects_repo.get(conn, project_id)
+        if own is not None:
+            project_hits[project_id] = {"project": own, "kws": set(), "matches": {}}
     top_projects = sorted(
         project_hits.values(), key=lambda e: (-len(e["kws"]), -e["project"]["id"])
     )[:MAX_PROJECTS]
 
     file_hits: dict[int, dict] = {}
     for kw in kws:
-        for h in file_search.search_files(conn, kw, limit=_PER_KEYWORD, snippet_tokens=48):
+        for h in file_search.search_files(conn, kw, limit=per_kw, snippet_tokens=48):
+            if scoped and h["project_id"] != project_id:
+                continue
             entry = file_hits.setdefault(h["file_id"], {"hit": h, "kws": set()})
             entry["kws"].add(kw)
     top_files = sorted(file_hits.values(), key=lambda e: (-len(e["kws"]), e["hit"]["file_id"]))

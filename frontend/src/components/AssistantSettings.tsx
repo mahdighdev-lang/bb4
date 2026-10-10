@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import type { LLMStatus } from "../types";
+import type { LLMStatus, TtsStatus } from "../types";
+import { stopTalking, talk } from "../voice/talk";
+
+const SAMPLE =
+  "Hi, this is how I sound. You still have 175 euros left in the telescope budget, " +
+  "and the polishing compound is the next thing to order.";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
@@ -9,6 +14,45 @@ export function AssistantSettings() {
   const [error, setError] = useState<string | null>(null);
   const [model, setModel] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tts, setTts] = useState<TtsStatus | null>(null);
+  const [voiceId, setVoiceId] = useState("");
+  const [voiceMsg, setVoiceMsg] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    api
+      .ttsStatus()
+      .then((s) => {
+        setTts(s);
+        setVoiceId(s.current ?? "");
+      })
+      .catch(() => setTts(null));
+    return () => stopTalking();
+  }, []);
+
+  const preview = async () => {
+    setVoiceMsg(null);
+    setPlaying(true);
+    const { started, done } = talk(SAMPLE, tts, voiceId || undefined);
+    if (!started) {
+      setVoiceMsg("No voice is available to play a sample.");
+      setPlaying(false);
+      return;
+    }
+    const problem = await done;
+    if (problem) setVoiceMsg(problem);
+    setPlaying(false);
+  };
+
+  const useVoice = async () => {
+    try {
+      const s = await api.chooseVoice(voiceId);
+      setTts(s);
+      setVoiceMsg("Saved. BB4 will use this voice from now on.");
+    } catch (e) {
+      setVoiceMsg(message(e));
+    }
+  };
 
   const check = useCallback(async () => {
     setBusy(true);
@@ -96,6 +140,50 @@ export function AssistantSettings() {
           Check again
         </button>
       </div>
+      <section aria-label="Voice" className="voice-settings">
+        <h2>Voice</h2>
+        {tts?.available ? (
+          <>
+            <p className="muted">
+              Pick the voice BB4 speaks with. Everything is generated on this computer.
+            </p>
+            <div className="row">
+              <label>
+                Voice{" "}
+                <select
+                  aria-label="Voice"
+                  value={voiceId}
+                  onChange={(e) => setVoiceId(e.target.value)}
+                >
+                  {tts.voices.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button onClick={() => void preview()} disabled={playing}>
+                {playing ? "Playing…" : "Play sample"}
+              </button>
+              <button onClick={() => void useVoice()} disabled={!voiceId || voiceId === tts.current}>
+                Use this voice
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="muted">
+            BB4 is using your system&apos;s offline voice. For a more natural voice, run{" "}
+            <code>pip install -e ".[tts]"</code> and{" "}
+            <code>python -m bb4 voice-setup --tts --yes</code>, then reload this page.
+          </p>
+        )}
+        {voiceMsg && (
+          <p className="muted" role="status">
+            {voiceMsg}
+          </p>
+        )}
+      </section>
+
       <p className="muted">
         Tip: BB4 was tested with qwen2.5:7b, which answers in a few seconds on a 4 GB graphics
         card. Smaller models such as llama3.2:3b are faster but made more mistakes in testing.

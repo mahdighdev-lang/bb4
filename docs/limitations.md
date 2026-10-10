@@ -49,13 +49,30 @@ in code; the rest are accepted for now or scheduled.
 | Project/note/action index still deletes via a column scan per write | Open, minor at personal scale; fix = rowid-keyed index in a later migration |
 | Tested on Windows only | Accepted: the product targets Windows |
 
+## Project chats and memory
+| Limitation | Status |
+|---|---|
+| Data from one project leaking into another project's chat | **Prevented by design and tested**: project chats retrieve only their own project's records, linked folders, memory and sibling chats |
+| Poisoned memory persisting forever | **Mitigated**: only the user writes memory (typing, "Remember this", or approving a draft); instruction-like memory is withheld from the model and flagged; drafts that look unsafe are discarded |
+| Memory drifts or contains wrong facts | **Mitigated, not removed**: it is short, visible in the chat and on the project page, and editable; a model draft is only a proposal and may repeat non-durable items (it listed open actions as "next steps" in testing) |
+| Cross-chat recall misses paraphrases | **Open**: keyword full-text search, not semantic |
+| Memory is not updated automatically | **By design** (latency, drift, poisoning); use "Remember this" or "Suggest an update" |
+| Only 2,000 characters of memory and ~3 recalled messages per question | **Accepted**: a 4k-context local model cannot use more |
+| Moving a chat is not retroactive | **Accepted**: earlier answers were produced with the old scope |
+| A deleted project's chats become General chats | **By design** (no data loss); they may still mention that project |
+| General chats do not recall each other | **By design**: General is unscoped, and recall is a project feature |
+| Voice conversations use the same project scope | Accepted: the scope is the chat's project |
+
 ## Voice (Milestone 5)
 | Limitation | Status |
 |---|---|
 | Audio could leak to cloud speech services | **Eliminated by design**: local engine; browser speech recognition and online voices are never used |
 | Not instant: ~5 s between you finishing and the answer starting (transcribe ~1.5 s + model ~3 s warm; first request after idle much longer) | **Accepted**; the panel shows Listening / Transcribing / Thinking / Speaking so you always know where it is |
 | Half-duplex: you can't interrupt it while it speaks (it doesn't listen then) | **Open**: avoids the echo loop; "End conversation" stops it instantly. Barge-in needs echo cancellation work |
-| Voice quality: Windows' offline voices are robotic | **Open**: a neural offline voice (e.g. Piper) is a possible upgrade |
+| Voice quality: Windows' offline voices are robotic | **Addressed** with local neural voices (Kokoro, Piper; ADR 0009), selectable in the Assistant page. Whether they sound *natural enough* is a judgement by ear that I could not make |
+| First sentence of an answer waits ~1-2.5 s for synthesis; synthesis shares the CPU with the 7B model | **Accepted**: later sentences are prepared while earlier ones play; the system voice remains as the instant fallback |
+| Neural voices are English only | Accepted for now |
+| Piper voice licences vary by dataset | **Documented**: fine for personal use, check before redistributing |
 | Accuracy was measured on clean synthetic speech only | **Open**: expect more errors with accents, noise and a distant microphone; dictation lets you correct before sending |
 | English only | Accepted (fixed to `en` for speed/accuracy) |
 | CPU contention with the 7B chat model | **Accepted**: speech threads are capped at 4 (`BB4_VOICE_THREADS`) |

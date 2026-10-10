@@ -35,6 +35,11 @@ def get_voice_models_dir() -> Path:
     return Path(override) if override else REPO_ROOT / "data" / "models" / "whisper"
 
 
+def get_tts_models_dir() -> Path:
+    override = os.environ.get("BB4_TTS_MODEL_DIR")
+    return Path(override) if override else REPO_ROOT / "data" / "models" / "tts"
+
+
 def get_voice_threads() -> int:
     """CPU threads for speech-to-text; leave cores for the chat model."""
     try:

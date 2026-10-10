@@ -11,7 +11,7 @@ import type { Project, Status } from "./types";
 
 /** The current screen lives in the URL hash so reload keeps it. */
 type Route =
-  | { view: "chat"; id: number | null }
+  | { view: "chat"; id: number | null; project?: number }
   | { view: "home" }
   | { view: "folders" }
   | { view: "assistant" }
@@ -23,6 +23,8 @@ function parseHash(): Route {
   if (hash === "#/projects") return { view: "home" };
   if (hash === "#/folders") return { view: "folders" };
   if (hash === "#/assistant") return { view: "assistant" };
+  const fresh = /^#\/chat\/new\/(\d+)$/.exec(hash);
+  if (fresh) return { view: "chat", id: null, project: Number(fresh[1]) };
   const chat = /^#\/chat\/(\d+)$/.exec(hash);
   if (chat) return { view: "chat", id: Number(chat[1]) };
   const m = /^#\/projects\/(\d+)$/.exec(hash);
@@ -34,7 +36,8 @@ function toHash(r: Route): string {
   if (r.view === "assistant") return "#/assistant";
   if (r.view === "project") return `#/projects/${r.id}`;
   if (r.view === "home") return "#/projects";
-  return r.id === null ? "" : `#/chat/${r.id}`;
+  if (r.id !== null) return `#/chat/${r.id}`;
+  return r.project !== undefined ? `#/chat/new/${r.project}` : "";
 }
 
 const sameRoute = (a: Route, b: Route) => toHash(a) === toHash(b);
@@ -158,8 +161,11 @@ export default function App() {
         {route.view === "chat" ? (
           <ChatView
             chatId={route.id}
+            newChatProjectId={route.project ?? null}
             projects={projects}
-            onOpenChat={(id) => navigate({ view: "chat", id })}
+            onOpenChat={(id, project) =>
+              navigate({ view: "chat", id, ...(project !== undefined ? { project } : {}) })
+            }
           />
         ) : route.view === "folders" ? (
           <FoldersPanel projects={projects} />

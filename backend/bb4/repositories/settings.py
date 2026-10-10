@@ -8,9 +8,20 @@ from bb4.repositories.errors import ValidationError
 
 _MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$")
 
+_VOICE_RE = re.compile(r"^[a-z0-9]+:[A-Za-z0-9_.-]{1,60}$")
+
+
+def _validate_voice(value: str) -> str:
+    value = (value or "").strip()
+    if not _VOICE_RE.match(value):
+        raise ValidationError("voice must look like 'engine:name'")
+    return value
+
+
 # key -> validator returning the normalised value
 _KEYS = {
     "llm_model": lambda v: _validate_model(v),
+    "tts_voice": lambda v: _validate_voice(v),
 }
 
 

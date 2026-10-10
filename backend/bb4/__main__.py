@@ -62,6 +62,68 @@ _VOICE_REPOS = {
 }
 
 
+# engine -> (label, licence note, [(url, relative path, exact size in bytes)])
+_TTS_PACKS = {
+    "kokoro": (
+        "Kokoro 82M (int8) - natural US/UK voices", "Apache-2.0",
+        [
+            ("https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+             "kokoro-v1.0.int8.onnx", "kokoro/kokoro-v1.0.int8.onnx", 92_361_271),
+            ("https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+             "voices-v1.0.bin", "kokoro/voices-v1.0.bin", 28_214_398),
+        ],
+    ),
+    "piper-ryan": (
+        "Piper en_US-ryan-high - US male", "MIT engine; voice dataset terms on its model card",
+        [
+            ("https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/"
+             "en_US-ryan-high.onnx", "piper/en_US-ryan-high.onnx", None),
+            ("https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/"
+             "en_US-ryan-high.onnx.json", "piper/en_US-ryan-high.onnx.json", None),
+        ],
+    ),
+}
+
+
+def _tts_setup(pack: str, assume_yes: bool) -> int:
+    import httpx
+
+    from bb4 import config
+
+    if pack not in _TTS_PACKS:
+        print(f"Unknown voice pack '{pack}'. Choose: {', '.join(_TTS_PACKS)}", file=sys.stderr)
+        return 2
+    label, licence, files = _TTS_PACKS[pack]
+    root = config.get_tts_models_dir()
+    print(f"Voice pack '{pack}': {label}  (licence: {licence})")
+    for url, rel, _ in files:
+        print(f"  {url}\n    -> {root / rel}")
+    missing = [(u, r, s) for u, r, s in files if not (root / r).is_file()]
+    if not missing:
+        print("Already downloaded; nothing to do.")
+        return 0
+    if not assume_yes:
+        print("Re-run with --yes to download it.")
+        return 1
+    for url, rel, expected in missing:
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        part = target.with_suffix(target.suffix + ".part")
+        with httpx.stream("GET", url, follow_redirects=True, timeout=60) as r:
+            r.raise_for_status()
+            with part.open("wb") as fh:
+                for chunk in r.iter_bytes(1 << 20):
+                    fh.write(chunk)
+        if expected and part.stat().st_size != expected:
+            part.unlink()
+            print(f"Downloaded {rel} has an unexpected size; discarded.", file=sys.stderr)
+            return 1
+        part.replace(target)
+        print(f"  saved {rel} ({target.stat().st_size / 1e6:.1f} MB)")
+    print("Done.")
+    return 0
+
+
 def _voice_setup(model: str, assume_yes: bool) -> int:
     from bb4 import config
 
@@ -145,6 +207,8 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--skip-cold-start", action="store_true")
     vs = sub.add_parser("voice-setup", help="download the local speech-to-text model")
     vs.add_argument("--model", default="distil-small.en")
+    vs.add_argument("--tts", nargs="?", const="kokoro", default=None,
+                    help="download a neural voice pack instead (kokoro | piper-ryan)")
     vs.add_argument("--yes", action="store_true", help="confirm the download")
     sub.add_parser("seed-demo", help="add clearly labelled demo projects to try the assistant")
     restore = sub.add_parser("restore", help="restore a deleted project from its snapshot")
@@ -156,6 +220,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "seed-demo":
         return _seed_demo()
     if args.command == "voice-setup":
+        if args.tts:
+            return _tts_setup(args.tts, args.yes)
         return _voice_setup(args.model, args.yes)
     if args.command == "eval":
         return _eval(args.model, max(1, args.runs), args.json, args.skip_cold_start)

@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import type { Chat, ChatMessage, ChatSource, Project, VoiceStatus } from "../types";
+import type { Chat, ChatMessage, ChatSource, Project, TtsStatus, VoiceStatus } from "../types";
 import { micSupported, startRecording, type Recording } from "../voice/recorder";
-import { hasOfflineVoice, speak, stopSpeaking, ttsSupported } from "../voice/speech";
+import { stopTalking, talk, talkKind } from "../voice/talk";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 interface Props {
   chatId: number | null;
+  /** A new chat started from a project page is created inside that project. */
+  newChatProjectId?: number | null;
   projects: Project[];
-  onOpenChat: (id: number | null) => void;
+  onOpenChat: (id: number | null, projectId?: number) => void;
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
@@ -25,6 +27,8 @@ const KIND_LABEL: Record<ChatSource["kind"], string> = {
   action: "next action",
   file: "file",
   web: "web",
+  memory: "project memory",
+  chat: "earlier chat",
 };
 
 type Phase = "listening" | "transcribing" | "thinking" | "speaking";
@@ -92,12 +96,16 @@ function Reply({
   reading,
   canRead,
   onRead,
+  canRemember,
+  onRemember,
 }: {
   msg: ChatMessage;
   projects: Project[];
   reading: boolean;
   canRead: boolean;
   onRead: (msg: ChatMessage) => void;
+  canRemember: boolean;
+  onRemember: (msg: ChatMessage) => Promise<string>;
 }) {
   const [target, setTarget] = useState<number | "">("");
   const [saving, setSaving] = useState(false);
@@ -150,6 +158,14 @@ function Reply({
             {reading ? "Stop reading" : "Read aloud"}
           </button>
         )}
+        {canRemember && (
+          <button
+            className="link"
+            onClick={() => void onRemember(msg).then((m) => setStatus(m))}
+          >
+            Remember this
+          </button>
+        )}
         {projects.length > 0 && (
           <>
             <label>
@@ -178,8 +194,10 @@ function Reply({
   );
 }
 
-export function ChatView({ chatId, projects, onOpenChat }: Props) {
+export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat }: Props) {
   const [chats, setChats] = useState<Chat[]>([]);
+  const [scope, setScope] = useState<"all" | "general" | number>("all");
+  const [memoryText, setMemoryText] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [useWeb, setUseWeb] = useState(false);
@@ -190,6 +208,7 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
 
   // Voice
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
+  const [tts, setTts] = useState<TtsStatus | null>(null);
   const [dictation, setDictation] = useState<"idle" | "recording" | "transcribing">("idle");
   const [phase, setPhase] = useState<Phase | null>(null); // non-null = voice conversation
   const [readingId, setReadingId] = useState<number | null>(null);
@@ -205,7 +224,16 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
   const sttController = useRef<AbortController | null>(null);
 
   const canListen = micSupported() && voice?.available === true;
-  const canSpeak = ttsSupported();
+  const canSpeak = talkKind(tts) !== "none";
+
+  // Which project this conversation belongs to (null = General).
+  const current = chats.find((c) => c.id === chatId) ?? null;
+  const projectId: number | null =
+    chatId === null ? newChatProjectId : (current?.project_id ?? null);
+  const project = projects.find((p) => p.id === projectId) ?? null;
+  const visibleChats = chats.filter((c) =>
+    scope === "all" ? true : scope === "general" ? c.project_id === null : c.project_id === scope,
+  );
 
   useEffect(() => {
     activeChat.current = chatId;
@@ -224,8 +252,25 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
     void refreshList();
   }, [refreshList]);
 
+  // Show the project's memory (read-only) inside its chats.
+  useEffect(() => {
+    if (projectId === null) {
+      setMemoryText("");
+      return;
+    }
+    let cancelled = false;
+    api
+      .getMemory(projectId)
+      .then((m) => !cancelled && setMemoryText(m.content))
+      .catch(() => !cancelled && setMemoryText(""));
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, messages.length]);
+
   useEffect(() => {
     api.voiceStatus().then(setVoice).catch(() => setVoice(null));
+    api.ttsStatus().then(setTts).catch(() => setTts(null));
   }, []);
 
   useEffect(() => {
@@ -261,7 +306,7 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
       controller.current?.abort();
       sttController.current?.abort();
       recording.current?.cancel();
-      stopSpeaking();
+      stopTalking();
     },
     [],
   );
@@ -280,7 +325,7 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
     try {
       let id = activeChat.current;
       if (id === null) {
-        const created = await api.createChat();
+        const created = await api.createChat(newChatProjectId);
         id = created.id;
         activeChat.current = id;
         justCreated.current = id;
@@ -314,20 +359,45 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
     void sendText(input, useWeb, true);
   };
 
+  // --- project helpers ---------------------------------------------------------
+  const remember = async (msg: ChatMessage): Promise<string> => {
+    if (projectId === null) return "";
+    try {
+      await api.rememberLine(projectId, msg.content);
+      setMemoryText((await api.getMemory(projectId)).content);
+      return "Added to project memory.";
+    } catch (e) {
+      return message(e);
+    }
+  };
+
+  const moveTo = async (value: string) => {
+    if (chatId === null) return;
+    try {
+      await api.moveChat(chatId, value === "" ? null : Number(value));
+      await refreshList();
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
   // --- reading aloud --------------------------------------------------------
   const read = (msg: ChatMessage) => {
     if (readingId === msg.id) {
-      stopSpeaking();
+      stopTalking();
       setReadingId(null);
       return;
     }
-    const { started, done } = speak(msg.content);
+    const { started, done } = talk(msg.content, tts);
     if (!started) {
       setVoiceNote("No offline voice was found on this computer, so BB4 can't read aloud.");
       return;
     }
     setReadingId(msg.id);
-    void done.then(() => setReadingId((cur) => (cur === msg.id ? null : cur)));
+    void done.then((problem) => {
+      if (problem) setVoiceNote(problem);
+      setReadingId((cur) => (cur === msg.id ? null : cur));
+    });
   };
 
   // --- dictation: speak into the message box ----------------------------------
@@ -415,14 +485,14 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
     recording.current = null;
     sttController.current?.abort();
     controller.current?.abort();
-    stopSpeaking();
+    stopTalking();
     setPhase(null);
     if (note) setVoiceNote(note);
   };
 
   const startConversation = async () => {
     if (conversing.current) return;
-    if (!canSpeak || !hasOfflineVoice()) {
+    if (!canSpeak) {
       // Without an offline voice the answers couldn't be heard; say so up front.
       setVoiceNote(
         "No offline voice was found on this computer, so a spoken conversation isn't possible. " +
@@ -463,7 +533,11 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
         break;
       }
       setPhase("speaking");
-      await speak(reply.content).done;
+      const problem = await talk(reply.content, tts).done;
+      if (problem && conversing.current) {
+        endConversation(`Voice conversation ended: ${problem}`);
+        break;
+      }
     }
     setPhase(null);
   };
@@ -474,11 +548,35 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
   return (
     <main className="chat">
       <aside className="chat-list" aria-label="Conversations">
-        <button onClick={() => onOpenChat(null)} disabled={phase !== null}>
-          New chat
+        <label className="visually-hidden" htmlFor="chat-scope">
+          Show chats from
+        </label>
+        <select
+          id="chat-scope"
+          value={String(scope)}
+          onChange={(e) => {
+            const v = e.target.value;
+            setScope(v === "all" || v === "general" ? v : Number(v));
+          }}
+        >
+          <option value="all">All chats</option>
+          <option value="general">General</option>
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={() =>
+            typeof scope === "number" ? onOpenChat(null, scope) : onOpenChat(null)
+          }
+          disabled={phase !== null}
+        >
+          {typeof scope === "number" ? "New chat in this project" : "New chat"}
         </button>
         <ul>
-          {chats.map((c) => (
+          {visibleChats.map((c) => (
             <li key={c.id}>
               <button
                 className={c.id === chatId ? "project selected" : "project"}
@@ -487,14 +585,60 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
                 onClick={() => onOpenChat(c.id)}
               >
                 <span>{c.title}</span>
+                {c.project_id !== null && scope === "all" && (
+                  <span className="badge">
+                    {projects.find((p) => p.id === c.project_id)?.name ?? "project"}
+                  </span>
+                )}
               </button>
             </li>
           ))}
         </ul>
-        {chats.length === 0 && <p className="muted">Your conversations will show up here.</p>}
+        {visibleChats.length === 0 && (
+          <p className="muted">Your conversations will show up here.</p>
+        )}
       </aside>
 
       <section className="chat-thread" aria-label="Conversation">
+        <div className="row chat-header">
+          {project ? (
+            <span>
+              Project: <a href={`#/projects/${project.id}`}>{project.name}</a>
+            </span>
+          ) : (
+            <span className="muted">General chat (not tied to a project)</span>
+          )}
+          <span className="spacer" />
+          {chatId !== null && (
+            <label>
+              <span className="visually-hidden">Move this chat to</span>
+              <select
+                aria-label="Move this chat to"
+                value={projectId ?? ""}
+                disabled={phase !== null || pending !== null}
+                onChange={(e) => void moveTo(e.target.value)}
+              >
+                <option value="">General</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {project && (
+          <details className="ai-sources">
+            <summary>
+              Project memory{memoryText ? "" : " (empty)"}
+            </summary>
+            <p className="note-body">
+              {memoryText || "Nothing saved yet. Use “Remember this” on an answer, or edit it on the project page."}
+            </p>
+            <a href={`#/projects/${project.id}`}>Edit on the project page</a>
+          </details>
+        )}
         {chatId !== null && (
           <div className="row">
             <span className="spacer" />
@@ -530,6 +674,8 @@ export function ChatView({ chatId, projects, onOpenChat }: Props) {
                 reading={readingId === m.id}
                 canRead={canSpeak}
                 onRead={read}
+                canRemember={projectId !== null}
+                onRemember={remember}
               />
             ),
           )}

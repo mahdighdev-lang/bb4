@@ -1,13 +1,81 @@
 import dataclasses
+import sqlite3
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
+from bb4.api.deps import get_db
+from bb4.repositories import settings
 from bb4.voice import VoiceBusy
 from bb4.voice.base import MAX_AUDIO_BYTES
+from bb4.voice.tts import DEFAULT_VOICE, MAX_TEXT_CHARS
 
 router = APIRouter(tags=["voice"])
+
+
+class TtsVoiceOut(BaseModel):
+    id: str
+    engine: str
+    label: str
+
+
+class TtsStatusOut(BaseModel):
+    available: bool
+    voices: list[TtsVoiceOut]
+    current: str | None
+    error: str | None
+
+
+class VoiceChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    voice: str = Field(max_length=80)
+
+
+class SpeakIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(max_length=MAX_TEXT_CHARS * 2)
+    voice: str | None = Field(default=None, max_length=80)
+
+
+def _current_voice(db: sqlite3.Connection, st) -> str | None:
+    ids = [v.id for v in st.voices]
+    chosen = settings.get(db, "tts_voice") or DEFAULT_VOICE
+    if chosen in ids:
+        return chosen
+    return ids[0] if ids else None
+
+
+@router.get("/voice/tts/status", response_model=TtsStatusOut)
+def tts_status(request: Request, db: sqlite3.Connection = Depends(get_db)):
+    """Which neural voices are installed and which is selected. Never downloads."""
+    st = request.app.state.synthesizer_factory().status()
+    return {
+        "available": st.available,
+        "voices": [dataclasses.asdict(v) for v in st.voices],
+        "current": _current_voice(db, st),
+        "error": st.error,
+    }
+
+
+@router.put("/voice/tts/voice", response_model=TtsStatusOut)
+def choose_voice(body: VoiceChoice, request: Request, db: sqlite3.Connection = Depends(get_db)):
+    st = request.app.state.synthesizer_factory().status()
+    if body.voice not in {v.id for v in st.voices}:
+        raise HTTPException(422, "That voice isn't installed.")
+    settings.set_value(db, "tts_voice", body.voice)
+    return tts_status(request, db)
+
+
+@router.post("/voice/speak")
+async def speak(body: SpeakIn, request: Request, db: sqlite3.Connection = Depends(get_db)):
+    """Text in, WAV out, synthesised locally. The text is not stored or logged."""
+    synth = request.app.state.synthesizer_factory()
+    voice = body.voice or _current_voice(db, synth.status())
+    if voice is None:
+        raise HTTPException(503, synth.status().error or "No neural voice is installed.")
+    wav = await run_in_threadpool(synth.synthesize, body.text, voice)
+    return Response(content=wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 class VoiceStatusOut(BaseModel):

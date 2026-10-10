@@ -12,6 +12,8 @@ function setup(extra: Record<string, (c: never) => unknown> = {}) {
     "GET /api/projects/1": () => project(),
     "GET /api/projects/1/notes": () => [note],
     "GET /api/projects/1/actions": () => [action],
+    "GET /api/chats": () => [],
+    "GET /api/projects/1/memory": () => ({ project_id: 1, content: "", updated_at: null }),
     ...extra,
   });
   const onChanged = vi.fn();

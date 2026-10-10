@@ -1,6 +1,7 @@
 import type {
   AiSuggestions, AiSummary, Chat, ChatMessage, FileHit, Folder, LLMStatus, NextAction, Note,
-  Project, ScanReport, SearchResult, Status, Transcript, VoiceStatus,
+  MemoryProposal, Project, ProjectMemory, ScanReport, SearchResult, Status, Transcript,
+  TtsStatus, VoiceStatus,
 } from "./types";
 
 export class ApiError extends Error {
@@ -24,7 +25,17 @@ function describe(detail: unknown, fallback: string): string {
   return fallback;
 }
 
+/** Binary response (audio). Same error handling as `request`. */
+async function requestBlob(path: string, init?: RequestInit): Promise<Blob> {
+  return (await send(path, init)).blob();
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await send(path, init);
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+async function send(path: string, init?: RequestInit): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -45,7 +56,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError(res.status, describe(detail, `Request failed (${res.status})`));
   }
-  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+  return res;
 }
 
 const json = (method: string, body: unknown): RequestInit => ({
@@ -85,13 +96,31 @@ export const api = {
     request<FileHit[]>(`/files/search?q=${encodeURIComponent(q)}&limit=5`, { signal }),
 
   listChats: () => request<Chat[]>("/chats"),
-  createChat: () => request<Chat>("/chats", json("POST", {})),
+  /** `projectId` null creates a General chat. */
+  createChat: (projectId: number | null = null) =>
+    request<Chat>("/chats", json("POST", { project_id: projectId })),
+  moveChat: (id: number, projectId: number | null) =>
+    request<Chat>(`/chats/${id}`, json("PATCH", { project_id: projectId })),
+  getMemory: (projectId: number) => request<ProjectMemory>(`/projects/${projectId}/memory`),
+  saveMemory: (projectId: number, content: string) =>
+    request<ProjectMemory>(`/projects/${projectId}/memory`, json("PUT", { content })),
+  rememberLine: (projectId: number, text: string) =>
+    request<ProjectMemory>(`/projects/${projectId}/memory/append`, json("POST", { text })),
+  /** A draft only: nothing is saved until the user saves it. */
+  suggestMemory: (projectId: number, signal?: AbortSignal) =>
+    request<MemoryProposal>(`/projects/${projectId}/memory/suggest`, { method: "POST", signal }),
   getChat: (id: number) => request<{ chat: Chat; messages: ChatMessage[] }>(`/chats/${id}`),
   /** Deletes the conversation only (never projects or files). */
   deleteChat: (id: number) => request<void>(`/chats/${id}?confirm=true`, { method: "DELETE" }),
   /** `web` must be true only when the user switched it on for this message. */
   sendMessage: (id: number, content: string, web: boolean, signal?: AbortSignal) =>
     request<ChatMessage>(`/chats/${id}/messages`, { ...json("POST", { content, web }), signal }),
+
+  ttsStatus: () => request<TtsStatus>("/voice/tts/status"),
+  chooseVoice: (voice: string) => request<TtsStatus>("/voice/tts/voice", json("PUT", { voice })),
+  /** Synthesised locally; returns a WAV. `voice` overrides the saved choice (previews). */
+  speakAudio: (text: string, voice?: string, signal?: AbortSignal) =>
+    requestBlob("/voice/speak", { ...json("POST", voice ? { text, voice } : { text }), signal }),
 
   voiceStatus: () => request<VoiceStatus>("/voice/status"),
   /** Sends a recording to the LOCAL speech engine; returns the text only. */

@@ -111,6 +111,19 @@ export interface VoiceStatus {
   error: string | null;
 }
 
+export interface TtsVoice {
+  id: string;
+  engine: string;
+  label: string;
+}
+
+export interface TtsStatus {
+  available: boolean;
+  voices: TtsVoice[];
+  current: string | null;
+  error: string | null;
+}
+
 export interface Transcript {
   text: string;
   duration_s: number;
@@ -121,13 +134,14 @@ export interface Transcript {
 export interface Chat {
   id: number;
   title: string;
+  project_id: number | null;
   created_at: string;
   updated_at: string;
 }
 
 export interface ChatSource {
   n: number;
-  kind: "project" | "note" | "action" | "file" | "web";
+  kind: "project" | "note" | "action" | "file" | "web" | "memory" | "chat";
   label: string;
   ref_id: number | null;
   project_id: number | null;
@@ -136,6 +150,21 @@ export interface ChatSource {
   origin: string | null;
   /** Looked like instructions to an AI, so it was not shown to the model. */
   withheld?: boolean;
+}
+
+export interface ProjectMemory {
+  project_id: number;
+  content: string;
+  updated_at: string | null;
+}
+
+export interface MemoryProposal {
+  proposal: string;
+  /** false: BB4 answered itself; no model was used. */
+  generated: boolean;
+  based_on_chats: number;
+  model: string;
+  elapsed_ms: number;
 }
 
 export interface ChatMeta {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { STATUSES, type NextAction, type Note, type Project, type Status } from "../types";
 import { AssistantPanel } from "./AssistantPanel";
+import { ProjectMemoryPanel } from "./ProjectMemoryPanel";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 interface Props {
@@ -169,6 +170,8 @@ export function ProjectDetail({ projectId, onChanged, onDeleted, onDirtyChange }
           onChanged();
         }}
       />
+
+      <ProjectMemoryPanel key={`memory-${project.id}`} projectId={project.id} />
 
       <section aria-label="Next actions">
         <h2>Next actions</h2>

@@ -46,6 +46,23 @@ note in a project, and delete a chat at any time (projects and files are never
 affected). Notes or web text that read like instructions to an AI are left out
 of what the model sees, and the answer says so.
 
+## Project chats and memory
+
+Every chat belongs to a project or to **General**. Open a project and use
+**New chat in this project**, or pick the project in the Chat screen.
+
+- A project chat sees that project's notes, next actions and linked folders,
+  its **memory**, and relevant earlier messages from the project's *other*
+  chats. It never sees other projects.
+- **Project memory** is a short note you control. Add a line with **Remember
+  this** on an answer, edit it on the project page, or press **Suggest an
+  update** to get a draft you can accept or discard. BB4 never changes it by
+  itself.
+- Move a chat with the **Move this chat to** menu. Deleting a project keeps its
+  chats (they go to General).
+
+Details: `docs/decisions/0010-project-chats.md`.
+
 ## Voice
 
 Talk to BB4 and hear it answer. Everything is local: your voice is turned into
@@ -68,8 +85,24 @@ In **Chat**:
   conversation**) to finish. Web search is off during voice conversations.
 - **Read aloud** on any answer.
 
-See `docs/decisions/0008-voice.md` and `docs/limitations.md` for the details
-(it takes a few seconds per turn; English only).
+### A more natural voice
+
+By default BB4 reads with your system's offline voice (robotic). For a neural
+voice, still entirely on this computer:
+
+```powershell
+cd backend
+.\.venv\Scripts\python -m pip install -e ".[tts]"
+.\.venv\Scripts\python -m bb4 voice-setup --tts kokoro --yes       # 88 + 27 MB, Apache-2.0
+.\.venv\Scripts\python -m bb4 voice-setup --tts piper-ryan --yes   # optional, 115 MB
+```
+
+Then open **Assistant**, choose a voice, press **Play sample**, and **Use this
+voice**. Answers are spoken sentence by sentence as they are prepared.
+
+See `docs/decisions/0008-voice.md`, `docs/decisions/0009-neural-voice.md` and
+`docs/limitations.md` for the details (it takes a few seconds per turn;
+English only).
 
 ## The assistant (local model, free)
 
@@ -188,9 +221,14 @@ database is created/migrated; an existing database is snapshotted to
 | PATCH/DELETE | `/api/folders/{id}` | link to a project / stop access (index only) |
 | POST | `/api/folders/{id}/scan` | scan now; returns a report |
 | GET | `/api/files/search?q=` | search indexed files (`limit`, `folder_id`) |
-| GET/POST | `/api/chats` | list / create conversations |
+| GET/POST | `/api/chats` | list (`?project_id=` / `?general=true`) / create (`{project_id?}`) |
+| PATCH | `/api/chats/{id}` | move to a project or back to General (`{project_id}`) |
+| GET/PUT | `/api/projects/{id}/memory` | read / replace project memory |
+| POST | `/api/projects/{id}/memory/append`, `/memory/suggest` | add a line / draft an update (not saved) |
 | GET/DELETE | `/api/chats/{id}` | read / delete (needs `?confirm=true`) |
 | POST | `/api/chats/{id}/messages` | one chat turn (`{content, web}`; web off by default) |
+| GET/PUT | `/api/voice/tts/status`, `/api/voice/tts/voice` | installed neural voices / choose one |
+| POST | `/api/voice/speak` | `{text, voice?}` -> WAV, synthesised locally (max 1,000 chars) |
 | GET | `/api/voice/status` | is local speech-to-text ready? (never downloads) |
 | POST | `/api/voice/transcribe` | raw audio body (`audio/webm`, `audio/wav`...) -> `{text}` |
 | GET/PUT | `/api/llm/status`, `/api/llm/model` | local model status / choose model |

@@ -19,6 +19,11 @@ dev = [
     "httpx>=0.27",
 ]
 # Local speech-to-text (optional): pip install -e ".[voice]"
+# Local neural text-to-speech (optional): pip install -e ".[tts]"
+tts = [
+    "kokoro-onnx>=0.4",
+    "piper-tts>=1.2",
+]
 voice = [
     "faster-whisper>=1.0",
     # av 19 removed an argument faster-whisper 1.2 still passes (found by testing

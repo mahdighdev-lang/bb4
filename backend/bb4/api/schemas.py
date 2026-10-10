@@ -162,18 +162,46 @@ class SuggestionsOut(BaseModel):
 # --- chat ---
 class ChatCreate(_Strict):
     title: str = Field(default="New chat", max_length=100)
+    project_id: int | None = None  # None = General
+
+
+class ChatMove(_Strict):
+    project_id: int | None  # required key: null moves the chat back to General
 
 
 class ChatOut(BaseModel):
     id: int
     title: str
+    project_id: int | None
     created_at: str
     updated_at: str
 
 
+class MemoryOut(BaseModel):
+    project_id: int
+    content: str
+    updated_at: str | None
+
+
+class MemoryIn(_Strict):
+    content: str = Field(max_length=2000)
+
+
+class MemoryAppend(_Strict):
+    text: str = Field(max_length=2000)
+
+
+class MemoryProposalOut(BaseModel):
+    proposal: str
+    generated: bool
+    based_on_chats: int
+    model: str
+    elapsed_ms: int
+
+
 class ChatSource(BaseModel):
     n: int
-    kind: Literal["project", "note", "action", "file", "web"]
+    kind: Literal["project", "note", "action", "file", "web", "memory", "chat"]
     label: str
     ref_id: int | None = None
     project_id: int | None = None

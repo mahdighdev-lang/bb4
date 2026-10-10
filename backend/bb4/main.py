@@ -15,7 +15,7 @@ from bb4.llm import (
 )
 from bb4.llm.service import ProviderFactory, default_provider_factory
 from bb4.repositories import ConflictError, NotFoundError, ValidationError
-from bb4.voice import AudioRejected, Transcriber, VoiceError, VoiceUnavailable
+from bb4.voice import AudioRejected, Transcriber, VoiceBusy, VoiceError, VoiceUnavailable
 from bb4.web.service import WebSearchFactory, default_web_providers
 
 _LLM_STATUS = {
@@ -36,6 +36,7 @@ def create_app(
     provider_factory: ProviderFactory | None = None,
     web_provider_factory: WebSearchFactory | None = None,
     transcriber: Transcriber | None = None,
+    synthesizer=None,
 ) -> FastAPI:
     path = Path(db_path) if db_path else get_db_path()
     dist = Path(frontend_dist) if frontend_dist else DEFAULT_FRONTEND_DIST
@@ -70,6 +71,18 @@ def create_app(
         return app.state._transcriber
 
     app.state.transcriber_factory = _transcriber_factory
+
+    app.state._synthesizer = synthesizer
+
+    def _synthesizer_factory():
+        if app.state._synthesizer is None:
+            from bb4 import config
+            from bb4.voice.tts import LocalSynthesizer
+
+            app.state._synthesizer = LocalSynthesizer(config.get_tts_models_dir())
+        return app.state._synthesizer
+
+    app.state.synthesizer_factory = _synthesizer_factory
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
     @app.exception_handler(NotFoundError)
@@ -86,7 +99,16 @@ def create_app(
 
     @app.exception_handler(VoiceError)
     async def _voice_error(_: Request, exc: VoiceError):
-        status = 503 if isinstance(exc, VoiceUnavailable) else 422 if isinstance(exc, AudioRejected) else 502
+        from bb4.voice.tts import AudioTooLong
+
+        if isinstance(exc, VoiceUnavailable):
+            status = 503
+        elif isinstance(exc, (AudioRejected, AudioTooLong)):
+            status = 422
+        elif isinstance(exc, VoiceBusy):
+            status = 409
+        else:
+            status = 502
         return JSONResponse(status_code=status, content={"detail": str(exc)})
 
     @app.exception_handler(LLMError)
