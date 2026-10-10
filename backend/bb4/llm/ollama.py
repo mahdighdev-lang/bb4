@@ -58,7 +58,8 @@ class OllamaProvider:
         except httpx.HTTPError as exc:
             return ProviderStatus(
                 **base, reachable=False, model_installed=False,
-                error=f"Ollama is not reachable at {self.base_url} ({exc.__class__.__name__})",
+                error=f"Can't reach Ollama at {self.base_url} ({exc.__class__.__name__}). "
+                "Is it running?",
             )
         except (ValueError, KeyError, TypeError):
             return ProviderStatus(
@@ -69,7 +70,7 @@ class OllamaProvider:
             **base, reachable=True, installed_models=names,
             model_installed=self.model in names,
             error=None if self.model in names
-            else f"Model '{self.model}' is not installed. Run: ollama pull {self.model}",
+            else f"Model '{self.model}' isn't installed yet. Run: ollama pull {self.model}",
         )
 
     def generate(
@@ -98,12 +99,13 @@ class OllamaProvider:
                 resp = client.post(f"{self.base_url}/api/chat", json=payload)
         except httpx.TimeoutException:
             raise ProviderTimeout(
-                f"The model did not answer within {self.timeout:.0f}s. "
-                "Try again, or pick a smaller model."
+                f"The model took longer than {self.timeout:.0f}s to answer. "
+                "Try again, or switch to a smaller model."
             ) from None
         except httpx.HTTPError:
             raise ProviderUnavailable(
-                f"Ollama is not running at {self.base_url}. Start it and try again."
+                f"Ollama doesn't seem to be running at {self.base_url}. "
+                "Start it and try again."
             ) from None
 
         if resp.status_code != 200:
@@ -114,7 +116,7 @@ class OllamaProvider:
                 pass
             if resp.status_code == 404:
                 raise ProviderError(
-                    f"Model '{self.model}' is not installed. Run: ollama pull {self.model}"
+                    f"Model '{self.model}' isn't installed yet. Run: ollama pull {self.model}"
                 )
             raise ProviderError(f"Model server error ({resp.status_code}): {detail[:200]}")
 

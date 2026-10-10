@@ -30,6 +30,14 @@ class ProjectContext:
     sources: list[Source]
     omitted: int        # records that did not fit the budget
 
+    @property
+    def has_substance(self) -> bool:
+        """False when there is nothing to reason about beyond the project's name
+        and status. Asking a model then only produces generic filler."""
+        return bool(self.project["description"].strip()) or any(
+            s.kind != "project" for s in self.sources
+        )
+
     def render(self) -> str:
         """Plain text block handed to the model."""
         return "\n".join(f"[{s.n}] ({s.kind}) {s.text}" for s in self.sources)

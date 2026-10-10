@@ -30,7 +30,7 @@ describe("FoldersPanel", () => {
   it("shows an empty state when nothing is granted", async () => {
     mockApi({ "GET /api/folders": () => [] });
     render(<FoldersPanel projects={[]} />);
-    expect(await screen.findByText("No folders granted yet.")).toBeInTheDocument();
+    expect(await screen.findByText("You haven't shared any folders yet.")).toBeInTheDocument();
   });
 
   it("granting needs explicit confirmation; nothing is sent before it", async () => {
@@ -45,14 +45,14 @@ describe("FoldersPanel", () => {
     });
     const user = userEvent.setup();
     render(<FoldersPanel projects={[]} />);
-    await screen.findByText("No folders granted yet.");
+    await screen.findByText("You haven't shared any folders yet.");
 
     await user.type(screen.getByLabelText("Folder path"), "E:\\Docs\\Rocket");
     await user.click(screen.getByRole("button", { name: "Grant access…" }));
 
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("E:\\Docs\\Rocket");
-    expect(dialog).toHaveTextContent("never modified");
+    expect(dialog).toHaveTextContent("never changed");
     expect(calls.some((c) => c.method === "POST")).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "Grant and scan" }));
@@ -105,7 +105,7 @@ describe("FoldersPanel", () => {
     expect(dialog).toHaveTextContent("Nothing on disk is changed");
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
     await user.click(screen.getByRole("button", { name: "Stop access" }));
-    expect(await screen.findByText("No folders granted yet.")).toBeInTheDocument();
+    expect(await screen.findByText("You haven't shared any folders yet.")).toBeInTheDocument();
   });
 
   it("links a folder to a project", async () => {

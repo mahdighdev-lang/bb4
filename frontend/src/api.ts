@@ -1,6 +1,6 @@
 import type {
-  AiSuggestions, AiSummary, FileHit, Folder, LLMStatus, NextAction, Note, Project,
-  ScanReport, SearchResult, Status,
+  AiSuggestions, AiSummary, Chat, ChatMessage, FileHit, Folder, LLMStatus, NextAction, Note,
+  Project, ScanReport, SearchResult, Status,
 } from "./types";
 
 export class ApiError extends Error {
@@ -82,6 +82,15 @@ export const api = {
     request<SearchResult[]>(`/search?q=${encodeURIComponent(q)}&limit=8`, { signal }),
   searchFiles: (q: string, signal?: AbortSignal) =>
     request<FileHit[]>(`/files/search?q=${encodeURIComponent(q)}&limit=5`, { signal }),
+
+  listChats: () => request<Chat[]>("/chats"),
+  createChat: () => request<Chat>("/chats", json("POST", {})),
+  getChat: (id: number) => request<{ chat: Chat; messages: ChatMessage[] }>(`/chats/${id}`),
+  /** Deletes the conversation only (never projects or files). */
+  deleteChat: (id: number) => request<void>(`/chats/${id}?confirm=true`, { method: "DELETE" }),
+  /** `web` must be true only when the user switched it on for this message. */
+  sendMessage: (id: number, content: string, web: boolean, signal?: AbortSignal) =>
+    request<ChatMessage>(`/chats/${id}/messages`, { ...json("POST", { content, web }), signal }),
 
   llmStatus: () => request<LLMStatus>("/llm/status"),
   chooseModel: (model: string) => request<LLMStatus>("/llm/model", json("PUT", { model })),

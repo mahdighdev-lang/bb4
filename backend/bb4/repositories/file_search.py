@@ -14,6 +14,7 @@ def search_files(
     query: str,
     limit: int = 20,
     folder_id: int | None = None,
+    snippet_tokens: int = 12,
 ) -> list[dict]:
     """Files containing ALL query words (prefix match) in path or content.
 
@@ -31,13 +32,13 @@ def search_files(
     sql = (
         "SELECT f.id AS file_id, f.folder_id, f.rel_path, g.path AS folder_path, "
         "       g.project_id, "
-        "       snippet(file_index, -1, ?, ?, '…', 12) AS snippet "
+        "       snippet(file_index, -1, ?, ?, '…', ?) AS snippet "
         "FROM file_index "
         "JOIN indexed_files f ON f.id = file_index.rowid "
         "JOIN granted_folders g ON g.id = f.folder_id "
         "WHERE file_index MATCH ? "
     )
-    params: list = [MARK_START, MARK_END, match]
+    params: list = [MARK_START, MARK_END, max(1, min(snippet_tokens, 64)), match]
     if folder_id is not None:
         sql += "AND f.folder_id = ? "
         params.append(folder_id)

@@ -84,6 +84,8 @@ def test_unknown_project_is_404_and_model_untouched(setup):
 def test_provider_failures_map_to_clear_http_errors(tmp_path, error, status):
     with make_client(tmp_path, FakeProvider(error=error)) as c:
         p = c.post("/api/projects", json={"name": "P"}).json()
+        # An empty project is answered without the model, so give it content.
+        c.post(f"/api/projects/{p['id']}/notes", json={"body": "something to work with"})
         for path in ("ai/summary", "ai/suggestions"):
             r = c.post(f"/api/projects/{p['id']}/{path}")
             assert r.status_code == status
@@ -114,3 +116,18 @@ def test_remote_model_url_is_refused_by_the_api(tmp_path, monkeypatch):
         assert r.status_code == 422 and "this machine" in r.json()["detail"]
         p = c.post("/api/projects", json={"name": "P"}).json()
         assert c.post(f"/api/projects/{p['id']}/ai/summary").status_code == 422
+
+
+def test_empty_project_is_answered_without_the_model(tmp_path):
+    fake = FakeProvider("padded model text")
+    with make_client(tmp_path, fake) as c:
+        p = c.post("/api/projects", json={"name": "Empty"}).json()
+        s = c.post(f"/api/projects/{p['id']}/ai/summary").json()
+        g = c.post(f"/api/projects/{p['id']}/ai/suggestions").json()
+        assert s["generated"] is False and "nothing in this project yet" in s["summary"]
+        assert g["generated"] is False and g["suggestions"] == []
+        assert fake.calls == []  # the model was never asked
+        # ...and it still works once there is something to work with
+        c.post(f"/api/projects/{p['id']}/notes", json={"body": "first note"})
+        s2 = c.post(f"/api/projects/{p['id']}/ai/summary").json()
+        assert s2["generated"] is True and s2["summary"] == "padded model text"

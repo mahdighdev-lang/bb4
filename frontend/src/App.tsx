@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { AssistantSettings } from "./components/AssistantSettings";
+import { ChatView } from "./components/ChatView";
 import { CommandBar } from "./components/CommandBar";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { FoldersPanel } from "./components/FoldersPanel";
@@ -10,24 +11,30 @@ import type { Project, Status } from "./types";
 
 /** The current screen lives in the URL hash so reload keeps it. */
 type Route =
+  | { view: "chat"; id: number | null }
   | { view: "home" }
   | { view: "folders" }
   | { view: "assistant" }
   | { view: "project"; id: number };
 
+/** Chat is the landing screen; "home" is the projects overview. */
 function parseHash(): Route {
   const hash = window.location.hash;
+  if (hash === "#/projects") return { view: "home" };
   if (hash === "#/folders") return { view: "folders" };
   if (hash === "#/assistant") return { view: "assistant" };
+  const chat = /^#\/chat\/(\d+)$/.exec(hash);
+  if (chat) return { view: "chat", id: Number(chat[1]) };
   const m = /^#\/projects\/(\d+)$/.exec(hash);
-  return m ? { view: "project", id: Number(m[1]) } : { view: "home" };
+  return m ? { view: "project", id: Number(m[1]) } : { view: "chat", id: null };
 }
 
 function toHash(r: Route): string {
   if (r.view === "folders") return "#/folders";
   if (r.view === "assistant") return "#/assistant";
   if (r.view === "project") return `#/projects/${r.id}`;
-  return "";
+  if (r.view === "home") return "#/projects";
+  return r.id === null ? "" : `#/chat/${r.id}`;
 }
 
 const sameRoute = (a: Route, b: Route) => toHash(a) === toHash(b);
@@ -99,6 +106,13 @@ export default function App() {
         <nav className="topnav" aria-label="Main">
           <button
             className="link"
+            aria-current={route.view === "chat" ? "page" : undefined}
+            onClick={() => navigate({ view: "chat", id: null })}
+          >
+            Chat
+          </button>
+          <button
+            className="link"
             aria-current={
               route.view === "home" || route.view === "project" ? "page" : undefined
             }
@@ -141,12 +155,18 @@ export default function App() {
             selectProject(p.id); // asks first if the open project has unsaved input
           }}
         />
-        {route.view === "folders" ? (
+        {route.view === "chat" ? (
+          <ChatView
+            chatId={route.id}
+            projects={projects}
+            onOpenChat={(id) => navigate({ view: "chat", id })}
+          />
+        ) : route.view === "folders" ? (
           <FoldersPanel projects={projects} />
         ) : route.view === "assistant" ? (
           <AssistantSettings />
         ) : route.view === "home" ? (
-          <main className="detail empty">Select a project, or press Ctrl+K to search.</main>
+          <main className="detail empty">Pick a project from the list, or press Ctrl+K to search.</main>
         ) : (
           <ProjectDetail
             key={route.id}

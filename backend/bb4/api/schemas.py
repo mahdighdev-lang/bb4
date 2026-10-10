@@ -141,6 +141,7 @@ class SummaryOut(BaseModel):
     omitted: int
     model: str
     elapsed_ms: int
+    generated: bool = True  # False: answered by BB4 without a model
 
 
 class SuggestionOut(BaseModel):
@@ -155,6 +156,66 @@ class SuggestionsOut(BaseModel):
     omitted: int
     model: str
     elapsed_ms: int
+    generated: bool = True
+
+
+# --- chat ---
+class ChatCreate(_Strict):
+    title: str = Field(default="New chat", max_length=100)
+
+
+class ChatOut(BaseModel):
+    id: int
+    title: str
+    created_at: str
+    updated_at: str
+
+
+class ChatSource(BaseModel):
+    n: int
+    kind: Literal["project", "note", "action", "file", "web"]
+    label: str
+    ref_id: int | None = None
+    project_id: int | None = None
+    path: str | None = None
+    url: str | None = None
+    origin: str | None = None
+    withheld: bool = False
+
+
+class WebUse(BaseModel):
+    requested: bool
+    used: bool
+    query: str | None
+    errors: list[str]
+
+
+class MessageMeta(BaseModel):
+    sources: list[ChatSource]
+    cited: list[int]
+    grounded: bool
+    web: WebUse
+    model: str
+    elapsed_ms: int
+
+
+class ChatMessageIn(_Strict):
+    content: str = Field(max_length=8000)
+    web: bool = False  # off unless the user switches it on for this message
+
+
+class ChatMessageOut(BaseModel):
+    id: int
+    conversation_id: int
+    role: Literal["user", "assistant"]
+    content: str
+    meta: MessageMeta | None
+    created_at: str
+
+
+class ChatDetail(BaseModel):
+    chat: ChatOut
+    messages: list[ChatMessageOut]
 
 
 # --- search ---

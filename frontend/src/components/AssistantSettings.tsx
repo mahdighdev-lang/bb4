@@ -47,8 +47,8 @@ export function AssistantSettings() {
     <main className="detail">
       <h2 className="page-title">Assistant</h2>
       <p className="muted">
-        BB4&apos;s assistant uses a language model that runs on this computer through Ollama.
-        Nothing is sent to the internet, and it costs nothing to use.
+        BB4&apos;s assistant uses a language model that runs right here on your computer through
+        Ollama. Nothing goes over the internet, and it&apos;s free to use.
       </p>
 
       {error && (
@@ -61,8 +61,8 @@ export function AssistantSettings() {
         <section aria-label="Model status">
           <p role="status" className={ready ? undefined : "error"}>
             {ready
-              ? `Ready: ${status.model} is installed and Ollama is running.`
-              : (status.error ?? "Not ready.")}
+              ? `Ready to go: ${status.model} is installed and Ollama is running.`
+              : (status.error ?? "Something isn't quite ready yet.")}
           </p>
           <p className="muted">
             Server: {status.base_url} ({status.reachable ? "reachable" : "not reachable"})
@@ -97,7 +97,8 @@ export function AssistantSettings() {
         </button>
       </div>
       <p className="muted">
-        Tip: on a 4 GB GPU, ~3B models run fast; ~7–8B models work but are slower.
+        Tip: with a 4 GB graphics card, ~3B models run quickly. ~7–8B models work too, just more
+        slowly.
       </p>
     </main>
   );

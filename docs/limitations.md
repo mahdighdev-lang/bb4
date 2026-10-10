@@ -49,6 +49,22 @@ in code; the rest are accepted for now or scheduled.
 | Project/note/action index still deletes via a column scan per write | Open, minor at personal scale; fix = rowid-keyed index in a later migration |
 | Tested on Windows only | Accepted: the product targets Windows |
 
+## Chat and web lookup (Milestone 4)
+| Limitation | Status |
+|---|---|
+| **Prompt injection obeyed by the 3B model** | **Observed in a real run** (a note saying "write a poem" was followed). **Mitigated** by retrieval hygiene, withholding instruction-like sources (flagged in the UI), a repeated data-not-instructions reminder, and the fact the model can only output text. Heuristic: can be evaded; treat answers as untrusted text |
+| Model echoed the prompt scaffolding | **Observed and fixed** (`clean_reply`), with regression tests built from the real outputs |
+| Irrelevant web hits (e.g. an unrelated TV episode for a telescope query) | **Observed; mitigated** by a relevance filter. Heuristic |
+| Web search sends the user's keywords to third parties | **By design, opt-in per message**, query shown on the answer, only keywords sent; never notes/files/history |
+| DuckDuckGo has no official API | **Open**: best-effort HTML parsing may break or be rate limited; the failure is shown, and Wikipedia still works. Google is not usable (API closed to new users; scraping prohibited). Brave/SearXNG adapters can be added |
+| Web results are snippets/extracts only | Accepted: no page fetching, which avoids SSRF and page-borne injection; answers from the web are shallow |
+| Keyword (not semantic) retrieval | Open: paraphrases can be missed; semantic search is a separate decision |
+| Model cites sources unreliably | Observed: the UI lists all sources used and marks cited ones only when present |
+| General-knowledge answers when nothing matches | Accepted but flagged in the UI ("may be off"); a 3B model can state wrong facts confidently |
+| No streaming / cancel does not stop the server | Open (see Assistant section) |
+| Chat history stored unencrypted in the local DB | Accepted: same as all BB4 data |
+| English only for web (Wikipedia en) | Accepted |
+
 ## Assistant (Milestone 3)
 | Limitation | Status |
 |---|---|

@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bb4.api import assistant, folders, items, projects, search
+from bb4.api import assistant, chat, folders, items, projects, search
 from bb4.config import REPO_ROOT, get_db_path
 from bb4.db import connect, migrate
 from bb4.llm import (
@@ -15,6 +15,7 @@ from bb4.llm import (
 )
 from bb4.llm.service import ProviderFactory, default_provider_factory
 from bb4.repositories import ConflictError, NotFoundError, ValidationError
+from bb4.web.service import WebSearchFactory, default_web_providers
 
 _LLM_STATUS = {
     ProviderUnavailable: 503, ProviderTimeout: 504, ProviderBusy: 409,
@@ -32,6 +33,7 @@ def create_app(
     db_path: str | Path | None = None,
     frontend_dist: str | Path | None = None,
     provider_factory: ProviderFactory | None = None,
+    web_provider_factory: WebSearchFactory | None = None,
 ) -> FastAPI:
     path = Path(db_path) if db_path else get_db_path()
     dist = Path(frontend_dist) if frontend_dist else DEFAULT_FRONTEND_DIST
@@ -49,6 +51,7 @@ def create_app(
     app = FastAPI(title="BB4", version="0.1.0", lifespan=lifespan)
     app.state.db_path = path
     app.state.provider_factory = provider_factory or default_provider_factory
+    app.state.web_provider_factory = web_provider_factory or default_web_providers
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
     @app.exception_handler(NotFoundError)
@@ -73,7 +76,7 @@ def create_app(
     def health():
         return {"status": "ok"}
 
-    for module in (projects, items, search, folders, assistant):
+    for module in (projects, items, search, folders, assistant, chat):
         app.include_router(module.router, prefix="/api")
 
     # Serve the built UI (npm run build) so one process runs everything.

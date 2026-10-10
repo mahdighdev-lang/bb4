@@ -39,8 +39,8 @@ describe("AssistantPanel", () => {
 
     expect(await screen.findByText(/telescope build is under way/)).toBeInTheDocument();
     expect(calls[0]).toMatchObject({ method: "POST", url: "/api/projects/5/ai/summary" });
-    expect(screen.getByText(/small local model\. It can be wrong/)).toBeInTheDocument();
-    expect(screen.getByText(/Based on 3 record\(s\) \(1 more did not fit\)/)).toBeInTheDocument();
+    expect(screen.getByText(/small model running on your computer\. It can get things wrong/)).toBeInTheDocument();
+    expect(screen.getByText(/Based on 3 record\(s\) \(1 more didn't fit\)/)).toBeInTheDocument();
     expect(screen.getByText("Mirror grinding started").closest("li")).toHaveClass("cited");
     expect(screen.getByText("Order compound").closest("li")).not.toHaveClass("cited");
   });
@@ -53,7 +53,7 @@ describe("AssistantPanel", () => {
     await user.click(screen.getByRole("button", { name: "Suggest next actions" }));
 
     expect(await screen.findByText("Test the mirror")).toBeInTheDocument();
-    expect(screen.getByText(/Nothing is added until you click/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing gets added unless you click/)).toBeInTheDocument();
     expect(onAddAction).not.toHaveBeenCalled();
 
     const [first] = screen.getAllByRole("button", { name: "Add as next action" });
@@ -93,7 +93,7 @@ describe("AssistantPanel", () => {
     });
     render(<AssistantPanel projectId={5} onAddAction={vi.fn()} />);
     await userEvent.setup().click(screen.getByRole("button", { name: "Suggest next actions" }));
-    expect(await screen.findByText("No new suggestions.")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing new to suggest right now.")).toBeInTheDocument();
   });
 
   it.each([
@@ -156,5 +156,36 @@ describe("AssistantPanel", () => {
     await user.click(screen.getByRole("button", { name: "Summarise project" }));
     unmount();
     expect(aborted).toBe(true);
+  });
+});
+
+
+describe("nothing to summarise (answered by BB4, no model used)", () => {
+  it("shows the plain message without a model attribution", async () => {
+    mockApi({
+      "POST /api/projects/5/ai/summary": () => ({
+        summary: "There is nothing recorded in this project yet besides its name and status.",
+        cited: [], sources: [{ n: 1, kind: "project", ref_id: 5, label: "Empty" }],
+        omitted: 0, model: "", elapsed_ms: 0, generated: false,
+      }),
+    });
+    render(<AssistantPanel projectId={5} onAddAction={vi.fn()} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Summarise project" }));
+    expect(await screen.findByText(/nothing recorded in this project yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/Written by/)).toBeNull();
+    expect(screen.queryByText(/Based on/)).toBeNull();
+  });
+
+  it("explains why there are no suggestions instead of showing a model name", async () => {
+    mockApi({
+      "POST /api/projects/5/ai/suggestions": () => ({
+        suggestions: [], sources: [], omitted: 0, model: "", elapsed_ms: 0, generated: false,
+      }),
+    });
+    render(<AssistantPanel projectId={5} onAddAction={vi.fn()} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Suggest next actions" }));
+    expect(await screen.findByText(/nothing in this project to base suggestions on/)).toBeInTheDocument();
+    expect(screen.queryByText(/Suggested by/)).toBeNull();
+    expect(screen.queryByText("Nothing new to suggest right now.")).toBeNull();
   });
 });

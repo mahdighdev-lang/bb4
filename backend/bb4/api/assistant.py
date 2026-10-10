@@ -47,6 +47,7 @@ def summarize(
     return {
         "summary": r.summary, "cited": r.cited, "sources": _sources(r.context),
         "omitted": r.context.omitted, "model": r.model, "elapsed_ms": r.elapsed_ms,
+        "generated": r.generated,
     }
 
 
@@ -62,5 +63,5 @@ def suggest(
     return {
         "suggestions": [dataclasses.asdict(s) for s in r.suggestions],
         "sources": _sources(r.context), "omitted": r.context.omitted,
-        "model": r.model, "elapsed_ms": r.elapsed_ms,
+        "model": r.model, "elapsed_ms": r.elapsed_ms, "generated": r.generated,
     }

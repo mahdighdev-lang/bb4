@@ -45,7 +45,7 @@ describe("App", () => {
     });
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByText("No projects yet.");
+    await screen.findByText("No projects yet. Add your first one above.");
     await user.type(screen.getByLabelText("New project name"), "Fresh");
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(await screen.findByDisplayValue("Fresh")).toBeInTheDocument();

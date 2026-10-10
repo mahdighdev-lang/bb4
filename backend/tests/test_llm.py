@@ -223,9 +223,9 @@ def test_ollama_not_running_and_timeout():
     def slow(req):
         raise httpx.ReadTimeout("slow")
 
-    with pytest.raises(ProviderUnavailable, match="not running"):
+    with pytest.raises(ProviderUnavailable, match="doesn't seem to be running"):
         ollama(refused).generate([])
-    with pytest.raises(ProviderTimeout, match="did not answer"):
+    with pytest.raises(ProviderTimeout, match="took longer than 7s"):
         ollama(slow, timeout=7).generate([])
 
 
@@ -242,7 +242,7 @@ def test_ollama_status_variants():
         raise httpx.ConnectError("refused")
 
     s = ollama(refused).status()  # never raises
-    assert not s.reachable and "not reachable" in s.error
+    assert not s.reachable and "Can't reach Ollama" in s.error
 
     s = ollama(lambda r: httpx.Response(200, text="<html>")).status()
     assert not s.reachable
@@ -286,3 +286,33 @@ def test_factory_uses_setting_then_default(db, monkeypatch):
     assert default_provider_factory(db).model == "phi3:mini"
     settings.set_value(db, "llm_model", "qwen2.5:3b")
     assert default_provider_factory(db).model == "qwen2.5:3b"
+
+
+# --- nothing to reason about: BB4 answers itself, the model is never called --
+
+def test_empty_project_never_reaches_the_model(db):
+    p = projects.create(db, "Empty one")
+    fake = FakeProvider("a long padded answer about a demo project")
+    s = tasks.summarize_project(fake, db, p["id"])
+    g = tasks.suggest_next_actions(fake, db, p["id"])
+    assert fake.calls == []
+    assert s.generated is False and s.summary == tasks.NOTHING_TO_SUMMARISE and s.cited == []
+    assert g.generated is False and g.suggestions == []
+
+
+def test_description_alone_is_enough_to_ask_the_model(db):
+    p = projects.create(db, "Has description", "Build a shed in the garden")
+    fake = FakeProvider("A shed project.")
+    r = tasks.summarize_project(fake, db, p["id"])
+    assert r.generated is True and len(fake.calls) == 1
+
+
+def test_a_single_note_or_action_is_enough(db):
+    a = projects.create(db, "Just a note")
+    notes.add(db, a["id"], "something")
+    b = projects.create(db, "Just an action")
+    actions.add(db, b["id"], "do it")
+    fake = FakeProvider("ok")
+    assert tasks.summarize_project(fake, db, a["id"]).generated
+    assert tasks.summarize_project(fake, db, b["id"]).generated
+    assert len(fake.calls) == 2

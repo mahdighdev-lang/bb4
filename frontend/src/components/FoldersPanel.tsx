@@ -86,8 +86,8 @@ export function FoldersPanel({ projects }: { projects: Project[] }) {
     <main className="detail">
       <h2 className="page-title">Folders BB4 may read</h2>
       <p className="muted">
-        BB4 only reads folders you grant here, and only plain-text files. It never changes,
-        moves or deletes your files.
+        BB4 only reads the folders you share here, and only plain-text files. Your files are
+        never changed, moved or deleted.
       </p>
 
       {error && (
@@ -115,7 +115,9 @@ export function FoldersPanel({ projects }: { projects: Project[] }) {
         </button>
       </form>
 
-      {loaded && folders.length === 0 && <p className="empty">No folders granted yet.</p>}
+      {loaded && folders.length === 0 && (
+        <p className="empty">You haven&apos;t shared any folders yet.</p>
+      )}
       <ul className="folders">
         {folders.map((f) => (
           <li key={f.id}>
@@ -167,7 +169,7 @@ export function FoldersPanel({ projects }: { projects: Project[] }) {
       {confirmGrant && (
         <ConfirmDialog
           title="Grant access to this folder?"
-          message={`BB4 will read plain-text files in ${confirmGrant} and its subfolders and keep their contents in its local search index. Files that look like secrets (.env, keys, credentials) and links are skipped. Your files are never modified. You can stop access at any time.`}
+          message={`BB4 will read the plain-text files in ${confirmGrant} and its subfolders and keep their contents in its local search index. Anything that looks like a secret (.env files, keys, credentials) and any links are skipped, and your files are never changed. You can stop access whenever you like.`}
           confirmLabel="Grant and scan"
           onCancel={() => setConfirmGrant(null)}
           onConfirm={() => void grant(confirmGrant)}
@@ -176,7 +178,7 @@ export function FoldersPanel({ projects }: { projects: Project[] }) {
       {confirmRevoke && (
         <ConfirmDialog
           title="Stop access to this folder?"
-          message={`BB4 will forget the ${confirmRevoke.file_count} indexed file(s) from ${confirmRevoke.path}. Nothing on disk is changed. Note: earlier backup copies of BB4's database in data/backups may still contain the indexed text.`}
+          message={`BB4 will forget the ${confirmRevoke.file_count} indexed file(s) from ${confirmRevoke.path}. Nothing on disk is changed. One thing to know: older backup copies of BB4's database in data/backups may still contain the indexed text.`}
           confirmLabel="Stop access"
           onCancel={() => setConfirmRevoke(null)}
           onConfirm={async () => {

@@ -191,7 +191,7 @@ export function ProjectDetail({ projectId, onChanged, onDeleted, onDirtyChange }
             Add action
           </button>
         </form>
-        {actions.length === 0 && <p className="empty">No next actions.</p>}
+        {actions.length === 0 && <p className="empty">No next actions yet.</p>}
         <ul className="items">
           {actions.map((a) => (
             <li key={a.id} className={a.done ? "done" : undefined}>
@@ -248,7 +248,7 @@ export function ProjectDetail({ projectId, onChanged, onDeleted, onDirtyChange }
             Add note
           </button>
         </form>
-        {notes.length === 0 && <p className="empty">No notes.</p>}
+        {notes.length === 0 && <p className="empty">No notes yet.</p>}
         <ul className="items notes">
           {notes.map((n) => (
             <NoteItem
@@ -288,7 +288,7 @@ export function ProjectDetail({ projectId, onChanged, onDeleted, onDirtyChange }
       {confirmingDelete && (
         <ConfirmDialog
           title={`Delete “${project.name}”?`}
-          message={`This permanently deletes the project with its ${notes.length} note(s) and ${actions.length} next action(s). A backup copy is saved in data/deleted/.`}
+          message={`This will permanently delete the project along with its ${notes.length} note(s) and ${actions.length} next action(s). A backup copy is saved in data/deleted/, just in case.`}
           confirmLabel="Delete project"
           busy={deleting}
           onCancel={() => setConfirmingDelete(false)}

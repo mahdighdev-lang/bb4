@@ -20,7 +20,7 @@ describe("AssistantSettings", () => {
     mockApi({ "GET /api/llm/status": () => status() });
     render(<AssistantSettings />);
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "Ready: llama3.2:3b is installed and Ollama is running.",
+      "Ready to go: llama3.2:3b is installed and Ollama is running.",
     );
     expect(screen.getByText(/Installed models: llama3.2:3b, qwen2.5:3b/)).toBeInTheDocument();
     expect(screen.getByLabelText("Model name")).toHaveValue("llama3.2:3b");
@@ -75,7 +75,7 @@ describe("AssistantSettings", () => {
     await waitFor(() =>
       expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ model: "qwen2.5:3b" }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent("Ready: qwen2.5:3b");
+    expect(await screen.findByRole("status")).toHaveTextContent("Ready to go: qwen2.5:3b");
   });
 
   it("shows validation errors from the server", async () => {

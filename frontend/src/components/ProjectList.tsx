@@ -54,7 +54,7 @@ export function ProjectList({ projects, selectedId, filter, onFilter, onSelect, 
       </label>
 
       {projects.length === 0 ? (
-        <p className="empty">No projects yet.</p>
+        <p className="empty">No projects yet. Add your first one above.</p>
       ) : (
         <ul>
           {projects.map((p) => (

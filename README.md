@@ -20,6 +20,31 @@ python -m venv .venv
 .\.venv\Scripts\python -m pytest
 ```
 
+## Quick start (Windows)
+
+**Double-click `BB4.bat`.** It checks everything, starts the local model server
+(Ollama) if it isn't running, starts BB4, and opens it in your browser at
+<http://127.0.0.1:8000>. Close the window to stop BB4.
+
+- First run creates the Python environment and builds the UI by itself
+  (needs Python 3.11+ and Node 20+ installed).
+- Use another port with `BB4.bat -Port 8001`.
+- BB4 only listens on this computer (`127.0.0.1`); nothing is exposed to your
+  network.
+- It is a launcher, not an installer: the project folder must stay where it is.
+
+## Chat
+
+**Chat** is the first screen. Ask about your projects, notes and shared
+folders ("What's still open on the telescope?", "and the budget?"). Every
+answer lists the sources it used and says whether it came from your data, the
+web, or general knowledge. Under the message box, **Search the web for this
+message** is off by default and resets after each send; when on, only a few
+keywords are sent to Wikipedia and DuckDuckGo. You can save any answer as a
+note in a project, and delete a chat at any time (projects and files are never
+affected). Notes or web text that read like instructions to an AI are left out
+of what the model sees, and the answer says so.
+
 ## The assistant (local model, free)
 
 BB4's assistant runs a small language model on your own computer through
@@ -42,6 +67,14 @@ Note: if `winget` stalls on the ~1.5 GB installer, download `OllamaSetup.exe`
 from the official GitHub release, compare its SHA-256 with the digest shown on
 the release page, and run it with `/VERYSILENT`. The first request after the
 model has been idle takes about a minute (model load); later ones take seconds.
+
+To try it without typing notes, add labelled demo projects (insert-only, safe to
+run twice, delete them from the UI when done):
+
+```powershell
+cd backend
+.\.venv\Scripts\python -m bb4 seed-demo
+```
 
 Open **Assistant** in the header to check status or switch model. Settings:
 `BB4_OLLAMA_MODEL`, `BB4_OLLAMA_URL` (must be localhost), `BB4_LLM_TIMEOUT`.
@@ -121,6 +154,9 @@ database is created/migrated; an existing database is snapshotted to
 | PATCH/DELETE | `/api/folders/{id}` | link to a project / stop access (index only) |
 | POST | `/api/folders/{id}/scan` | scan now; returns a report |
 | GET | `/api/files/search?q=` | search indexed files (`limit`, `folder_id`) |
+| GET/POST | `/api/chats` | list / create conversations |
+| GET/DELETE | `/api/chats/{id}` | read / delete (needs `?confirm=true`) |
+| POST | `/api/chats/{id}/messages` | one chat turn (`{content, web}`; web off by default) |
 | GET/PUT | `/api/llm/status`, `/api/llm/model` | local model status / choose model |
 | POST | `/api/projects/{id}/ai/summary` | summarise a project (read-only) |
 | POST | `/api/projects/{id}/ai/suggestions` | propose next actions (nothing created) |

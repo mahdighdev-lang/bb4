@@ -84,6 +84,8 @@ export interface AiSummary {
   omitted: number;
   model: string;
   elapsed_ms: number;
+  /** false: BB4 answered itself (nothing to summarise); no model was used. */
+  generated?: boolean;
 }
 
 export interface AiSuggestion {
@@ -98,6 +100,45 @@ export interface AiSuggestions {
   omitted: number;
   model: string;
   elapsed_ms: number;
+  generated?: boolean;
+}
+
+export interface Chat {
+  id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatSource {
+  n: number;
+  kind: "project" | "note" | "action" | "file" | "web";
+  label: string;
+  ref_id: number | null;
+  project_id: number | null;
+  path: string | null;
+  url: string | null;
+  origin: string | null;
+  /** Looked like instructions to an AI, so it was not shown to the model. */
+  withheld?: boolean;
+}
+
+export interface ChatMeta {
+  sources: ChatSource[];
+  cited: number[];
+  grounded: boolean;
+  web: { requested: boolean; used: boolean; query: string | null; errors: string[] };
+  model: string;
+  elapsed_ms: number;
+}
+
+export interface ChatMessage {
+  id: number;
+  conversation_id: number;
+  role: "user" | "assistant";
+  content: string;
+  meta: ChatMeta | null;
+  created_at: string;
 }
 
 export interface SearchMatch {

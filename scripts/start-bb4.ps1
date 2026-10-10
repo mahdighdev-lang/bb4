@@ -1,0 +1,108 @@
+<#
+  Starts BB4 (API + web UI) and opens it in your browser.
+  Usually launched through BB4.bat in the project root.
+
+  First run: creates the Python environment and builds the UI if they are
+  missing. Also starts Ollama (the local model server) if it is installed but
+  not running. Closing this window stops BB4.
+
+  -NoBrowser   don't open the browser (used for testing)
+  -Port        port to serve on (default 8000; always bound to 127.0.0.1)
+#>
+param(
+    [switch]$NoBrowser,
+    [int]$Port = 8000
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+$url = "http://127.0.0.1:$Port"
+
+function Say($msg)  { Write-Host "[BB4] $msg" }
+function Warn($msg) { Write-Host "[BB4] $msg" -ForegroundColor Yellow }
+function Fail($msg) { Write-Host "[BB4] $msg" -ForegroundColor Red; exit 1 }
+
+function Test-Url($u, $seconds = 2) {
+    try { Invoke-RestMethod $u -TimeoutSec $seconds | Out-Null; return $true } catch { return $false }
+}
+
+# 1. Already running? Just open it.
+if (Test-Url "$url/api/health") {
+    Say "BB4 is already running at $url"
+    if (-not $NoBrowser) { Start-Process $url }
+    exit 0
+}
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+    Fail "Port $Port is used by another program. Close it, or run: BB4.bat -Port 8001"
+}
+
+# 2. Python environment (first run only)
+$py = Join-Path $root 'backend\.venv\Scripts\python.exe'
+if (-not (Test-Path $py)) {
+    Say "First run: setting up the Python environment (a few minutes)..."
+    $sysPy = Get-Command py -ErrorAction SilentlyContinue
+    if ($sysPy) { & py -3 -m venv "$root\backend\.venv" }
+    elseif (Get-Command python -ErrorAction SilentlyContinue) { & python -m venv "$root\backend\.venv" }
+    else { Fail "Python 3.11+ was not found. Install it from python.org and run this again." }
+    & $py -m pip install --quiet -e "$root\backend"
+    if ($LASTEXITCODE -ne 0) { Fail "Installing the backend failed." }
+}
+
+# 3. Web UI (first run, or if it was removed)
+if (-not (Test-Path "$root\frontend\dist\index.html")) {
+    if (Get-Command npm -ErrorAction SilentlyContinue) {
+        Say "Building the web UI (first run only)..."
+        Push-Location "$root\frontend"
+        try {
+            & npm install --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { Fail "npm install failed." }
+            & npm run build
+            if ($LASTEXITCODE -ne 0) { Fail "Building the UI failed." }
+        } finally { Pop-Location }
+    } else {
+        Fail "The web UI isn't built and Node.js wasn't found. Install Node 20+ from nodejs.org and run this again."
+    }
+}
+
+# 4. Local model server (optional: BB4 works without it, minus the assistant)
+if ($env:BB4_SKIP_OLLAMA) {
+    Say "Skipping the Ollama check (BB4_SKIP_OLLAMA is set)."
+} elseif (Test-Url "http://127.0.0.1:11434/api/version") {
+    Say "Ollama is running."
+} else {
+    $ollamaApp = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
+    if (Test-Path $ollamaApp) {
+        Say "Starting Ollama (the local model server)..."
+        Start-Process $ollamaApp -WindowStyle Hidden
+        $ready = $false
+        for ($i = 0; $i -lt 25; $i++) {
+            if (Test-Url "http://127.0.0.1:11434/api/version" 1) { $ready = $true; break }
+            Start-Sleep 1
+        }
+        if ($ready) { Say "Ollama is ready." }
+        else { Warn "Ollama didn't start in time. BB4 will still work; the assistant won't until it's running." }
+    } else {
+        Warn "Ollama isn't installed, so the assistant is unavailable. Everything else works."
+    }
+}
+
+# 5. Start BB4
+$env:BB4_PORT = "$Port"
+Say "Starting BB4 at $url  (close this window to stop)"
+$server = Start-Process -FilePath $py -ArgumentList '-m', 'bb4' -WorkingDirectory "$root\backend" `
+    -NoNewWindow -PassThru
+
+$up = $false
+for ($i = 0; $i -lt 40; $i++) {
+    if ($server.HasExited) { Fail "BB4 stopped unexpectedly (see the messages above)." }
+    if (Test-Url "$url/api/health" 1) { $up = $true; break }
+    Start-Sleep -Milliseconds 500
+}
+if (-not $up) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue; Fail "BB4 did not start in time." }
+
+Say "Ready: $url"
+if (-not $NoBrowser) { Start-Process $url }
+try { Wait-Process -Id $server.Id } finally {
+    if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+}

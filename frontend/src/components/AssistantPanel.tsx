@@ -17,7 +17,7 @@ function Sources({ sources, cited, omitted }: { sources: ContextSource[]; cited:
     <details className="ai-sources">
       <summary>
         Based on {sources.length} record(s)
-        {omitted > 0 ? ` (${omitted} more did not fit)` : ""}
+        {omitted > 0 ? ` (${omitted} more didn't fit)` : ""}
       </summary>
       <ol>
         {sources.map((s) => (
@@ -80,8 +80,8 @@ export function AssistantPanel({ projectId, onAddAction }: Props) {
     <section aria-label="Assistant" className="assistant">
       <h2>Assistant</h2>
       <p className="muted">
-        Runs on a model on this computer; nothing leaves it. It only sees this project&apos;s
-        records, and it never changes anything by itself.
+        This runs on a model right here on your computer, so nothing leaves it. It only looks at
+        this project&apos;s records, and it won&apos;t change anything unless you say so.
       </p>
       <div className="row">
         <button disabled={running !== null} onClick={() => void run("summary")}>
@@ -93,7 +93,7 @@ export function AssistantPanel({ projectId, onAddAction }: Props) {
         {running && (
           <>
             <span role="status" className="muted">
-              Thinking… {seconds}s
+              Thinking it over… {seconds}s
             </span>
             <button className="link" onClick={() => controller.current?.abort()}>
               Cancel
@@ -111,18 +111,27 @@ export function AssistantPanel({ projectId, onAddAction }: Props) {
       {summary && (
         <article className="ai-result" aria-label="Summary">
           <p className="note-body">{summary.summary}</p>
-          <p className="muted">
-            Written by {summary.model}, a small local model. It can be wrong, so check it
-            against the sources.
-          </p>
-          <Sources sources={summary.sources} cited={summary.cited} omitted={summary.omitted} />
+          {summary.generated !== false && (
+            <>
+              <p className="muted">
+                Written by {summary.model}, a small model running on your computer. It can get
+                things wrong, so it&apos;s worth checking against the sources.
+              </p>
+              <Sources sources={summary.sources} cited={summary.cited} omitted={summary.omitted} />
+            </>
+          )}
         </article>
       )}
 
       {proposals && (
         <article className="ai-result" aria-label="Suggested next actions">
-          {visible.length === 0 ? (
-            <p className="empty">No new suggestions.</p>
+          {proposals.generated === false ? (
+            <p className="empty">
+              There&apos;s nothing in this project to base suggestions on yet. Add a note or a
+              next action and try again.
+            </p>
+          ) : visible.length === 0 ? (
+            <p className="empty">Nothing new to suggest right now.</p>
           ) : (
             <ul className="items">
               {visible.map((s) => (
@@ -157,14 +166,18 @@ export function AssistantPanel({ projectId, onAddAction }: Props) {
               ))}
             </ul>
           )}
-          <p className="muted">
-            Proposed by {proposals.model}. Nothing is added until you click.
-          </p>
-          <Sources
-            sources={proposals.sources}
-            cited={[...new Set(proposals.suggestions.flatMap((s) => s.sources))]}
-            omitted={proposals.omitted}
-          />
+          {proposals.generated !== false && (
+            <>
+              <p className="muted">
+                Suggested by {proposals.model}. Nothing gets added unless you click.
+              </p>
+              <Sources
+                sources={proposals.sources}
+                cited={[...new Set(proposals.suggestions.flatMap((s) => s.sources))]}
+                omitted={proposals.omitted}
+              />
+            </>
+          )}
         </article>
       )}
     </section>

@@ -46,6 +46,12 @@ SUGGEST_SCHEMA = {
 }
 
 
+NOTHING_TO_SUMMARISE = (
+    "There's nothing in this project yet beyond its name and status. "
+    "Add a note or a next action, then try again."
+)
+
+
 @dataclass
 class SummaryResult:
     summary: str
@@ -53,6 +59,7 @@ class SummaryResult:
     context: ProjectContext
     model: str
     elapsed_ms: int
+    generated: bool = True  # False: BB4 answered itself, no model was used
 
 
 @dataclass
@@ -68,11 +75,14 @@ class SuggestionResult:
     context: ProjectContext
     model: str
     elapsed_ms: int
+    generated: bool = True
 
 
 def _generate(provider: LLMProvider, messages, **kw):
     if not _gen_lock.acquire(blocking=False):
-        raise ProviderBusy("The assistant is busy with another request. Try again in a moment.")
+        raise ProviderBusy(
+            "The assistant is still working on another request. Give it a moment and try again."
+        )
     try:
         return provider.generate(messages, **kw)
     finally:
@@ -93,18 +103,23 @@ def summarize_project(
     provider: LLMProvider, conn: sqlite3.Connection, project_id: int
 ) -> SummaryResult:
     ctx = build_project_context(conn, project_id)
+    if not ctx.has_substance:  # observed with a 3B model: it pads and invents
+        return SummaryResult(NOTHING_TO_SUMMARISE, [], ctx, "", 0, generated=False)
     messages = [
         Message(
             "system",
-            "You summarise a user's project for the user, in at most 120 words of plain "
-            "prose: what it is, where it stands, and what is pending. " + _GUARD,
+            "You are a friendly, plain-spoken assistant helping the user keep track of "
+            "their own project. Write a short summary of at most 120 words, in natural "
+            "everyday prose, speaking to the user as 'you'. Say what the project is, "
+            "where it stands, and what is still pending. Do not open with phrases like "
+            "'Here is a summary'; just start with the substance. " + _GUARD,
         ),
         Message("user", f"Records:\n{ctx.render()}\n\nWrite the summary."),
     ]
     out = _generate(provider, messages, max_tokens=300, temperature=0.2)
     text = out.text.strip()
     if not text:
-        raise BadModelOutput("The model returned an empty answer. Try again.")
+        raise BadModelOutput("The model came back with an empty answer. Try again.")
     return SummaryResult(text, _valid_citations(text, ctx), ctx, out.model, out.elapsed_ms)
 
 
@@ -121,13 +136,15 @@ def _parse_suggestions(raw: str) -> list[dict]:
             continue
         if isinstance(data, dict) and isinstance(data.get("suggestions"), list):
             return data["suggestions"]
-    raise BadModelOutput("The model's answer was not usable. Try again.")
+    raise BadModelOutput("The model's answer wasn't usable this time. Try again.")
 
 
 def suggest_next_actions(
     provider: LLMProvider, conn: sqlite3.Connection, project_id: int
 ) -> SuggestionResult:
     ctx = build_project_context(conn, project_id)
+    if not ctx.has_substance:  # nothing to ground a suggestion in
+        return SuggestionResult([], ctx, "", 0, generated=False)
     messages = [
         Message(
             "system",
