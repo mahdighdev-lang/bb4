@@ -15,6 +15,10 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     # Off by default in SQLite; required for ON DELETE CASCADE and integrity.
     conn.execute("PRAGMA foreign_keys = ON")
+    # Wait (rather than fail immediately) if another connection holds the lock.
+    conn.execute("PRAGMA busy_timeout = 5000")
     if str(path) != ":memory:":
         conn.execute("PRAGMA journal_mode = WAL")
+        # Safe with WAL: durable across app crashes, faster commits.
+        conn.execute("PRAGMA synchronous = NORMAL")
     return conn

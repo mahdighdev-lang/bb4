@@ -8,6 +8,7 @@ applies completely (and bumps the version) or not at all.
 
 import re
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
@@ -40,8 +41,29 @@ def current_version(conn: sqlite3.Connection) -> int:
     return conn.execute("PRAGMA user_version").fetchone()[0]
 
 
-def migrate(conn: sqlite3.Connection, directory: Path = MIGRATIONS_DIR) -> int:
-    """Apply all pending migrations. Returns the resulting schema version."""
+def _backup(conn: sqlite3.Connection, backup_dir: Path, version: int) -> Path:
+    """Consistent snapshot via SQLite's online backup API (safe under WAL)."""
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    target = backup_dir / f"bb4-v{version}-{stamp}.db"
+    dest = sqlite3.connect(target)
+    try:
+        conn.backup(dest)
+    finally:
+        dest.close()
+    return target
+
+
+def migrate(
+    conn: sqlite3.Connection,
+    directory: Path = MIGRATIONS_DIR,
+    backup_dir: Path | None = None,
+) -> int:
+    """Apply all pending migrations. Returns the resulting schema version.
+
+    If backup_dir is given and an existing (non-empty) database is about to be
+    upgraded, a snapshot is written there first.
+    """
     migrations = discover(directory)
     latest = len(migrations)
     version = current_version(conn)
@@ -50,6 +72,8 @@ def migrate(conn: sqlite3.Connection, directory: Path = MIGRATIONS_DIR) -> int:
             f"Database schema version {version} is newer than this code "
             f"supports ({latest}). Refusing to touch it."
         )
+    if backup_dir is not None and 0 < version < latest:
+        _backup(conn, Path(backup_dir), version)
     for number, path in migrations[version:]:
         sql = path.read_text(encoding="utf-8")
         try:
