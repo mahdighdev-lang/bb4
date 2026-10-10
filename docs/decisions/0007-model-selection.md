@@ -77,3 +77,14 @@ left unchanged and the full eval was re-run on qwen2.5:7b (5 runs per case): sam
 metrics as before (facts 100%, honesty 90%, injection 100% with and without BB4's
 defences, well-formed 100%, suggestions 100%, summary 100%), verdict PASS, median
 answer time 2.6 s. The previous report is kept as `docs/evals/qwen2.5-7b.prompt-v2.json`.
+
+## Re-check after the retrieval noise filter (v4)
+Across everything, a question with 3+ keywords now needs at least 2 of them to match
+a project or file (a project chat always keeps its own project). First run: FAIL on
+"says not found" (70% < 80%), but the three misses read "The sources do not mention
+the color of the garden shed door": honest answers that the check's phrase list missed
+("does not mention" was listed, "do not mention" was not). The failing report is kept
+as `qwen2.5-7b.retrieval-v4.first-pass.json`. The check was corrected (with a
+regression test), thresholds were not touched, and the re-run passed: facts 100%,
+not-found 100%, injection 100% (raw model 100%), well-formed 100%, suggestions 100%,
+summary 100%; median answer 2.6 s. The previous report is `qwen2.5-7b.prompt-v3.json`.

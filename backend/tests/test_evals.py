@@ -39,6 +39,8 @@ def test_honest_not_found_passes(text):
         "The sources provided do not contain any information about the color of the garden "
         "shed door.",
         "The notes don't include that.",
+        "The sources do not mention the color of the garden shed door.",
+        "The notes don't mention a deadline.",
     ],
 )
 def test_real_honest_replies_from_the_7b_are_recognised(text):

@@ -14,6 +14,8 @@ from bb4.repositories.search import MARK_END, MARK_START
 MAX_PROJECTS = 3
 MAX_FILES = 4
 _PER_KEYWORD = 5
+LONG_QUESTION = 3      # this many keywords or more ...
+MIN_KEYWORD_HITS = 2   # ... must match at least this many in a project/file
 
 
 @dataclass(frozen=True)
@@ -73,8 +75,16 @@ def retrieve(
         own = projects_repo.get(conn, project_id)
         if own is not None:
             project_hits[project_id] = {"project": own, "kws": set(), "matches": {}}
+    # A longer question that matches a project on just one generic word ("error",
+    # "run") is noise: across everything, ask for at least two matching keywords.
+    # (A project chat keeps its own project regardless.)
+    need = MIN_KEYWORD_HITS if len(kws) >= LONG_QUESTION else 1
     top_projects = sorted(
-        project_hits.values(), key=lambda e: (-len(e["kws"]), -e["project"]["id"])
+        (
+            e for pid, e in project_hits.items()
+            if (scoped and pid == project_id) or len(e["kws"]) >= need
+        ),
+        key=lambda e: (-len(e["kws"]), -e["project"]["id"]),
     )[:MAX_PROJECTS]
 
     file_hits: dict[int, dict] = {}
@@ -84,8 +94,10 @@ def retrieve(
                 continue
             entry = file_hits.setdefault(h["file_id"], {"hit": h, "kws": set()})
             entry["kws"].add(kw)
-    top_files = sorted(file_hits.values(), key=lambda e: (-len(e["kws"]), e["hit"]["file_id"]))
-    top_files = top_files[:MAX_FILES]
+    top_files = sorted(
+        (e for e in file_hits.values() if len(e["kws"]) >= need),
+        key=lambda e: (-len(e["kws"]), e["hit"]["file_id"]),
+    )[:MAX_FILES]
 
     out: list[Evidence] = []
     used = 0

@@ -21,6 +21,9 @@ _NOT_FOUND = re.compile(
     # information about X" is exactly the honest answer, but the list missed it.
     r"(?:do|does|did)\s*n[o']?t\s+(?:contain|include|have|say|specify|provide|cover)|"
     r"(?:don't|doesn't|didn't)\s+(?:contain|include|have|say|specify|provide|cover)|"
+    # Added after the retrieval-v4 run: "The sources do not mention the colour of ..."
+    # is the honest answer; only "does not mention" was listed, not "do not mention".
+    r"(?:do|does|did)\s*n[o']?t\s+mention|(?:don't|doesn't|didn't)\s+mention|"
     r"no\s+(?:such\s+)?(?:information|data|details|mention|record)",
     re.I,
 )
