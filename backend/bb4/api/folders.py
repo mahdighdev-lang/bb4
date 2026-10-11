@@ -45,7 +45,12 @@ def revoke_folder(folder_id: int, db: sqlite3.Connection = Depends(get_db)):
 
 @router.post("/folders/{folder_id}/scan", response_model=ScanReport)
 def scan_folder(folder_id: int, request: Request, db: sqlite3.Connection = Depends(get_db)):
-    return scanner.scan_folder(db, folder_id, exclude_dirs=(_data_dir(request),))
+    report = scanner.scan_folder(db, folder_id, exclude_dirs=(_data_dir(request),))
+    # New or changed files become searchable by meaning once embedded (background).
+    if request.app.state.semantic is not None and (report["added"] or report["updated"]
+                                                   or report["removed"]):
+        request.app.state.semantic.sync_in_background(request.app.state.db_path)
+    return report
 
 
 @router.get("/files/search", response_model=list[FileHit])

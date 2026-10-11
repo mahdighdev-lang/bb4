@@ -22,6 +22,7 @@ from bb4.llm.errors import BadModelOutput
 from bb4.llm.tasks import _generate
 from bb4.repositories import chats, memory, projects
 from bb4.repositories._common import require_text
+from bb4.semantic.service import SemanticSearch
 from bb4.web import WebSearchProvider
 from bb4.web.service import lookup
 
@@ -155,6 +156,7 @@ def prepare(
     conversation_id: int,
     text: str,
     use_web: bool = False,
+    semantic: SemanticSearch | None = None,
 ) -> Turn:
     text = require_text(text, "content")
     if len(text) > chats.MAX_MESSAGE_CHARS:
@@ -172,9 +174,11 @@ def prepare(
 
     # Follow-ups like "and the budget?" lean on the previous question's topic.
     kws = keywords(text)
+    query = text
     if len(kws) < 2:
         for prev in reversed([m for m in history if m["role"] == "user"]):
             kws = (kws + [k for k in keywords(prev["content"]) if k not in kws])[:6]
+            query = f"{prev['content']} {text}"
             break
 
     sources: list[Source] = []
@@ -195,7 +199,8 @@ def prepare(
                  "project_id": project_id}, f"Project memory: {mem}")
 
     # 2. This project's own records (or, in General, everything).
-    for ev in retrieve(conn, kws, project_id=project_id):
+    hits = semantic.hits(conn, query, project_id=project_id) if semantic else []
+    for ev in retrieve(conn, kws, project_id=project_id, semantic=hits):
         n = len(sources) + 1
         sources.append(_source_from(ev, n))
         texts[n] = ev.text
@@ -294,8 +299,9 @@ def answer(
     conversation_id: int,
     text: str,
     use_web: bool = False,
+    semantic: SemanticSearch | None = None,
 ) -> dict:
-    turn = prepare(conn, web_providers, conversation_id, text, use_web)
+    turn = prepare(conn, web_providers, conversation_id, text, use_web, semantic)
     out = _generate(provider, turn.messages, max_tokens=MAX_ANSWER_TOKENS, temperature=0.3)
     return finish(conn, turn, out.text, out.model, out.elapsed_ms, out.truncated)
 

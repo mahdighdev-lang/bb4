@@ -17,6 +17,17 @@ def get_default_model() -> str:
     return os.environ.get("BB4_OLLAMA_MODEL", "qwen2.5:7b")
 
 
+def get_embed_model() -> str | None:
+    """Local embedding model for semantic search; "off" disables it (keyword only)."""
+    model = os.environ.get("BB4_EMBED_MODEL", "nomic-embed-text").strip()
+    return None if model.lower() in ("", "off", "none", "0") else model
+
+
+def get_embed_gpu() -> bool:
+    """Run the embedding model on the GPU too (default: CPU, leaving the GPU to chat)."""
+    return os.environ.get("BB4_EMBED_GPU", "").strip().lower() in ("1", "true", "yes")
+
+
 def get_llm_timeout() -> float:
     """Seconds to wait for one completion (small local models can be slow)."""
     try:

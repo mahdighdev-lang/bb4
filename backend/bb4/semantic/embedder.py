@@ -18,22 +18,29 @@ from bb4.llm.errors import ProviderError, ProviderTimeout, ProviderUnavailable
 from bb4.llm.ollama import DEFAULT_URL, require_loopback
 
 # Some embedding models are trained with task prefixes; using them matters.
-# (model-name prefix, query prefix, document prefix)
-_PREFIXES = (
-    ("nomic-embed-text", "search_query: ", "search_document: "),
-    ("mxbai-embed-large", "Represent this sentence for searching relevant passages: ", ""),
-    ("embeddinggemma", "task: search result | query: ", "title: none | text: "),
+# Cosine scores also sit in a different range per model, so each has its own
+# "is this related at all?" floor (checked with `python -m bb4 eval`).
+# (model-name prefix, query prefix, document prefix, min score)
+_MODELS = (
+    ("nomic-embed-text", "search_query: ", "search_document: ", 0.55),
+    ("mxbai-embed-large", "Represent this sentence for searching relevant passages: ", "", 0.5),
+    ("embeddinggemma", "task: search result | query: ", "title: none | text: ", 0.4),
     ("qwen3-embedding",
-     "Instruct: Given a question, retrieve passages that answer it\nQuery: ", ""),
+     "Instruct: Given a question, retrieve passages that answer it\nQuery: ", "", 0.4),
 )
+DEFAULT_MIN_SCORE = 0.5
+
+
+def _profile(model: str) -> tuple[str, str, float]:
+    name = model.lower()
+    for key, query, doc, floor in _MODELS:
+        if name.startswith(key):
+            return query, doc, floor
+    return "", "", DEFAULT_MIN_SCORE
 
 
 def prefixes(model: str) -> tuple[str, str]:
-    name = model.lower()
-    for key, query, doc in _PREFIXES:
-        if name.startswith(key):
-            return query, doc
-    return "", ""
+    return _profile(model)[:2]
 
 
 class Embedder(Protocol):
@@ -63,7 +70,7 @@ class OllamaEmbedder:
         self.num_ctx = num_ctx
         self.use_gpu = use_gpu
         self._transport = transport
-        self._query_prefix, self._doc_prefix = prefixes(model)
+        self._query_prefix, self._doc_prefix, self.min_score = _profile(model)
 
     def _embed(self, inputs: list[str], timeout: float) -> list[list[float]]:
         options: dict = {"num_ctx": self.num_ctx}
@@ -118,6 +125,7 @@ class FakeEmbedder:
                  model: str = "fake-embed", error: Exception | None = None,
                  delay: float = 0.0):
         self.model = model
+        self.min_score = 0.3
         self.dim = dim
         self.error = error
         self.delay = delay

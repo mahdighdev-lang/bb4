@@ -28,7 +28,7 @@ session can resume from the first unticked part.
 ## Parts
 - [x] **1. Semantic index core**: embedder (Ollama + fake), chunker, migration
       0007, sync + search, tests.
-- [ ] **2. Hybrid retrieval in chat**: wire the index into `retrieve()`,
+- [x] **2. Hybrid retrieval in chat**: wire the index into `retrieve()`,
       embedder factory on the app, background sync on startup / after scans,
       keyword-only fallback, tests.
 - [ ] **3. Follow-up rewriting**: turn "and the budget?" into a standalone

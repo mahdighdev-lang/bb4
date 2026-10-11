@@ -52,6 +52,21 @@ note in a project, and delete a chat at any time (projects and files are never
 affected). Notes or web text that read like instructions to an AI are left out
 of what the model sees, and the answer says so.
 
+### Search by meaning (recommended)
+
+Install the small local embedding model once:
+
+```powershell
+ollama pull nomic-embed-text
+```
+
+Chat then finds notes and files by meaning as well as by keyword: "how much
+will the scope cost?" finds a note that says "tube budget 250 EUR". Code
+files are split by function and class. Everything stays on this computer; the
+model runs on the CPU so the chat model keeps the GPU. Without the model (or
+with `BB4_EMBED_MODEL=off`), chat uses keyword search only, as before.
+`GET /api/semantic/status` shows how much of your data is indexed.
+
 ### Better web results: Brave Search (optional)
 
 By default the web switch uses Wikipedia and DuckDuckGo. For stronger results add a

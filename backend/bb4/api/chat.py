@@ -68,7 +68,8 @@ def send_message(
 ):
     """One turn. The web is searched only if body.web is true."""
     web_providers = request.app.state.web_provider_factory() if body.web else []
-    return service.answer(db, provider, web_providers, chat_id, body.content, body.web)
+    return service.answer(db, provider, web_providers, chat_id, body.content, body.web,
+                          request.app.state.semantic)
 
 
 # --- project memory --------------------------------------------------------------

@@ -27,3 +27,22 @@ def choose_model(
 ):
     settings.set_value(db, "llm_model", body.model)
     return dataclasses.asdict(request.app.state.provider_factory(db).status())
+
+
+@router.get("/semantic/status")
+def semantic_status(request: Request, db: sqlite3.Connection = Depends(get_db)):
+    """Is search-by-meaning on, and how much of your data is embedded yet?"""
+    semantic = request.app.state.semantic
+    if semantic is None:
+        return {"enabled": False}
+    return {"enabled": True, **semantic.status(db)}
+
+
+@router.post("/semantic/sync", status_code=202)
+def semantic_sync(request: Request):
+    """Embed anything pending now, in the background (normally automatic)."""
+    semantic = request.app.state.semantic
+    if semantic is None:
+        return {"enabled": False, "started": False}
+    semantic.sync_in_background(request.app.state.db_path)
+    return {"enabled": True, "started": True}

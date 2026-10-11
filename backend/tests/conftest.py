@@ -10,3 +10,9 @@ def db():
     migrate(conn)
     yield conn
     conn.close()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_embedding_model(monkeypatch):
+    """Tests never talk to a real Ollama embedding model unless they pass one."""
+    monkeypatch.setenv("BB4_EMBED_MODEL", "off")

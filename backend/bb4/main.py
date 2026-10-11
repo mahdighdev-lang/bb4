@@ -15,6 +15,8 @@ from bb4.llm import (
 )
 from bb4.llm.service import ProviderFactory, default_provider_factory
 from bb4.repositories import ConflictError, NotFoundError, ValidationError
+from bb4.semantic.embedder import Embedder
+from bb4.semantic.service import SemanticSearch
 from bb4.voice import AudioRejected, Transcriber, VoiceBusy, VoiceError, VoiceUnavailable
 from bb4.web.service import WebSearchFactory, default_web_providers
 
@@ -30,6 +32,17 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 DEFAULT_FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 
 
+def _default_embedder() -> Embedder | None:
+    from bb4 import config
+    from bb4.semantic.embedder import OllamaEmbedder
+
+    model = config.get_embed_model()
+    if model is None:
+        return None
+    return OllamaEmbedder(model, base_url=config.get_ollama_url(),
+                          use_gpu=config.get_embed_gpu())
+
+
 def create_app(
     db_path: str | Path | None = None,
     frontend_dist: str | Path | None = None,
@@ -37,7 +50,10 @@ def create_app(
     web_provider_factory: WebSearchFactory | None = None,
     transcriber: Transcriber | None = None,
     synthesizer=None,
+    embedder: Embedder | None | bool = True,
 ) -> FastAPI:
+    """`embedder`: True builds the configured local embedding model (if any),
+    None/False turns semantic search off, or pass an Embedder (tests)."""
     path = Path(db_path) if db_path else get_db_path()
     dist = Path(frontend_dist) if frontend_dist else DEFAULT_FRONTEND_DIST
 
@@ -49,12 +65,17 @@ def create_app(
             migrate(conn, backup_dir=path.parent / "backups")
         finally:
             conn.close()
+        if app.state.semantic is not None:
+            app.state.semantic.sync_in_background(path)  # embed anything pending
         yield
 
     app = FastAPI(title="BB4", version="0.1.0", lifespan=lifespan)
     app.state.db_path = path
     app.state.provider_factory = provider_factory or default_provider_factory
     app.state.web_provider_factory = web_provider_factory or default_web_providers
+    if embedder is True:
+        embedder = _default_embedder()
+    app.state.semantic = SemanticSearch(embedder) if embedder else None
     # One shared transcriber: loading the speech model is expensive, so it is
     # created lazily on first use and then reused.
     app.state._transcriber = transcriber
