@@ -31,7 +31,7 @@ session can resume from the first unticked part.
 - [x] **2. Hybrid retrieval in chat**: wire the index into `retrieve()`,
       embedder factory on the app, background sync on startup / after scans,
       keyword-only fallback, tests.
-- [ ] **3. Follow-up rewriting**: turn "and the budget?" into a standalone
+- [x] **3. Follow-up detection**: (changed: rule-based, no model call, to keep answers fast) give "and the budget?" or "how much does that cost?" the previous question's topic; was: turn into a standalone
       query (only when a message looks like a follow-up), tests.
 - [ ] **4. Code mode**: optional coder model (`qwen2.5-coder:7b`) for coding
       questions; code folders indexed by function/class (from part 1).

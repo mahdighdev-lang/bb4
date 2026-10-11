@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from urllib.parse import urlparse
 
-from bb4.chat.keywords import keywords
+from bb4.chat.followup import with_context
 from bb4.chat.retrieval import Evidence, retrieve
 from bb4.llm.base import LLMProvider, Message
 from bb4.llm.errors import BadModelOutput
@@ -173,13 +173,8 @@ def prepare(
     history = chats.list_messages(conn, conversation_id)
 
     # Follow-ups like "and the budget?" lean on the previous question's topic.
-    kws = keywords(text)
-    query = text
-    if len(kws) < 2:
-        for prev in reversed([m for m in history if m["role"] == "user"]):
-            kws = (kws + [k for k in keywords(prev["content"]) if k not in kws])[:6]
-            query = f"{prev['content']} {text}"
-            break
+    previous = next((m["content"] for m in reversed(history) if m["role"] == "user"), None)
+    kws, query = with_context(text, previous)
 
     sources: list[Source] = []
     texts: dict[int, str] = {}
