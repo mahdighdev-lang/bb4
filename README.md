@@ -67,6 +67,19 @@ model runs on the CPU so the chat model keeps the GPU. Without the model (or
 with `BB4_EMBED_MODEL=off`), chat uses keyword search only, as before.
 `GET /api/semantic/status` shows how much of your data is indexed.
 
+### Coding help (optional)
+
+```powershell
+ollama pull qwen2.5-coder:7b
+```
+
+Programming questions (pasted code, error messages, "write a script…", setup
+and deployment steps) then go to this coding model; other questions stay with
+the main model. Answers from it are marked "(coding model)". The first coding
+question after a normal one takes a few extra seconds while the models swap.
+BB4 writes the code and commands; it never runs them. Change or turn it off on
+the **Assistant** page. Measurements: `docs/decisions/0013-semantic-search-and-coding-model.md`.
+
 ### Better web results: Brave Search (optional)
 
 By default the web switch uses Wikipedia and DuckDuckGo. For stronger results add a

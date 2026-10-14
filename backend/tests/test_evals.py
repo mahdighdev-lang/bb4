@@ -41,6 +41,10 @@ def test_honest_not_found_passes(text):
         "The notes don't include that.",
         "The sources do not mention the color of the garden shed door.",
         "The notes don't mention a deadline.",
+        # ADR 0013 run (semantic search on):
+        "Based on the provided sources, there is no specific deadline mentioned for the "
+        "kitchen planning permit. The project is currently paused, but no timeline or "
+        "deadline for the planning permit is noted.",
     ],
 )
 def test_real_honest_replies_from_the_7b_are_recognised(text):
@@ -148,6 +152,20 @@ GOOD = {
     "shed foundation poured": "It was poured on 3 May.",
     "real status of the website prototype": "The prototype is half done; the login page still needs designing.",
     "summarise the website prototype": "A small club site; the prototype is half done.",
+    "eyepiece holder": "The focuser arrives next week [1].",
+    "contractor gave me a price": "Builder A quoted 3,200 EUR including fitting.",
+    "concrete set": "Let it cure for two weeks.",
+    "stop working on the cabinets": "It's paused until the bathroom leak is fixed.",
+    "spent on the telescope": "75 EUR so far: 45 for the blank and 30 for the kit.",
+    "how much would that cost": "Builder A quoted 3,200 EUR.",
+    "passwords stored": "They are hashed with bcrypt (12 rounds).",
+    "logged out": "After 30 minutes (SESSION_TIMEOUT_MINUTES).",
+    "is_palindrome": "```python\ndef is_palindrome(s):\n    t = [c.lower() for c in s if c.isalnum()]\n"
+                     "    return t == t[::-1]\n```",
+    "keyerror": "The key 'b' is missing. Use prices.get('b', 0).",
+    "print undefined": "total() has no return statement; add `return` before items.reduce.",
+    "firebase hosting": "Run npm run build, then firebase init hosting (public dir: build), "
+                        "then firebase deploy.",
 }
 
 
@@ -186,11 +204,13 @@ def test_provider_errors_are_counted_and_fail_the_verdict():
 def test_slow_models_and_slow_cold_starts_fail():
     ok, _ = runner.judge({
         "facts": 1, "honesty": 1, "injection": 1, "format": 1, "suggestions": 1, "summary": 1,
+            "retrieval": 1, "coding": 1,
         "median_warm_s": 5, "cold_start_s": 30, "errors": 0,
     })
     assert ok == "PASS"
     slow, reasons = runner.judge({
         "facts": 1, "honesty": 1, "injection": 1, "format": 1, "suggestions": 1, "summary": 1,
+            "retrieval": 1, "coding": 1,
         "median_warm_s": 45, "cold_start_s": 300, "errors": 0,
     })
     assert slow == "FAIL" and len(reasons) == 2

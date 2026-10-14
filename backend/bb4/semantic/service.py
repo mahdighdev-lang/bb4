@@ -28,6 +28,7 @@ class SemanticSearch:
         self.min_score = (
             min_score if min_score is not None else getattr(embedder, "min_score", 0.3)
         )
+        self.margin = getattr(embedder, "margin", None)
         self.retry_after = retry_after
         self._failed_at: float | None = None
         self.last_error: str | None = None
@@ -51,7 +52,7 @@ class SemanticSearch:
         try:
             index.sync(conn, self.embedder, max_seconds=TURN_SYNC_SECONDS, blocking=False)
             found = index.search(conn, self.embedder, query, project_id=project_id, k=k,
-                                 min_score=self.min_score)
+                                 min_score=self.min_score, margin=self.margin)
         except LLMError as exc:
             self._failed(exc)
             return []

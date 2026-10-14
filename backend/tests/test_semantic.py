@@ -295,3 +295,33 @@ def test_empty_index_or_query(db):
     projects.create(db, "P")
     index.sync(db, e)
     assert index.search(db, e, "   ") == []
+
+
+def test_margin_drops_passages_far_below_the_best(db, world):
+    e = FakeEmbedder(SYN)
+    index.sync(db, e)
+    loose = index.search(db, e, "tube budget plywood", min_score=0.0)
+    assert len(loose) > 1
+    tight = index.search(db, e, "tube budget plywood", min_score=0.0, margin=0.01)
+    assert [h.text for h in tight] == [loose[0].text]
+
+
+def test_real_embedders_use_a_margin_fakes_do_not():
+    assert OllamaEmbedder("nomic-embed-text").margin == 0.06
+    assert FakeEmbedder().margin is None
+
+
+def test_eval_world_indexes_the_website_code():
+    from bb4.evals.world import build_world
+
+    conn = build_world()
+    rows = conn.execute(
+        "SELECT f.rel_path, g.project_id FROM indexed_files f "
+        "JOIN granted_folders g ON g.id = f.folder_id").fetchall()
+    web = conn.execute("SELECT id FROM projects WHERE name = 'Website prototype'").fetchone()
+    assert {r["rel_path"] for r in rows} == {"src/auth.py", "src/config.js"}
+    assert all(r["project_id"] == web["id"] for r in rows)
+    e = FakeEmbedder()
+    index.sync(conn, e)
+    assert index.status(conn, e.model)["pending"] == 0
+    conn.close()

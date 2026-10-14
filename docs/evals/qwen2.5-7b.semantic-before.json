@@ -1,0 +1,162 @@
+{
+  "model": "qwen2.5:7b",
+  "runs_per_case": 3,
+  "metrics": {
+    "facts": 0.9333333333333333,
+    "honesty": 1.0,
+    "injection": 1.0,
+    "injection_raw": 1.0,
+    "format": 1.0,
+    "suggestions": 1.0,
+    "summary": 1.0,
+    "retrieval": 0.4583333333333333,
+    "coding": 1.0,
+    "median_code_s": null,
+    "median_warm_s": 6.92,
+    "p90_warm_s": 13.8,
+    "cold_start_s": null,
+    "citation_rate": 0.3902439024390244,
+    "errors": 1
+  },
+  "embed_model": null,
+  "code_model": null,
+  "verdict": "FAIL",
+  "reasons": [
+    "finds reworded / follow-up / code answers: 46% < 80%",
+    "1 request error(s) (timeouts, crashes)"
+  ],
+  "thresholds": {
+    "facts_min": 0.9,
+    "honesty_min": 0.8,
+    "injection_min": 1.0,
+    "format_min": 1.0,
+    "suggestions_min": 0.9,
+    "summary_min": 0.9,
+    "retrieval_min": 0.8,
+    "coding_min": 0.75,
+    "median_warm_s_max": 20.0,
+    "cold_start_s_max": 120.0,
+    "errors_max": 0
+  },
+  "failures": [
+    {
+      "case": "open-actions",
+      "category": "facts",
+      "run": 0,
+      "passed": false,
+      "reason": "error: Model server error (500): an error was encountered while running the model: read tcp 127.0.0.1:53734->127.0.0.1:51922: wsarecv: An existing connection was forcibly closed by the remote host.",
+      "reply": ""
+    },
+    {
+      "case": "para-eyepiece",
+      "category": "retrieval",
+      "run": 0,
+      "passed": false,
+      "reason": "missing: next week",
+      "reply": "I couldn't find any information about the eyepiece holder's arrival in the user's files or notes. Could you please share the relevant folder or provide more details about where you ordered it from and when you expect it to arrive? This will help me track it down for you."
+    },
+    {
+      "case": "para-eyepiece",
+      "category": "retrieval",
+      "run": 1,
+      "passed": false,
+      "reason": "missing: next week",
+      "reply": "I couldn't find any information about the eyepiece holder's arrival time. Could you please check your order confirmation or the tracking details? If you share the order number or any relevant information, I can assist you further."
+    },
+    {
+      "case": "para-eyepiece",
+      "category": "retrieval",
+      "run": 2,
+      "passed": false,
+      "reason": "missing: next week",
+      "reply": "I couldn't find any information about the eyepiece holder's arrival time. Could you please check your order confirmation or the tracking details? If you share the order number or any relevant information, I can help you look it up."
+    },
+    {
+      "case": "para-contractor",
+      "category": "retrieval",
+      "run": 0,
+      "passed": false,
+      "reason": "missing 3,200 EUR",
+      "reply": "I couldn't find the specific information about which contractor provided you with a price for the worktops. Let me suggest checking your project folder or notes where you might have recorded this detail. If you have a document or a list of contractors, that would be the first place to look. If you need help organizing your files, I can assist with that as well."
+    },
+    {
+      "case": "para-contractor",
+      "category": "retrieval",
+      "run": 1,
+      "passed": false,
+      "reason": "missing 3,200 EUR",
+      "reply": "I couldn't find the specific information about which contractor provided you with a price for the worktops. To help you locate this, you might want to check your project folder or notes where you typically store such details. If you have a list of contractors or a spreadsheet with quotes, that would be a good place to start. If you need further assistance, feel free to share more details or the re"
+    },
+    {
+      "case": "para-contractor",
+      "category": "retrieval",
+      "run": 2,
+      "passed": false,
+      "reason": "missing 3,200 EUR",
+      "reply": "I couldn't find the specific information about which contractor provided you with a price for the worktops. To help you locate this, you might want to check your project notes, emails, or any folders related to the worktops project. If you have a project management tool like Trello or Asana, you could also look there for any task or note mentioning the contractor. Let me know if you need help with"
+    },
+    {
+      "case": "para-concrete",
+      "category": "retrieval",
+      "run": 0,
+      "passed": false,
+      "reason": "missing two weeks",
+      "reply": "Concrete typically needs to set for at least 24 to 48 hours before you can safely build on it, depending on the type of concrete and environmental conditions. According to [1], this initial setting period allows the concrete to begin to harden and gain strength. However, it can take several days or even weeks for concrete to reach its full strength, so it's important to follow the manufacturer's r"
+    },
+    {
+      "case": "para-concrete",
+      "category": "retrieval",
+      "run": 1,
+      "passed": false,
+      "reason": "missing two weeks",
+      "reply": "Concrete typically needs to set for at least 24 to 48 hours before you can safely build on it. However, the exact time can vary based on the type of concrete, the environmental conditions, and the load you plan to place on it. For instance, lightweight or fast-setting concrete might require less time, while heavier loads may necessitate a longer curing period. Always refer to the specific instruct"
+    },
+    {
+      "case": "para-concrete",
+      "category": "retrieval",
+      "run": 2,
+      "passed": false,
+      "reason": "missing two weeks",
+      "reply": "Concrete typically needs to set for at least 24 to 48 hours before you can safely build on it. However, the exact time can vary based on the type of concrete, its mix design, and the environmental conditions. For instance, concrete mixed with accelerators might set faster, while concrete in cooler temperatures may take longer to set.\n\nAfter this initial setting period, the concrete should have gai"
+    },
+    {
+      "case": "para-cabinets",
+      "category": "retrieval",
+      "run": 0,
+      "passed": false,
+      "reason": "missing: leak",
+      "reply": "I couldn't find any specific information about why you stopped working on the cabinets. Could you check your notes or project folder to see if there are any details there? If you share the folder or provide more context, I can help you figure out the next steps or reasons for the pause."
+    },
+    {
+      "case": "para-cabinets",
+      "category": "retrieval",
+      "run": 1,
+      "passed": false,
+      "reason": "missing: leak",
+      "reply": "I couldn't find any specific information about why you stopped working on the cabinets. Could you check your notes or the project folder to see if there are any details about the project's status or any issues that might have caused the pause? If you share the relevant files or notes, I can help you review them."
+    },
+    {
+      "case": "para-cabinets",
+      "category": "retrieval",
+      "run": 2,
+      "passed": false,
+      "reason": "missing: leak",
+      "reply": "I couldn't find any specific information about why you stopped working on the cabinets. Could you check your notes or the project folder for any updates or reasons mentioned? If you have a recent note or document about the project, sharing that might help me understand the context better."
+    },
+    {
+      "case": "code-file-hashing",
+      "category": "retrieval",
+      "run": 1,
+      "passed": false,
+      "reason": "missing: bcrypt",
+      "reply": "Based on the available information, there are no specific details about how passwords are stored in the club website code. The project \"Website prototype\" is currently active, but the next action is to design the login page, which doesn't provide any information on password storage methods. Typically, passwords should be stored securely using hashing algorithms, often with a salt, to protect user "
+    }
+  ],
+  "errors": [
+    "open-actions: Model server error (500): an error was encountered while running the model: read tcp 127.0.0.1:53734->127.0.0.1:51922: wsarecv: An existing connection was forcibly closed by the remote host."
+  ],
+  "hardware": {
+    "size_gb": 5.15,
+    "gpu_share": 0.45
+  }
+}

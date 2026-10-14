@@ -35,7 +35,7 @@ session can resume from the first unticked part.
       query (only when a message looks like a follow-up), tests.
 - [x] **4. Code mode**: optional coder model (`qwen2.5-coder:7b`) for coding
       questions; code folders indexed by function/class (from part 1).
-- [ ] **5. Measure**: new eval cases (paraphrases, follow-ups, code), real
+- [x] **5. Measure**: new eval cases (paraphrases, follow-ups, code), real
       runs before/after on this machine, ADR 0013, update limitations.md.
 
 ## Needs the user

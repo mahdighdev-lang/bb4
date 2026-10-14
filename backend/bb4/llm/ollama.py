@@ -11,6 +11,12 @@ from bb4.llm.base import Completion, Message, ProviderStatus
 from bb4.llm.errors import ProviderError, ProviderTimeout, ProviderUnavailable
 
 DEFAULT_URL = "http://127.0.0.1:11434"
+# Ollama's model process occasionally dies mid-request on a small machine
+# (seen twice in the ADR 0013 runs, once right after switching models). The
+# server restarts it on the next request, so one retry turns a failed answer
+# into a slower one.
+_RUNNER_DIED = ("process has terminated", "forcibly closed", "connection was reset",
+                "unexpected EOF")
 _LOOPBACK = {"localhost", "127.0.0.1", "::1", "[::1]"}
 
 
@@ -111,6 +117,8 @@ class OllamaProvider:
         try:
             with self._client(self.timeout) as client:
                 resp = client.post(f"{self.base_url}/api/chat", json=payload)
+                if resp.status_code == 500 and any(m in resp.text for m in _RUNNER_DIED):
+                    resp = client.post(f"{self.base_url}/api/chat", json=payload)
         except httpx.TimeoutException:
             raise ProviderTimeout(
                 f"The model took longer than {self.timeout:.0f}s to answer. "

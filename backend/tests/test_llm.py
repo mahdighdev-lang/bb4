@@ -209,6 +209,29 @@ def test_ollama_model_not_installed():
         p.generate([])
 
 
+def test_ollama_retries_once_when_its_model_process_died():
+    calls = []
+    died = {"error": "llama-server process has terminated: exit status 0xc0000409"}
+
+    def flaky(req):
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(500, json=died)
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": "ok"}})
+
+    assert ollama(flaky).generate([]).text == "ok" and len(calls) == 2
+
+    calls.clear()
+
+    def always_dead(req):
+        calls.append(1)
+        return httpx.Response(500, json=died)
+
+    with pytest.raises(ProviderError, match="terminated"):
+        ollama(always_dead).generate([])
+    assert len(calls) == 2  # one retry, not a loop
+
+
 def test_ollama_server_error_and_garbage_reply():
     with pytest.raises(ProviderError, match="500"):
         ollama(lambda r: httpx.Response(500, json={"error": "boom"})).generate([])

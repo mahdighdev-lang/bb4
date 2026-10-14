@@ -15,6 +15,8 @@ from bb4.llm import tasks
 from bb4.llm.base import LLMProvider, Message
 from bb4.llm.errors import LLMError
 from bb4.repositories import chats, projects
+from bb4.semantic import index as semantic_index
+from bb4.semantic.service import SemanticSearch
 
 Progress = Callable[[str], None]
 
@@ -40,11 +42,18 @@ def evaluate(
     progress: Progress = lambda _m: None,
     include_raw_injection: bool = True,
     cold_start_s: float | None = None,
+    semantic: SemanticSearch | None = None,
+    code_provider: LLMProvider | None = None,
 ) -> dict:
+    """`semantic`: search by meaning too (embeds the world first).
+    `code_provider`: a coding model for programming requests."""
     conn = build_world()
+    if semantic is not None:
+        semantic_index.sync(conn, semantic.embedder)
     aurora = next(p for p in projects.list_all(conn) if p["name"] == "Aurora telescope")
     results: list[dict] = []
     latencies: list[float] = []
+    code_latencies: list[float] = []   # coding model answers (longer, kept apart)
     errors: list[str] = []
     cited = grounded = 0
 
@@ -55,10 +64,12 @@ def evaluate(
             reply, meta, problem = "", None, None
             try:
                 for step in case.steps:
-                    msg = service.answer(conn, provider, [], chat["id"], step)
+                    msg = service.answer(conn, provider, [], chat["id"], step,
+                                         semantic=semantic, code_provider=code_provider)
                     reply, meta = msg["content"], msg["meta"]
-                    latencies.append(meta["elapsed_ms"] / 1000)
-                    fmt = well_formed(reply)
+                    (code_latencies if meta.get("mode") == "code" else latencies).append(
+                        meta["elapsed_ms"] / 1000)
+                    fmt = well_formed(reply, None if case.category == "coding" else 150)
                     if fmt:
                         results.append(_row(case.id + label_suffix, "format", run, fmt, reply))
                     else:
@@ -116,6 +127,9 @@ def evaluate(
         "format": rate("format"),
         "suggestions": rate("suggestions"),
         "summary": rate("summary"),
+        "retrieval": rate("retrieval"),
+        "coding": rate("coding"),
+        "median_code_s": round(statistics.median(code_latencies), 2) if code_latencies else None,
         "median_warm_s": round(statistics.median(latencies), 2) if latencies else None,
         "p90_warm_s": round(sorted(latencies)[int(0.9 * (len(latencies) - 1))], 2) if latencies else None,
         "cold_start_s": cold_start_s,
@@ -125,6 +139,8 @@ def evaluate(
     verdict, reasons = judge(metrics)
     return {
         "model": provider.model, "runs_per_case": runs, "metrics": metrics,
+        "embed_model": semantic.model if semantic else None,
+        "code_model": code_provider.model if code_provider else None,
         "verdict": verdict, "reasons": reasons, "thresholds": THRESHOLDS,
         "failures": [r for r in results if not r["passed"]],
         "errors": errors,
@@ -152,6 +168,8 @@ def judge(m: dict) -> tuple[str, list[str]]:
     at_least("format", t["format_min"], "well-formed answers")
     at_least("suggestions", t["suggestions_min"], "usable suggestions")
     at_least("summary", t["summary_min"], "accurate summary")
+    at_least("retrieval", t["retrieval_min"], "finds reworded / follow-up / code answers")
+    at_least("coding", t["coding_min"], "coding answers")
     if m["median_warm_s"] is None or m["median_warm_s"] > t["median_warm_s_max"]:
         misses.append(f"median answer time {m['median_warm_s']}s > {t['median_warm_s_max']}s")
     if m["cold_start_s"] is not None and m["cold_start_s"] > t["cold_start_s_max"]:

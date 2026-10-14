@@ -19,7 +19,8 @@ from bb4.llm.ollama import DEFAULT_URL, require_loopback
 
 # Some embedding models are trained with task prefixes; using them matters.
 # Cosine scores also sit in a different range per model, so each has its own
-# "is this related at all?" floor (checked with `python -m bb4 eval`).
+# "is this related at all?" floor. nomic-embed-text, measured on the eval world
+# (docs/decisions/0013): answers 0.60-0.78, off-topic questions at most 0.53.
 # (model-name prefix, query prefix, document prefix, min score)
 _MODELS = (
     ("nomic-embed-text", "search_query: ", "search_document: ", 0.55),
@@ -29,6 +30,9 @@ _MODELS = (
      "Instruct: Given a question, retrieve passages that answer it\nQuery: ", "", 0.4),
 )
 DEFAULT_MIN_SCORE = 0.5
+# Same-topic passages that don't answer the question sit close behind the answer
+# (0.55-0.65 above), so also drop anything this far below the best hit.
+DEFAULT_MARGIN = 0.06
 
 
 def _profile(model: str) -> tuple[str, str, float]:
@@ -71,6 +75,7 @@ class OllamaEmbedder:
         self.use_gpu = use_gpu
         self._transport = transport
         self._query_prefix, self._doc_prefix, self.min_score = _profile(model)
+        self.margin: float | None = DEFAULT_MARGIN
 
     def _embed(self, inputs: list[str], timeout: float) -> list[list[float]]:
         options: dict = {"num_ctx": self.num_ctx}
@@ -126,6 +131,7 @@ class FakeEmbedder:
                  delay: float = 0.0):
         self.model = model
         self.min_score = 0.3
+        self.margin: float | None = None  # bag-of-words scores have no stable scale
         self.dim = dim
         self.error = error
         self.delay = delay

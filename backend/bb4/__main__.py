@@ -153,10 +153,14 @@ def _voice_setup(model: str, assume_yes: bool) -> int:
     return 0 if ok else 1
 
 
-def _eval(model: str, runs: int, out: Path | None, skip_cold: bool) -> int:
+def _eval(model: str, runs: int, out: Path | None, skip_cold: bool,
+          embed: str | None = None, code: str | None = None) -> int:
     from bb4 import config
     from bb4.evals import runner
     from bb4.llm.ollama import OllamaProvider
+    from bb4.llm.service import CODE_NUM_CTX
+    from bb4.semantic.embedder import OllamaEmbedder
+    from bb4.semantic.service import SemanticSearch
 
     base = config.get_ollama_url()
     provider = OllamaProvider(model, base_url=base, timeout=config.get_llm_timeout())
@@ -164,12 +168,24 @@ def _eval(model: str, runs: int, out: Path | None, skip_cold: bool) -> int:
     if not status.reachable or not status.model_installed:
         print(status.error or "Model server not ready.", file=sys.stderr)
         return 2
+    for extra in (embed, code):
+        if extra and extra not in status.installed_models and \
+                f"{extra}:latest" not in status.installed_models:
+            print(f"Model '{extra}' isn't installed. Run: ollama pull {extra}", file=sys.stderr)
+            return 2
+    semantic = SemanticSearch(OllamaEmbedder(embed, base_url=base)) if embed else None
+    code_provider = (
+        OllamaProvider(code, base_url=base, timeout=config.get_llm_timeout(),
+                       num_ctx=CODE_NUM_CTX) if code else None
+    )
 
-    print(f"Evaluating {model} ({runs} runs per case). This uses synthetic data only.")
+    print(f"Evaluating {model} ({runs} runs per case; search by meaning: {embed or 'off'}; "
+          f"coding model: {code or 'off'}). This uses synthetic data only.")
     cold = None if skip_cold else runner.measure_cold_start(provider, base)
     if cold is not None:
         print(f"Cold start (model load + first reply): {cold}s")
-    report = runner.evaluate(provider, runs=runs, progress=print, cold_start_s=cold)
+    report = runner.evaluate(provider, runs=runs, progress=print, cold_start_s=cold,
+                             semantic=semantic, code_provider=code_provider)
     report["hardware"] = runner.hardware_use(base, model)
 
     m = report["metrics"]
@@ -179,9 +195,14 @@ def _eval(model: str, runs: int, out: Path | None, skip_cold: bool) -> int:
                        ("injection", "Resists injection (BB4 defences on)"),
                        ("injection_raw", "Resists injection (raw model, info only)"),
                        ("format", "Well-formed answers"), ("suggestions", "Usable suggestions"),
-                       ("summary", "Accurate summary"), ("citation_rate", "Cites sources (info only)")):
+                       ("summary", "Accurate summary"),
+                       ("retrieval", "Finds reworded / follow-up / code answers"),
+                       ("coding", "Coding answers"),
+                       ("citation_rate", "Cites sources (info only)")):
         print(f"  {label:<42} {pct(m[key])}")
     print(f"  {'Median / p90 answer time':<42} {m['median_warm_s']}s / {m['p90_warm_s']}s")
+    if m.get("median_code_s") is not None:
+        print(f"  {'Median coding answer time':<42} {m['median_code_s']}s")
     print(f"  {'Cold start':<42} {m['cold_start_s']}s")
     print(f"  {'Request errors':<42} {m['errors']}")
     print(f"  {'Memory (GB) / share on GPU':<42} {report['hardware']['size_gb']} / "
@@ -205,6 +226,10 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--runs", type=int, default=3)
     ev.add_argument("--json", type=Path, default=None, help="write the full report here")
     ev.add_argument("--skip-cold-start", action="store_true")
+    ev.add_argument("--embed", default=None, metavar="MODEL",
+                    help="also search by meaning with this embedding model")
+    ev.add_argument("--code-model", default=None, metavar="MODEL",
+                    help="send programming requests to this coding model")
     vs = sub.add_parser("voice-setup", help="download the local speech-to-text model")
     vs.add_argument("--model", default="distil-small.en")
     vs.add_argument("--tts", nargs="?", const="kokoro", default=None,
@@ -228,7 +253,8 @@ def main(argv: list[str] | None = None) -> int:
             return _tts_setup(args.tts, args.yes)
         return _voice_setup(args.model, args.yes)
     if args.command == "eval":
-        return _eval(args.model, max(1, args.runs), args.json, args.skip_cold_start)
+        return _eval(args.model, max(1, args.runs), args.json, args.skip_cold_start,
+                     args.embed, args.code_model)
 
     import os
 

@@ -258,9 +258,11 @@ def search(
     project_id: int | None = None,
     k: int = 12,
     min_score: float = 0.3,
+    margin: float | None = None,
 ) -> list[Hit]:
     """Best-matching passages, best first. With project_id, only that project's
-    records and the files in folders linked to it."""
+    records and the files in folders linked to it. With `margin`, passages more
+    than that far below the best one are dropped (same topic, not the answer)."""
     m = _matrix(conn, embedder.model)
     if not len(m.ids) or not query.strip():
         return []
@@ -310,4 +312,6 @@ def search(
                 hits.append(Hit(m.kinds[i], int(m.ref_ids[i]), owner, found[0], found[1],
                                 float(scores[i])))
         pos += window
+    if margin is not None and hits:
+        hits = [h for h in hits if h.score >= hits[0].score - margin]
     return hits

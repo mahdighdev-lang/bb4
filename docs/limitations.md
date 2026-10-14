@@ -55,13 +55,28 @@ in code; the rest are accepted for now or scheduled.
 | Data from one project leaking into another project's chat | **Prevented by design and tested**: project chats retrieve only their own project's records, linked folders, memory and sibling chats |
 | Poisoned memory persisting forever | **Mitigated**: only the user writes memory (typing, "Remember this", or approving a draft); instruction-like memory is withheld from the model and flagged; drafts that look unsafe are discarded |
 | Memory drifts or contains wrong facts | **Mitigated, not removed**: it is short, visible in the chat and on the project page, and editable; a model draft is only a proposal and may repeat non-durable items (it listed open actions as "next steps" in testing) |
-| Cross-chat recall misses paraphrases | **Open**: keyword full-text search, not semantic |
+| Cross-chat recall misses paraphrases | **Open**: earlier chat messages are still found by keyword only (notes, actions and files are now searched by meaning too, ADR 0013) |
 | Memory is not updated automatically | **By design** (latency, drift, poisoning); use "Remember this" or "Suggest an update" |
 | Only 2,000 characters of memory and ~3 recalled messages per question | **Accepted**: a 4k-context local model cannot use more |
 | Moving a chat is not retroactive | **Accepted**: earlier answers were produced with the old scope |
 | A deleted project's chats become General chats | **By design** (no data loss); they may still mention that project |
 | General chats do not recall each other | **By design**: General is unscoped, and recall is a project feature |
 | Voice conversations use the same project scope | Accepted: the scope is the chat's project |
+
+## Search by meaning and the coding model (ADR 0013)
+| Limitation | Status |
+|---|---|
+| Questions worded differently from the notes weren't found | **Mitigated**: local embeddings + keyword search; 46% → 96-100% on reworded / follow-up / code-file questions |
+| Embedding model missing or Ollama down | **Mitigated**: falls back to keyword search silently, retries after a minute |
+| Relevance cut-off (0.55, within 0.06 of the best hit) measured on synthetic data only | **Open**: re-check on real notes; it is per model (`bb4/semantic/embedder.py`) |
+| A large folder takes minutes to embed the first time | Accepted: runs in the background; keyword search covers the rest meanwhile. `GET /api/semantic/status` shows progress |
+| The database (and its backups) grow by ~3 KB per passage | Accepted |
+| Earlier chat messages are not searched by meaning | Open |
+| Switching between the chat and coding models takes seconds (only one fits on a 4 GB GPU) | **Accepted**: paid only on coding questions; the coding model can be turned off on the Assistant page |
+| The coding model is not proven better than the chat model on BB4's 4 coding checks | **Open**: needs harder cases (multi-file changes, real tracebacks) |
+| Coding-request detection is a heuristic | Accepted: a missed request is still answered by the chat model; a false one only costs a model switch |
+| BB4 writes code and commands but never runs them, edits files or deploys | **By design** (no OS automation; injected text must not be able to run commands) |
+| Ollama's model process occasionally crashes on this machine (`0xc0000409`) | **Mitigated**: one automatic retry; seen twice in ~170 requests, once right after a model switch |
 
 ## Voice (Milestone 5)
 | Limitation | Status |
