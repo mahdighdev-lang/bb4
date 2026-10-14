@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
-import type { LLMStatus, TtsStatus } from "../types";
+import type { CodeModelStatus, LLMStatus, TtsStatus } from "../types";
 import { stopTalking, talk } from "../voice/talk";
 
 const SAMPLE =
@@ -18,6 +18,30 @@ export function AssistantSettings() {
   const [voiceId, setVoiceId] = useState("");
   const [voiceMsg, setVoiceMsg] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [code, setCode] = useState<CodeModelStatus | null>(null);
+  const [codeModel, setCodeModel] = useState("");
+  const [codeMsg, setCodeMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .codeModel()
+      .then((s) => {
+        setCode(s);
+        setCodeModel(s.model ?? "qwen2.5-coder:7b");
+      })
+      .catch(() => setCode(null));
+  }, []);
+
+  const saveCode = async (value: string) => {
+    setCodeMsg(null);
+    try {
+      const s = await api.chooseCodeModel(value);
+      setCode(s);
+      if (s.model) setCodeModel(s.model);
+    } catch (e) {
+      setCodeMsg(message(e));
+    }
+  };
 
   useEffect(() => {
     api
@@ -140,6 +164,46 @@ export function AssistantSettings() {
           Check again
         </button>
       </div>
+      {code && (
+        <section aria-label="Coding model" className="voice-settings">
+          <h2>Coding model</h2>
+          <p className="muted">
+            Programming questions (writing, fixing or explaining code, error messages, setup and
+            deployment steps) can go to a separate model trained for code. Switching between the
+            two models takes a few seconds, because only one fits on the graphics card.
+          </p>
+          <p role="status" className={code.enabled && !code.installed ? "error" : undefined}>
+            {!code.enabled
+              ? "Off: programming questions are answered by the main model."
+              : code.installed
+                ? `Using ${code.model} for programming questions.`
+                : `${code.model} isn't installed. Run: ollama pull ${code.model}`}
+          </p>
+          <div className="row">
+            <label>
+              Coding model{" "}
+              <input
+                aria-label="Coding model name"
+                list="installed-models"
+                value={codeModel}
+                maxLength={100}
+                onChange={(e) => setCodeModel(e.target.value)}
+              />
+            </label>
+            <button onClick={() => void saveCode(codeModel.trim())} disabled={!codeModel.trim()}>
+              Use for coding
+            </button>
+            <button onClick={() => void saveCode("off")} disabled={!code.enabled}>
+              Turn off
+            </button>
+          </div>
+          {codeMsg && (
+            <p role="alert" className="error">
+              {codeMsg}
+            </p>
+          )}
+        </section>
+      )}
       <section aria-label="Voice" className="voice-settings">
         <h2>Voice</h2>
         {tts?.available ? (

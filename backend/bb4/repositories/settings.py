@@ -22,6 +22,9 @@ def _validate_voice(value: str) -> str:
 _KEYS = {
     "llm_model": lambda v: _validate_model(v),
     "tts_voice": lambda v: _validate_voice(v),
+    # "off", or a model name: the coding model for programming questions.
+    "code_model": lambda v: "off" if (v or "").strip().lower() in ("", "off")
+    else _validate_model(v),
 }
 
 

@@ -13,7 +13,9 @@ from bb4.db import connect, migrate
 from bb4.llm import (
     BadModelOutput, LLMError, ProviderBusy, ProviderError, ProviderTimeout, ProviderUnavailable,
 )
-from bb4.llm.service import ProviderFactory, default_provider_factory
+from bb4.llm.service import (
+    CodeProviderFactory, ProviderFactory, default_code_provider_factory, default_provider_factory,
+)
 from bb4.repositories import ConflictError, NotFoundError, ValidationError
 from bb4.semantic.embedder import Embedder
 from bb4.semantic.service import SemanticSearch
@@ -51,6 +53,7 @@ def create_app(
     transcriber: Transcriber | None = None,
     synthesizer=None,
     embedder: Embedder | None | bool = True,
+    code_provider_factory: CodeProviderFactory | None = None,
 ) -> FastAPI:
     """`embedder`: True builds the configured local embedding model (if any),
     None/False turns semantic search off, or pass an Embedder (tests)."""
@@ -72,6 +75,7 @@ def create_app(
     app = FastAPI(title="BB4", version="0.1.0", lifespan=lifespan)
     app.state.db_path = path
     app.state.provider_factory = provider_factory or default_provider_factory
+    app.state.code_provider_factory = code_provider_factory or default_code_provider_factory
     app.state.web_provider_factory = web_provider_factory or default_web_providers
     if embedder is True:
         embedder = _default_embedder()

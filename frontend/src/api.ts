@@ -1,5 +1,5 @@
 import type {
-  Chat, ChatMessage, FileHit, Folder, LLMStatus, NextAction, Note,
+  Chat, ChatMessage, CodeModelStatus, FileHit, Folder, LLMStatus, NextAction, Note,
   MemoryProposal, Project, ProjectMemory, ScanReport, SearchResult, Status, Transcript,
   TtsStatus, VoiceStatus,
 } from "./types";
@@ -136,6 +136,10 @@ export const api = {
   webStatus: () => request<{ providers: string[]; brave: boolean }>("/web/status"),
   llmStatus: () => request<LLMStatus>("/llm/status"),
   chooseModel: (model: string) => request<LLMStatus>("/llm/model", json("PUT", { model })),
+  codeModel: () => request<CodeModelStatus>("/llm/code-model"),
+  /** A model name, or "off" to answer coding questions with the main model. */
+  chooseCodeModel: (model: string) =>
+    request<CodeModelStatus>("/llm/code-model", json("PUT", { model })),
   listFolders: () => request<Folder[]>("/folders"),
   /** Records permission only; nothing is read until a scan. */
   grantFolder: (path: string, projectId: number | null = null) =>

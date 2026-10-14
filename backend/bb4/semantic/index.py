@@ -192,16 +192,18 @@ def _version(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT version FROM semantic_state WHERE id = 1").fetchone()[0]
 
 
-def _cache_key(conn: sqlite3.Connection, model: str) -> tuple:
+def _cache_key(conn: sqlite3.Connection, model: str) -> tuple | None:
+    """None for an in-memory database: it has no stable identity to cache by
+    (id() of a closed connection can be reused by a new one)."""
     db_file = conn.execute("PRAGMA database_list").fetchone()["file"]
-    return (db_file or f"memory:{id(conn)}", model)
+    return (db_file, model) if db_file else None
 
 
 def _matrix(conn: sqlite3.Connection, model: str) -> _Matrix:
     key = _cache_key(conn, model)
     version = _version(conn)
     with _cache_lock:
-        cached = _cache.get(key)
+        cached = _cache.get(key) if key else None
         if cached is not None and cached.version == version:
             return cached
     rows = conn.execute(
@@ -219,7 +221,8 @@ def _matrix(conn: sqlite3.Connection, model: str) -> _Matrix:
         vectors=vectors,
     )
     with _cache_lock:
-        _cache[key] = m
+        if key:
+            _cache[key] = m
     return m
 
 

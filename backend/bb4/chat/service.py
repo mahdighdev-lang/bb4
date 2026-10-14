@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from urllib.parse import urlparse
 
+from bb4.chat.coding import is_coding_request
 from bb4.chat.followup import with_context
 from bb4.chat.retrieval import Evidence, retrieve
 from bb4.llm.base import LLMProvider, Message
@@ -28,6 +29,8 @@ from bb4.web.service import lookup
 
 HISTORY_TURNS = 6
 MAX_ANSWER_TOKENS = 800  # room for a short program; the model's 4k context is the limit
+MAX_CODE_TOKENS = 1600   # coding answers (the coding model gets an 8k context)
+_CODE_HISTORY_CLIP = 2500
 _HISTORY_CLIP = 800
 _CITE = re.compile(r"\[(\d{1,3})\]")
 
@@ -50,6 +53,18 @@ SYSTEM = (
     "write code or a script, the length guidance does not apply: give one short sentence "
     "and then the complete code in a fenced code block, with input checks and error "
     "handling when they ask for a robust or advanced version."
+)
+CODE_MODE = (
+    " This message is a programming request and you are answering as an expert "
+    "software engineer. Work out the cause before the fix: for an error, say in one or "
+    "two sentences what causes it, then give the corrected code. Give complete, runnable "
+    "code in fenced code blocks with the language named, matching the user's language, "
+    "framework and style; do not leave placeholders like '...' or 'your code here'. Keep "
+    "prose short and practical: mention only the commands, files or settings the user "
+    "must change. If the sources include the user's own code, build on it and cite it. "
+    "Never invent library functions, flags or configuration keys; if you are unsure an API "
+    "exists, say so. You cannot run code, open files or execute commands yourself; give "
+    "the user the commands to run instead."
 )
 NO_SOURCES = (
     " No sources matched this message. If the question is about the user's own projects "
@@ -148,6 +163,7 @@ class Turn:
     sources: list[Source]
     grounded: bool
     web_meta: dict
+    code: bool = False
 
 
 def prepare(
@@ -157,6 +173,7 @@ def prepare(
     text: str,
     use_web: bool = False,
     semantic: SemanticSearch | None = None,
+    code: bool = False,
 ) -> Turn:
     text = require_text(text, "content")
     if len(text) > chats.MAX_MESSAGE_CHARS:
@@ -230,10 +247,13 @@ def prepare(
             sources[i] = Source(**{**asdict(s), "withheld": True})
             texts[s.n] = WITHHELD_TEXT
     grounded = any(not s.withheld for s in sources)
-    system = SYSTEM + ("" if grounded else NO_SOURCES)
+    system = SYSTEM + (CODE_MODE if code else "") + ("" if grounded else NO_SOURCES)
     messages: list[Message] = [Message("system", system)]
     for m in history[-HISTORY_TURNS * 2:]:
-        content = " ".join(m["content"].split())[:_HISTORY_CLIP]
+        if code:  # keep line breaks: earlier code must stay readable code
+            content = m["content"].strip()[:_CODE_HISTORY_CLIP]
+        else:
+            content = " ".join(m["content"].split())[:_HISTORY_CLIP]
         messages.append(Message(m["role"], content))
     # The project's name is user text: it goes in the user turn (never the system
     # prompt) and is skipped if it reads like an instruction.
@@ -251,7 +271,7 @@ def prepare(
         user_turn = f"{about}The user's question: {text}"
     messages.append(Message("user", user_turn))
 
-    return Turn(conversation_id, text, messages, sources, grounded, web_meta)
+    return Turn(conversation_id, text, messages, sources, grounded, web_meta, code)
 
 
 def finish(
@@ -280,6 +300,7 @@ def finish(
         "model": model,
         "elapsed_ms": elapsed_ms,
         "truncated": truncated,
+        "mode": "code" if turn.code else "chat",
     }
     # Persist only after a successful answer, so a failure leaves no half-turn.
     chats.add_message(conn, turn.conversation_id, "user", turn.text)
@@ -295,9 +316,18 @@ def answer(
     text: str,
     use_web: bool = False,
     semantic: SemanticSearch | None = None,
+    code_provider: LLMProvider | None = None,
 ) -> dict:
-    turn = prepare(conn, web_providers, conversation_id, text, use_web, semantic)
-    out = _generate(provider, turn.messages, max_tokens=MAX_ANSWER_TOKENS, temperature=0.3)
+    """One turn. A clear programming request goes to `code_provider` (a coding
+    model) when one is configured; everything else to `provider`."""
+    code = code_provider is not None and is_coding_request(text)
+    turn = prepare(conn, web_providers, conversation_id, text, use_web, semantic, code)
+    if code:
+        out = _generate(code_provider, turn.messages, max_tokens=MAX_CODE_TOKENS,
+                        temperature=0.2)
+    else:
+        out = _generate(provider, turn.messages, max_tokens=MAX_ANSWER_TOKENS,
+                        temperature=0.3)
     return finish(conn, turn, out.text, out.model, out.elapsed_ms, out.truncated)
 
 

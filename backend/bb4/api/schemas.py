@@ -117,6 +117,12 @@ class ModelChoice(_Strict):
     model: str = Field(max_length=100)
 
 
+class CodeModelStatus(BaseModel):
+    model: str | None
+    enabled: bool
+    installed: bool
+
+
 class LLMStatus(BaseModel):
     provider: str
     base_url: str
@@ -194,6 +200,7 @@ class MessageMeta(BaseModel):
     model: str
     elapsed_ms: int
     truncated: bool = False  # the model hit its length limit and the answer is cut off
+    mode: str = "chat"  # "code" when a coding model answered a programming request
 
 
 class ChatMessageIn(_Strict):

@@ -33,7 +33,7 @@ session can resume from the first unticked part.
       keyword-only fallback, tests.
 - [x] **3. Follow-up detection**: (changed: rule-based, no model call, to keep answers fast) give "and the budget?" or "how much does that cost?" the previous question's topic; was: turn into a standalone
       query (only when a message looks like a follow-up), tests.
-- [ ] **4. Code mode**: optional coder model (`qwen2.5-coder:7b`) for coding
+- [x] **4. Code mode**: optional coder model (`qwen2.5-coder:7b`) for coding
       questions; code folders indexed by function/class (from part 1).
 - [ ] **5. Measure**: new eval cases (paraphrases, follow-ups, code), real
       runs before/after on this machine, ADR 0013, update limitations.md.

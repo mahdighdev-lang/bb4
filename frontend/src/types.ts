@@ -70,6 +70,13 @@ export interface LLMStatus {
   error: string | null;
 }
 
+export interface CodeModelStatus {
+  /** null when coding questions use the main model. */
+  model: string | null;
+  enabled: boolean;
+  installed: boolean;
+}
+
 export interface VoiceStatus {
   available: boolean;
   model: string;
@@ -143,6 +150,8 @@ export interface ChatMeta {
   elapsed_ms: number;
   /** The model hit its length limit; the answer is cut off. */
   truncated?: boolean;
+  /** "code" when the coding model answered a programming request. */
+  mode?: "chat" | "code";
 }
 
 export interface ChatMessage {

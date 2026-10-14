@@ -17,6 +17,12 @@ def get_default_model() -> str:
     return os.environ.get("BB4_OLLAMA_MODEL", "qwen2.5:7b")
 
 
+def get_code_model() -> str | None:
+    """Model for programming questions, used when installed; "off" disables it."""
+    model = os.environ.get("BB4_CODE_MODEL", "qwen2.5-coder:7b").strip()
+    return None if model.lower() in ("", "off", "none", "0") else model
+
+
 def get_embed_model() -> str | None:
     """Local embedding model for semantic search; "off" disables it (keyword only)."""
     model = os.environ.get("BB4_EMBED_MODEL", "nomic-embed-text").strip()

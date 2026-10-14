@@ -4,8 +4,9 @@ import sqlite3
 from fastapi import APIRouter, Depends, Request
 
 from bb4.api.deps import get_db
-from bb4.api.schemas import LLMStatus, ModelChoice
+from bb4.api.schemas import CodeModelStatus, LLMStatus, ModelChoice
 from bb4.llm.base import LLMProvider
+from bb4.llm.service import code_model
 from bb4.repositories import settings
 
 router = APIRouter(tags=["assistant"])
@@ -27,6 +28,27 @@ def choose_model(
 ):
     settings.set_value(db, "llm_model", body.model)
     return dataclasses.asdict(request.app.state.provider_factory(db).status())
+
+
+def _code_status(request: Request, db: sqlite3.Connection) -> dict:
+    model = code_model(db)
+    provider = request.app.state.code_provider_factory(db) if model else None
+    return {"model": model, "enabled": model is not None, "installed": provider is not None}
+
+
+@router.get("/llm/code-model", response_model=CodeModelStatus)
+def get_code_model(request: Request, db: sqlite3.Connection = Depends(get_db)):
+    """The model used for programming questions (null when turned off)."""
+    return _code_status(request, db)
+
+
+@router.put("/llm/code-model", response_model=CodeModelStatus)
+def choose_code_model(
+    body: ModelChoice, request: Request, db: sqlite3.Connection = Depends(get_db)
+):
+    """Pick the coding model, or "off" to answer coding questions with the chat model."""
+    settings.set_value(db, "code_model", body.model)
+    return _code_status(request, db)
 
 
 @router.get("/semantic/status")

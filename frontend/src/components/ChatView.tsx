@@ -171,6 +171,7 @@ function Reply({
             {meta.web.used && meta.sources.some((s) => s.kind !== "web") ? " + the web" : ""}
             {" · "}
             {meta.model}
+            {meta.mode === "code" ? " (coding model)" : ""}
           </p>
           {meta.truncated && (
             <p className="muted" role="note">

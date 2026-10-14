@@ -99,4 +99,40 @@ describe("AssistantSettings", () => {
     await user.clear(await screen.findByLabelText("Model name"));
     expect(screen.getByRole("button", { name: "Use this model" })).toBeDisabled();
   });
+
+  it("shows, changes and turns off the coding model", async () => {
+    const { calls } = mockApi({
+      "GET /api/llm/status": () => status(),
+      "GET /api/llm/code-model": () => ({
+        model: "qwen2.5-coder:7b", enabled: true, installed: true,
+      }),
+      "PUT /api/llm/code-model": ({ body }) =>
+        (body as { model: string }).model === "off"
+          ? { model: null, enabled: false, installed: false }
+          : { model: "deepseek-coder:6.7b", enabled: true, installed: false },
+    });
+    const user = userEvent.setup();
+    render(<AssistantSettings />);
+    const section = await screen.findByRole("region", { name: "Coding model" });
+    expect(section).toHaveTextContent("Using qwen2.5-coder:7b for programming questions.");
+
+    const input = screen.getByLabelText("Coding model name");
+    await user.clear(input);
+    await user.type(input, "deepseek-coder:6.7b");
+    await user.click(screen.getByRole("button", { name: "Use for coding" }));
+    expect(await screen.findByText(/ollama pull deepseek-coder:6.7b/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    expect(await screen.findByText(/Off: programming questions/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "PUT").map((c) => c.body)).toEqual([
+      { model: "deepseek-coder:6.7b" }, { model: "off" },
+    ]);
+  });
+
+  it("hides the coding model section when the server doesn't offer it", async () => {
+    mockApi({ "GET /api/llm/status": () => status() });
+    render(<AssistantSettings />);
+    await screen.findByLabelText("Model name");
+    expect(screen.queryByRole("region", { name: "Coding model" })).not.toBeInTheDocument();
+  });
 });
