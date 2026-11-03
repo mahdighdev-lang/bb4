@@ -6,6 +6,8 @@ import { type EyesControl, Eyes, useEyes } from "./Eyes";
 import { MOODS, MOOD_LABELS } from "./mood";
 import { SHAPES, useMorph } from "./morph";
 import { onSoundSettings, play, setSoundSettings, soundForTransition, soundSettings } from "./sound";
+import { type Media, useMedia } from "./media";
+import { Cover, MusicPage } from "./Music";
 import { type IslandState, TABS, initialState, reduce, shouldAutoHide } from "./state";
 import { TAB_INFO } from "./tabs";
 
@@ -71,16 +73,18 @@ function SoundControls() {
   );
 }
 
-function Content({ state, now, eyes, audio, onOpen, onTab, onClose }: {
+function Content({ state, now, eyes, audio, media, onOpen, onTab, onClose }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
   audio: AudioLevels;
+  media: Media;
   onOpen: () => void;
   onTab: (tab: IslandState["tab"]) => void;
   onClose: () => void;
 }) {
   const shape = SHAPES[state.mode];
+  const song = media.state;
   // Laid out at the mode's final size, so nothing reflows while the shape springs around it.
   const style = { width: shape.width, height: shape.height };
 
@@ -115,13 +119,19 @@ function Content({ state, now, eyes, audio, onOpen, onTab, onClose }: {
           </button>
         </div>
         <section id="island-panel" role="tabpanel" aria-labelledby={`tab-${state.tab}`} className="panel" key={state.tab}>
-          <h1>{info.label}</h1>
-          <p>{info.blurb}</p>
-          <p className="soon">Coming in part {info.part} of the island plan.</p>
-          {state.tab === "home" && (
+          {state.tab === "music" ? (
+            <MusicPage media={media} />
+          ) : (
             <>
-              <MoodPicker eyes={eyes} />
-              <SoundControls />
+              <h1>{info.label}</h1>
+              <p>{info.blurb}</p>
+              <p className="soon">Coming in part {info.part} of the island plan.</p>
+              {state.tab === "home" && (
+                <>
+                  <MoodPicker eyes={eyes} />
+                  <SoundControls />
+                </>
+              )}
             </>
           )}
         </section>
@@ -139,7 +149,16 @@ function Content({ state, now, eyes, audio, onOpen, onTab, onClose }: {
       tabIndex={state.mode === "hidden" ? -1 : 0}
     >
       <Eyes control={eyes} size={state.mode === "peek" ? "m" : "s"} />
-      {state.mode === "peek" ? (
+      {state.mode === "peek" && song ? (
+        <>
+          <Cover media={media} size={40} />
+          <span className="peek-text song-text">
+            <span className="title">{song.title || "Unknown title"}</span>
+            <span className="sub">{song.artist || song.app_name}</span>
+          </span>
+          {audio.playing ? <Equalizer meter={audio.meter} size="m" /> : <span className="time">{time(now)}</span>}
+        </>
+      ) : state.mode === "peek" ? (
         <>
           <span className="peek-text">
             <span className="title">BB4</span>
@@ -151,10 +170,11 @@ function Content({ state, now, eyes, audio, onOpen, onTab, onClose }: {
             <span className="sub">{date(now)}</span>
           </span>
         </>
-      ) : audio.playing ? (
-        <Equalizer meter={audio.meter} />
       ) : (
-        <span className="time">{time(now)}</span>
+        <span className="pill-end">
+          {song?.playing && <Cover media={media} size={20} />}
+          {audio.playing ? <Equalizer meter={audio.meter} /> : <span className="time">{time(now)}</span>}
+        </span>
       )}
     </button>
   );
@@ -166,6 +186,7 @@ export function Island() {
   const now = useClock();
   const eyes = useEyes(state.mode);
   const audio = useAudioLevels(state.mode !== "hidden");
+  const media = useMedia();
   useMorph(shapeRef, SHAPES[state.mode]);
 
   const expanded = state.mode === "expanded";
@@ -269,7 +290,9 @@ export function Island() {
           now={now}
           eyes={eyes}
           audio={audio}
-          onOpen={() => dispatch({ type: "click" })}
+          media={media}
+          // with a song showing, clicking the island opens straight on Music
+          onOpen={() => dispatch(media.state ? { type: "selectTab", tab: "music" } : { type: "click" })}
           onTab={tab => {
             if (tab !== state.tab) play("tick");
             dispatch({ type: "selectTab", tab });

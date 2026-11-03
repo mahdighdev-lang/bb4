@@ -14,6 +14,12 @@ contextBridge.exposeInMainWorld('bb4Island', {
   onShortcut: listener => subscribe('island:shortcut', () => listener()),
   /** { shortcut, keepHidden } from the settings. */
   config: () => ipcRenderer.sendSync('island:config'),
+  /** What's playing ({ state, cover }), whenever it changes. */
+  onMedia: listener => subscribe('island:media', listener),
+  /** What's playing right now (for a page that just loaded). */
+  mediaNow: () => ipcRenderer.invoke('island:media-now'),
+  /** play | pause | toggle | next | previous | seek (with a position in ms). Resolves to true if done. */
+  mediaControl: (action, positionMs) => ipcRenderer.invoke('island:media-control', action, positionMs),
 });
 
 function subscribe(channel, listener) {

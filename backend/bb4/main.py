@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bb4.api import assistant, chat, folders, items, projects, search, voice, web
+from bb4.api import assistant, chat, folders, items, media, projects, search, voice, web
 from bb4.config import REPO_ROOT, get_db_path
 from bb4.db import connect, migrate
 from bb4.llm import (
@@ -54,9 +54,13 @@ def create_app(
     synthesizer=None,
     embedder: Embedder | None | bool = True,
     code_provider_factory: CodeProviderFactory | None = None,
+    media_source=True,
+    media_poll_seconds: float = 1.0,
 ) -> FastAPI:
     """`embedder`: True builds the configured local embedding model (if any),
-    None/False turns semantic search off, or pass an Embedder (tests)."""
+    None/False turns semantic search off, or pass an Embedder (tests).
+    `media_source`: True reads Windows' media controls when available, None/False
+    turns that off, or pass a MediaSource (tests)."""
     path = Path(db_path) if db_path else get_db_path()
     dist = Path(frontend_dist) if frontend_dist else DEFAULT_FRONTEND_DIST
 
@@ -108,6 +112,21 @@ def create_app(
         return app.state._synthesizer
 
     app.state.synthesizer_factory = _synthesizer_factory
+
+    # What's playing (for the island). Created on first use; None where it can't be read.
+    app.state._media_source = media_source if media_source not in (True, False) else None
+    app.state._media_pending = media_source is True
+
+    def _media_source_factory():
+        if app.state._media_pending:
+            from bb4.media import default_media_source
+
+            app.state._media_source = default_media_source()
+            app.state._media_pending = False
+        return app.state._media_source
+
+    app.state.media_source_factory = _media_source_factory
+    app.state.media_poll_seconds = media_poll_seconds
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
     @app.exception_handler(NotFoundError)
@@ -146,7 +165,7 @@ def create_app(
     def health():
         return {"status": "ok"}
 
-    for module in (projects, items, search, folders, assistant, chat, voice, web):
+    for module in (projects, items, search, folders, assistant, chat, voice, web, media):
         app.include_router(module.router, prefix="/api")
 
     # Serve the built UI (npm run build) so one process runs everything.

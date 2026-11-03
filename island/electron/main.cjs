@@ -132,6 +132,73 @@ function allowLoopbackAudio() {
   });
 }
 
+// What's playing, from BB4 (its backend reads Windows' media controls). The main process holds
+// the one connection, fetches the cover when the song changes and passes both to the page, so
+// the island's page itself never talks to the network.
+let media = { state: null, cover: null };
+
+async function fetchCover() {
+  try {
+    const res = await net.fetch(bb4Url + '/api/media/cover', { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    const type = res.headers.get('content-type') || 'image/jpeg';
+    return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`;
+  } catch {
+    return null;
+  }
+}
+
+function watchMedia() {
+  if (!bb4Url) return;
+  let coverFor = null;
+  const connect = async () => {
+    try {
+      const res = await net.fetch(bb4Url + '/api/media/stream');
+      if (!res.ok || !res.body) throw new Error(`media stream: ${res.status}`);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let end;
+        while ((end = buffer.indexOf('\n\n')) >= 0) {
+          const block = buffer.slice(0, end);
+          buffer = buffer.slice(end + 2);
+          const data = block.split('\n').filter(l => l.startsWith('data: ')).map(l => l.slice(6)).join('\n');
+          if (!data) continue; // a keep-alive
+          const { state } = JSON.parse(data);
+          let cover = media.cover;
+          if (!state || !state.has_cover) { coverFor = null; cover = null; }
+          else if (state.track_id !== coverFor) { coverFor = state.track_id; cover = await fetchCover(); }
+          media = { state, cover };
+          if (win) win.webContents.send('island:media', media);
+        }
+      }
+    } catch { /* BB4 restarting or gone: try again shortly */ }
+    setTimeout(connect, 3000);
+  };
+  connect();
+}
+
+ipcMain.handle('island:media-now', () => media);
+
+ipcMain.handle('island:media-control', async (_event, action, positionMs) => {
+  if (!bb4Url) return false;
+  try {
+    const res = await net.fetch(bb4Url + '/api/media/control', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(positionMs == null ? { action } : { action, position_ms: Math.round(positionMs) }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.ok && (await res.json()).ok === true;
+  } catch {
+    return false;
+  }
+});
+
 function registerShortcut() {
   try {
     const ok = globalShortcut.register(config.shortcut, () => win && win.webContents.send('island:shortcut'));
@@ -169,6 +236,7 @@ if (!app.requestSingleInstanceLock()) {
     watchBackend();
     watchCursor();
     watchFullScreen();
+    watchMedia();
     registerShortcut();
   });
   app.on('will-quit', () => globalShortcut.unregisterAll());

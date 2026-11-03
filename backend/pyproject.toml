@@ -25,6 +25,13 @@ tts = [
     "kokoro-onnx>=0.4",
     "piper-tts>=1.2",
 ]
+# What's playing on this PC, for the island (Windows only): pip install -e ".[media]"
+media = [
+    "winrt-runtime>=3; sys_platform == 'win32'",
+    "winrt-Windows.Media.Control>=3; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=3; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=3; sys_platform == 'win32'",
+]
 voice = [
     "faster-whisper>=1.0",
     # av 19 removed an argument faster-whisper 1.2 still passes (found by testing

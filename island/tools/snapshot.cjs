@@ -1,16 +1,22 @@
 // Renders the built island (dist/) off-screen and saves PNGs of its states and moods, to check how
 // it looks without putting it on the screen. Only the island's own page is captured.
-//   npm run build; npx electron tools/snapshot.cjs --out=C:\some\folder
+//   npm run build; npx electron tools/snapshot.cjs --out=C:\some\folder [--music]
+// --music: with a made-up song playing (tools/demo-preload.cjs), for the music views.
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 const out = (process.argv.find(a => a.startsWith('--out=')) || '--out=snapshots').slice(6);
+const music = process.argv.includes('--music');
 require('node:fs').mkdirSync(out, { recursive: true });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
     width: 720, height: 420, show: false, transparent: true, frame: false,
-    webPreferences: { offscreen: true, backgroundThrottling: false },
+    webPreferences: {
+      offscreen: true,
+      backgroundThrottling: false,
+      ...(music ? { preload: path.join(__dirname, 'demo-preload.cjs'), sandbox: false } : {}),
+    },
   });
   await win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   await win.webContents.insertCSS('html { background: #7d93a8 !important; }');
@@ -26,6 +32,7 @@ app.whenReady().then(async () => {
   win.webContents.sendInputEvent({ type: 'mouseDown', x: 360, y: 30, button: 'left', clickCount: 1 });
   win.webContents.sendInputEvent({ type: 'mouseUp', x: 360, y: 30, button: 'left', clickCount: 1 });
   await shot('3-expanded');
+  if (music) return app.quit(); // the moods look the same with music
   for (const mood of ['Happy', 'Love', 'Angry', 'Sad', 'Sleepy', 'Suspicious', 'Surprised', 'Curious']) {
     await js(`[...document.querySelectorAll('.mood')].find(b => b.textContent === '${mood}').click()`);
     await wait(500);

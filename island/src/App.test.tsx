@@ -2,6 +2,7 @@
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Island } from "./App";
+import type { MediaState, MediaUpdate } from "./media";
 import { play } from "./sound";
 
 vi.mock("./sound", async original => ({ ...(await original<typeof import("./sound")>()), play: vi.fn() }));
@@ -25,7 +26,18 @@ const bridge = {
   onFullScreen: (l: Listener<boolean>) => (fullScreenListeners.push(l), () => {}),
   onShortcut: (l: Listener<void>) => (shortcutListeners.push(l), () => {}),
   config: () => ({ shortcut: "Control+Alt+B", keepHidden: false }),
+  onMedia: (l: Listener<MediaUpdate>) => (mediaListeners.push(l), () => {}),
+  mediaNow: async (): Promise<MediaUpdate> => ({ state: null, cover: null }),
+  mediaControl: vi.fn(async () => true),
 };
+const mediaListeners: Listener<MediaUpdate>[] = [];
+const song = (changes: Partial<MediaState> = {}): MediaState => ({
+  app: "Spotify!Spotify", app_name: "Spotify", title: "One More Time", artist: "Daft Punk", album: "Discovery",
+  playing: true, position_ms: 60_000, duration_ms: 320_000, measured_at: Date.now() / 1000,
+  track_id: "t1", has_cover: true, ...changes,
+});
+const playSong = (state: MediaState | null) =>
+  act(() => mediaListeners.forEach(l => l({ state, cover: state ? "data:image/png;base64,AAAA" : null })));
 
 function island() {
   return document.querySelector<HTMLElement>(".island")!;
@@ -79,7 +91,7 @@ describe("Island", () => {
     await open(user);
     await user.click(screen.getByRole("tab", { name: "Music" }));
     expect(screen.getByRole("tab", { name: "Music" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tabpanel")).toHaveTextContent(/lyrics/i);
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(/Nothing is playing/);
   });
 
   it("closes on Escape, on the close button and when it loses focus", async () => {
@@ -145,6 +157,61 @@ describe("Full screen and shortcut", () => {
     await user.hover(island());
     await act(() => new Promise(r => setTimeout(r, 2400)));
     expect(island()).toHaveAttribute("data-mode", "peek");
+  });
+});
+
+describe("Music", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    mediaListeners.length = 0;
+    bridge.mediaControl.mockClear();
+  });
+
+  it("shows the cover on the pill while a song plays, and the song when you hover", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    expect(screen.queryByRole("img", { name: /Cover of/ })).toBeNull();
+    playSong(song());
+    expect(screen.getByRole("img", { name: "Cover of One More Time" })).toBeInTheDocument();
+    await user.hover(island());
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("One More TimeDaft Punk");
+  });
+
+  it("opens straight on the Music page, with the song, its progress and the controls", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    playSong(song());
+    await open(user);
+    expect(screen.getByRole("tab", { name: "Music" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("heading", { name: "One More Time" })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Position in the song" })).toHaveAttribute("aria-valuemax", "320");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("5:20");
+  });
+
+  it("plays, pauses, skips and seeks", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    playSong(song());
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Pause" }));
+    expect(bridge.mediaControl).toHaveBeenLastCalledWith("toggle", undefined);
+    // shown as paused at once, before Spotify confirms
+    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(bridge.mediaControl).toHaveBeenLastCalledWith("next", undefined);
+    screen.getByRole("slider").focus();
+    await user.keyboard("{ArrowRight}");
+    const [action, position] = bridge.mediaControl.mock.calls.at(-1) as unknown as [string, number];
+    expect(action).toBe("seek");
+    expect(position).toBeGreaterThanOrEqual(65_000);
+    expect(position).toBeLessThan(67_000);
+  });
+
+  it("forgets the song when the player closes", () => {
+    render(<Island />);
+    playSong(song());
+    playSong(null);
+    expect(screen.queryByRole("img", { name: /Cover of/ })).toBeNull();
   });
 });
 

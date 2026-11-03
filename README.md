@@ -50,6 +50,11 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
 
 - Its two eyes blink, follow your mouse and show moods (try them on its Home page;
   poke them a few times and they get angry).
+- **Music:** whatever plays on this PC (Spotify, YouTube in a browser, any player)
+  shows on the island with its cover, read from Windows' own media controls: no
+  login, nothing sent anywhere. Hover to see the song, click for the Music page
+  with play/pause, skip and a seek bar. Six bars dance to the sound. The start
+  script installs the small packages this needs (`pip install -e ".[media]"`).
 - When an app is **full screen** on its monitor (a game, a video), the island slides
   away. **Ctrl+Alt+B** brings it down; press again to open it. It slides away again
   2 seconds after you leave it. Change the keys with `BB4_ISLAND_SHORTCUT`, or keep it
@@ -304,6 +309,9 @@ database is created/migrated; an existing database is snapshotted to
 | GET | `/api/voice/status` | is local speech-to-text ready? (never downloads) |
 | POST | `/api/voice/transcribe` | raw audio body (`audio/webm`, `audio/wav`...) -> `{text}` |
 | GET/PUT | `/api/llm/status`, `/api/llm/model` | local model status / choose model |
+| GET | `/api/media`, `/api/media/stream` | what's playing now / live changes (server-sent events) |
+| GET | `/api/media/cover` | the current song's artwork |
+| POST | `/api/media/control` | `{action: play\|pause\|toggle\|next\|previous\|seek, position_ms?}` |
 
 Errors: 404 not found, 409 conflict/busy, 413/415/422 bad audio, 422 invalid
 input, 502/503/504 model or speech-engine problems (`{"detail": "..."}`).

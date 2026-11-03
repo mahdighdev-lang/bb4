@@ -109,6 +109,16 @@ if ($island -and -not ((Test-Path $electron) -and (Test-Path "$root\island\dist\
     }
 }
 
+# The island's music view reads Windows' media controls through small Python packages.
+if ($island) {
+    & $py -c "import winrt.windows.media.control" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Say "Adding what the island needs to see what's playing (first run only)..."
+        & $py -m pip install --quiet -e "$root\backend[media]"
+        if ($LASTEXITCODE -ne 0) { Warn "Couldn't install the media packages; the island won't show music." }
+    }
+}
+
 # 4. Local model server (optional: BB4 works without it, minus the assistant)
 if ($env:BB4_SKIP_OLLAMA) {
     Say "Skipping the Ollama check (BB4_SKIP_OLLAMA is set)."

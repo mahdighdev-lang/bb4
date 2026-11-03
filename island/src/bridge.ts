@@ -1,4 +1,5 @@
 // The calls electron/preload.cjs offers. In a plain browser (npm run dev) or in tests they do nothing.
+import type { MediaAction, MediaUpdate } from "./media";
 
 export interface Point {
   x: number;
@@ -19,6 +20,9 @@ export interface IslandBridge {
   onFullScreen(listener: (on: boolean) => void): () => void;
   onShortcut(listener: () => void): () => void;
   config(): IslandConfig;
+  onMedia(listener: (update: MediaUpdate) => void): () => void;
+  mediaNow(): Promise<MediaUpdate>;
+  mediaControl(action: MediaAction, positionMs?: number): Promise<boolean>;
 }
 
 declare global {
@@ -34,6 +38,9 @@ const offline: IslandBridge = {
   onFullScreen: () => () => {},
   onShortcut: () => () => {},
   config: () => ({ shortcut: "Control+Alt+B", keepHidden: false }),
+  onMedia: () => () => {},
+  mediaNow: async () => ({ state: null, cover: null }),
+  mediaControl: async () => false,
 };
 
 export function bridge(): IslandBridge {

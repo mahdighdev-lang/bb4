@@ -296,6 +296,179 @@ button {
   font-size: 12px;
 }
 
+/* ---------- Music (Music.tsx) ---------- */
+.pill-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cover {
+  flex: none;
+  object-fit: cover;
+  background: var(--raised);
+}
+
+.cover.empty {
+  display: grid;
+  place-items: center;
+  color: hsl(var(--hue) 70% 70%);
+  background: linear-gradient(135deg, hsl(var(--hue) 45% 22%), hsl(calc(var(--hue) + 60) 45% 14%));
+}
+
+.song-text {
+  min-width: 0;
+}
+
+.song-text .title,
+.song-text .sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.music {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  height: 100%;
+}
+
+.music .track {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.music .from {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.music .song {
+  margin: 4px 0 2px;
+  font-size: 19px;
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.music .artist {
+  margin: 0;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.progress {
+  margin-top: 16px;
+}
+
+.track-bar {
+  position: relative;
+  height: 5px;
+  border-radius: 3px;
+  background: #34343a;
+  cursor: pointer;
+}
+
+.track-bar::before {
+  /* a taller invisible area, easier to hit */
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+
+.track-bar .fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: hsl(var(--hue) 92% 66%);
+  transition: width 500ms linear;
+}
+
+.track-bar .knob {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--text);
+  translate: -50% -50%;
+  scale: 0;
+  transition: scale 140ms, left 500ms linear;
+}
+
+.track-bar:hover .knob,
+.track-bar:focus-visible .knob {
+  scale: 1;
+}
+
+.times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 10px;
+}
+
+.controls button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--text);
+  transition: background-color 140ms, transform 140ms;
+}
+
+.controls button:hover {
+  background: var(--hover);
+}
+
+.controls button:active {
+  transform: scale(0.92);
+}
+
+.controls .play {
+  width: 46px;
+  height: 46px;
+  background: var(--text);
+  color: var(--island);
+}
+
+.controls .play:hover {
+  background: #fff;
+}
+
+.empty-music h1 {
+  margin: 0 0 6px;
+}
+
+.empty-music {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.empty-music p {
+  color: var(--muted);
+}
+
 /* ---------- Equalizer (Equalizer.tsx): six bars, the eyes' colour ---------- */
 .eq {
   display: inline-flex;
