@@ -227,20 +227,24 @@ export function Island() {
     bridge().setInteractive(false);
   }, [state.mode]);
 
-  // Full screen and "keep hidden" conceal the island; the shortcut calls it back.
+  // An app in full screen (or maximized, or always: Settings → "Hide the island", or
+  // BB4_ISLAND_KEEP_HIDDEN) conceals the island; the shortcut calls it back.
+  const covered = useRef(false); // what Electron last said about the app in front
+  const hideMode = bridge().config().keepHidden ? "always" : look.hide;
+  const hideRef = useRef(hideMode);
+  hideRef.current = hideMode;
   useEffect(() => {
-    const keepHidden = bridge().config().keepHidden;
-    if (keepHidden) dispatch({ type: "conceal" });
+    const apply = () => dispatch({ type: hideRef.current === "always" || covered.current ? "conceal" : "reveal" });
+    bridge().setHideMaximized(hideMode === "maximized");
+    apply();
     const offFull = bridge().onFullScreen(on => {
-      if (on) dispatch({ type: "conceal" });
-      else if (!keepHidden) dispatch({ type: "reveal" });
+      covered.current = on;
+      apply();
     });
-    const offShortcut = bridge().onShortcut(() => dispatch({ type: "shortcut" }));
-    return () => {
-      offFull();
-      offShortcut();
-    };
-  }, []);
+    return offFull;
+  }, [hideMode]);
+
+  useEffect(() => bridge().onShortcut(() => dispatch({ type: "shortcut" })), []);
 
   // ...and once you leave it alone for 2 s, it slides away again.
   const stateRef = useRef(state);

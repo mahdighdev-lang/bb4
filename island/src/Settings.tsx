@@ -2,7 +2,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 import type { EyesControl } from "./Eyes";
 import type { HomeData } from "./homeData";
-import { type GlassTint, type Look, setLook } from "./look";
+import { bridge, shortcutLabel } from "./bridge";
+import { type GlassTint, type HideMode, type Look, setLook } from "./look";
 import { MOODS, MOOD_LABELS } from "./mood";
 import { onSoundSettings, play, setSoundSettings, soundSettings } from "./sound";
 
@@ -46,24 +47,57 @@ function SoundControls() {
   );
 }
 
-const TINTS: [GlassTint, string][] = [["wallpaper", "Wallpaper"], ["accent", "Windows accent"], ["none", "Neutral"]];
+const TINTS: [GlassTint, string][] = [
+  ["wallpaper", "Wallpaper"], ["app", "App behind"], ["accent", "Windows accent"], ["none", "Neutral"],
+];
 
 function LookControls({ look }: { look: Look }) {
   return (
-    <div className="row" role="group" aria-label="Look">
-      <button className="mood" aria-pressed={look.look === "solid"} onClick={() => setLook({ look: "solid" })}>Solid</button>
-      <button className="mood" aria-pressed={look.look === "glass"} onClick={() => setLook({ look: "glass" })}>Glass</button>
-      {look.look === "glass" && (
-        <>
-          <span className="preview-label">Tint:</span>
-          {TINTS.map(([tint, label]) => (
-            <button key={tint} className="mood" aria-pressed={look.tint === tint} onClick={() => setLook({ tint })}>
-              {label}
-            </button>
-          ))}
-        </>
+    <>
+      <div className="row" role="group" aria-label="Look">
+        <button className="mood" aria-pressed={look.look === "solid"} onClick={() => setLook({ look: "solid" })}>Solid</button>
+        <button className="mood" aria-pressed={look.look === "glass"} onClick={() => setLook({ look: "glass" })}>Glass</button>
+        {look.look === "glass" && (
+          <>
+            <span className="preview-label">Glass shows:</span>
+            {TINTS.map(([tint, label]) => (
+              <button key={tint} className="mood" aria-pressed={look.tint === tint} onClick={() => setLook({ tint })}>
+                {label}
+              </button>
+            ))}
+          </>
+        )}
+      </div>
+      {look.look === "glass" && look.tint === "app" && (
+        <p className="note">
+          Takes a small picture of the app under the island when you switch apps and every 15 seconds,
+          blurs it, and keeps it in memory only. Nothing is saved or sent.
+        </p>
       )}
-    </div>
+    </>
+  );
+}
+
+const HIDES: [HideMode, string][] = [
+  ["fullscreen", "Over full-screen apps"], ["maximized", "Also over maximized windows"], ["always", "Always"],
+];
+
+function HideControls({ look }: { look: Look }) {
+  const keys = shortcutLabel(bridge().config().shortcut);
+  return (
+    <>
+      <div className="row" role="group" aria-label="Hide the island">
+        {HIDES.map(([hide, label]) => (
+          <button key={hide} className="mood" aria-pressed={look.hide === hide} onClick={() => setLook({ hide })}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="note">
+        While hidden, <kbd>{keys}</kbd> brings the island down; press it again to open it. It slides away
+        2 seconds after you leave it.
+      </p>
+    </>
   );
 }
 
@@ -133,6 +167,8 @@ export function SettingsPage({ home, look, eyes }: { home: HomeData; look: Look;
       />
       <h2>Look</h2>
       <LookControls look={look} />
+      <h2>Hide the island</h2>
+      <HideControls look={look} />
       <h2>Sounds</h2>
       <SoundControls />
       <h2>Moods</h2>

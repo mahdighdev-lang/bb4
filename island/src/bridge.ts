@@ -12,6 +12,14 @@ export interface ApiResult<T> {
   data?: T | null;
 }
 
+export interface AppBehind {
+  image: string; // data URL
+  x: number;     // where it sits in the island's window, CSS px
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface Usage {
   cpu: number | null; // 0..1; null the first time (nothing to compare with yet)
   memory: number;     // 0..1
@@ -41,6 +49,10 @@ export interface IslandBridge {
   /** BB4's API, only the island's paths (electron/main.cjs). */
   api<T = unknown>(method: "GET" | "PUT", path: string, body?: unknown): Promise<ApiResult<T>>;
   usage(): Promise<Usage>;
+  /** The part of the app in front under the island's window (for "App behind" glass). */
+  appBehind(): Promise<AppBehind | null>;
+  onFrontChanged(listener: () => void): () => void;
+  setHideMaximized(on: boolean): void;
   accentColor(): Promise<string | null>;
 }
 
@@ -64,6 +76,9 @@ const offline: IslandBridge = {
   wallpaper: async () => null,
   api: async () => ({ ok: false, status: 0 }),
   usage: async () => ({ cpu: null, memory: 0, memoryTotal: 0 }),
+  appBehind: async () => null,
+  onFrontChanged: () => () => {},
+  setHideMaximized() {},
   accentColor: async () => null,
 };
 

@@ -66,10 +66,11 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
 - **Look** (Settings): **Solid** black with soft gradients that take the
   album cover's colour, or **Glass** (Mica-style, like Windows 11's own apps): your
   wallpaper where the island sits, blurred and darkened, tinted by the wallpaper,
-  your Windows accent colour, or neutral. It shows the wallpaper, not the windows
-  behind the island (Windows' live blur turns Electron's transparent window into an
-  opaque box).
-- When an app is **full screen** on its monitor (a game, a video), the island slides
+  your Windows accent colour, or neutral. **App behind** shows the app in front
+  instead: a small picture of the part under the island, taken when you switch apps
+  and every 15 seconds, blurred, kept in memory only.
+- When an app is **full screen** on its monitor (a game, a video; or, if you choose
+  in Settings → *Hide the island*, also a maximized window, or always), the island slides
   away. **Ctrl+Alt+B** brings it down; press again to open it. It slides away again
   2 seconds after you leave it. Change the keys with `BB4_ISLAND_SHORTCUT`, or keep it
   hidden all the time with `BB4_ISLAND_KEEP_HIDDEN=on` (both in `.env`).

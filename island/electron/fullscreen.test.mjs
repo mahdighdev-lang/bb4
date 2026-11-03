@@ -31,6 +31,14 @@ describe("full screen", () => {
     expect(isFullScreen({ ...base, className: "Shell_TrayWnd" })).toBe(false);
   });
 
+  it("also counts a maximized window, when asked to", () => {
+    const maximized = { ...base, style: 0x16cf0000, zoomed: true, windowRect: { left: -8, top: -8, right: 1928, bottom: 1040 } };
+    expect(isFullScreen(maximized)).toBe(false);
+    expect(isFullScreen({ ...maximized, hideMaximized: true })).toBe(true);
+    expect(isFullScreen({ ...maximized, hideMaximized: true, className: "Progman" })).toBe(false);
+    expect(isFullScreen({ ...maximized, hideMaximized: true, monitorRect: other, windowRect: other })).toBe(false);
+  });
+
   it("ignores full screen on another monitor", () => {
     expect(isFullScreen({ ...base, windowRect: other, monitorRect: other })).toBe(false);
   });

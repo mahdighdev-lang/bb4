@@ -34,6 +34,9 @@ const bridge = {
   api: vi.fn(async (method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; data?: any }> =>
     homeApi(method, path, body)),
   usage: async () => ({ cpu: 0.23, memory: 0.61, memoryTotal: 16e9 }),
+  appBehind: vi.fn(async () => null),
+  onFrontChanged: () => () => {},
+  setHideMaximized: vi.fn(),
   accentColor: async () => null,
 };
 const mediaListeners: Listener<MediaUpdate>[] = [];
@@ -198,6 +201,26 @@ describe("Full screen and shortcut", () => {
 
     act(() => fullScreenListeners.forEach(l => l(false)));
     expect(island()).toHaveAttribute("data-mode", "rest");
+  });
+
+  it("can also hide over maximized windows, or always, from Settings", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(screen.getByText("Ctrl+Alt+B")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Also over maximized windows" }));
+    expect(bridge.setHideMaximized).toHaveBeenLastCalledWith(true);
+    await user.click(screen.getByRole("button", { name: "Always" }));
+    expect(island()).toHaveAttribute("data-mode", "hidden");
+    act(() => shortcutListeners.forEach(l => l()));
+    expect(island()).toHaveAttribute("data-mode", "peek");
+    await user.hover(island());
+    await user.click(screen.getByRole("button", { name: "Open BB4 Island" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Over full-screen apps" }));
+    expect(bridge.setHideMaximized).toHaveBeenLastCalledWith(false);
+    expect(island()).not.toHaveAttribute("data-mode", "hidden");
   });
 
   it("stays while the pointer is on it", async () => {

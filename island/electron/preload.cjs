@@ -28,6 +28,12 @@ contextBridge.exposeInMainWorld('bb4Island', {
   api: (method, path, body) => ipcRenderer.invoke('island:api', method, path, body),
   /** { cpu: 0..1 or null the first time, memory: 0..1, memoryTotal: bytes }. */
   usage: () => ipcRenderer.invoke('island:usage'),
+  /** The part of the app in front that lies under the island ({ image, x, y, width, height }), or null. */
+  appBehind: () => ipcRenderer.invoke('island:app-behind'),
+  /** Another app came to the front. */
+  onFrontChanged: listener => subscribe('island:front-changed', () => listener()),
+  /** Settings → "Hide the island": also over maximized windows. */
+  setHideMaximized: on => ipcRenderer.send('island:hide-maximized', Boolean(on)),
   /** Windows' accent colour ("#rrggbb"), or null. */
   accentColor: () => ipcRenderer.invoke('island:accent'),
 });

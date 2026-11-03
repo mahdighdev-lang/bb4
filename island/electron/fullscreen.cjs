@@ -16,10 +16,11 @@ const covers = (outer, inner) =>
  * true: hide the island; false: show it; null: don't know / don't change (the island itself is
  * in front, e.g. while you use it, so whatever was decided before still holds).
  */
-function isFullScreen({ own, className, style, windowRect, monitorRect, islandMonitorRect }) {
+function isFullScreen({ own, className, style, windowRect, monitorRect, islandMonitorRect, zoomed = false, hideMaximized = false }) {
   if (own) return null;
   if (SHELL_CLASSES.has(className)) return false;
   if (!sameRect(monitorRect, islandMonitorRect)) return false; // full screen on another monitor
+  if (hideMaximized && zoomed) return true;                     // "also over maximized windows"
   if ((style & WS_CAPTION) === WS_CAPTION) return false;        // a maximized window keeps its title bar
   return covers(windowRect, monitorRect);
 }
@@ -40,6 +41,7 @@ function load() {
       GetMonitorInfoW: user32.func('bool GetMonitorInfoW(intptr hMonitor, _Inout_ BB4_MONITORINFO *info)'),
       GetClassNameW: user32.func('int GetClassNameW(intptr hWnd, void *name, int max)'),
       GetWindowLongPtrW: user32.func('intptr GetWindowLongPtrW(intptr hWnd, int index)'),
+      IsZoomed: user32.func('bool IsZoomed(intptr hWnd)'),
     };
   } catch (error) {
     console.warn('[BB4 Island] full-screen check unavailable:', error.message);
@@ -50,10 +52,10 @@ function load() {
 
 /**
  * Asks Windows about the window in front. `ownHandle`: the island's HWND as a number;
- * `islandMonitorRect`: the island's monitor in physical pixels. Returns isFullScreen()'s answer,
- * or null when it can't tell.
+ * `islandMonitorRect`: the island's monitor in physical pixels. Returns null when it can't tell,
+ * else { hide: isFullScreen()'s answer, hwnd, rect (physical px), own }.
  */
-function probe(ownHandle, islandMonitorRect) {
+function probe(ownHandle, islandMonitorRect, hideMaximized = false) {
   const w = load();
   if (!w) return null;
   const hwnd = w.GetForegroundWindow();
@@ -64,14 +66,18 @@ function probe(ownHandle, islandMonitorRect) {
   if (!w.GetMonitorInfoW(w.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), info)) return null;
   const name = Buffer.alloc(512);
   const length = w.GetClassNameW(hwnd, name, 256);
-  return isFullScreen({
-    own: Number(hwnd) === ownHandle,
-    className: name.toString('utf16le', 0, length * 2),
-    style: Number(w.GetWindowLongPtrW(hwnd, GWL_STYLE)),
-    windowRect,
-    monitorRect: info.rcMonitor,
-    islandMonitorRect,
-  });
+  const own = Number(hwnd) === ownHandle;
+  const className = name.toString('utf16le', 0, length * 2);
+  return {
+    hwnd: Number(hwnd),
+    rect: windowRect,
+    own,
+    shell: SHELL_CLASSES.has(className),
+    hide: isFullScreen({
+      own, className, style: Number(w.GetWindowLongPtrW(hwnd, GWL_STYLE)), windowRect,
+      monitorRect: info.rcMonitor, islandMonitorRect, zoomed: w.IsZoomed(hwnd), hideMaximized,
+    }),
+  };
 }
 
 module.exports = { isFullScreen, probe };

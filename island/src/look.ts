@@ -1,23 +1,33 @@
-// How the island looks: solid black, or glass (Mica-style: your wallpaper under the island,
-// blurred and tinted). Remembered on this PC.
+// How the island looks: solid black, or glass (Mica-style: what's under the island, blurred and
+// tinted), and when it hides. Remembered on this PC.
 import { useEffect, useState } from "react";
-import { bridge } from "./bridge";
+import { type AppBehind, bridge } from "./bridge";
 import { type Rgb, gentle, mainColor } from "./tint";
 
 export type LookName = "solid" | "glass";
-export type GlassTint = "wallpaper" | "accent" | "none";
+/** wallpaper: the wallpaper under the island; app: the app in front, under the island;
+ *  accent: Windows' accent colour over the wallpaper; none: the wallpaper, untinted. */
+export type GlassTint = "wallpaper" | "app" | "accent" | "none";
+/** When the island stays out of sight until the shortcut: over full-screen apps, also over
+ *  maximized windows, or always. */
+export type HideMode = "fullscreen" | "maximized" | "always";
 
 export interface Look {
   look: LookName;
   tint: GlassTint;
+  hide: HideMode;
 }
 
 const KEY = "bb4-island-look";
-let current: Look = { look: "solid", tint: "wallpaper" };
+let current: Look = { look: "solid", tint: "wallpaper", hide: "fullscreen" };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
-  if (saved && ["solid", "glass"].includes(saved.look) && ["wallpaper", "accent", "none"].includes(saved.tint)) {
-    current = saved;
+  if (saved && typeof saved === "object") {
+    current = {
+      look: ["solid", "glass"].includes(saved.look) ? saved.look : current.look,
+      tint: ["wallpaper", "app", "accent", "none"].includes(saved.tint) ? saved.tint : current.tint,
+      hide: ["fullscreen", "maximized", "always"].includes(saved.hide) ? saved.hide : current.hide,
+    };
   }
 } catch {
   /* defaults */
@@ -77,33 +87,59 @@ function blurred(img: HTMLImageElement): string | null {
   return canvas.toDataURL("image/jpeg", 0.85);
 }
 
+/** The wallpaper with the app in front laid over it where it covers the island's window. */
+async function withApp(wallpaper: string | null, app: AppBehind | null): Promise<string | null> {
+  if (!app) return wallpaper;
+  const [wall, front] = await Promise.all([wallpaper ? load(wallpaper) : null, load(app.image)]);
+  if (!front) return wallpaper;
+  const canvas = document.createElement("canvas");
+  canvas.width = wall?.width || 800;
+  canvas.height = wall?.height || 420;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return wallpaper;
+  if (wall) ctx.drawImage(wall, 0, 0);
+  else {
+    ctx.fillStyle = "#1a1a1e";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.drawImage(front, app.x, app.y, app.width, app.height);
+  return canvas.toDataURL("image/jpeg", 0.9);
+}
+
 const fromHex = (hex: string): Rgb => ({
   r: parseInt(hex.slice(1, 3), 16), g: parseInt(hex.slice(3, 5), 16), b: parseInt(hex.slice(5, 7), 16),
 });
 
 export interface Glass {
-  backdrop: string | null; // the wallpaper under the window (data URL)
+  backdrop: string | null; // what's under the window (data URL)
   blurred: boolean;        // false: the plain picture, for a moment (the page blurs it meanwhile)
   tint: Rgb | null;
 }
 
-/** While glass: the wallpaper under the island (re-read every 10 minutes, for slideshows) and
- *  the tint: the wallpaper's colour there, Windows' accent colour, or none. */
+const APP_REFRESH_MS = 15_000; // the app's look changes as you use it
+
+/** While glass: what's under the island (the wallpaper, re-read every 10 minutes for slideshows;
+ *  with "app", the app in front over it, again when another app comes to the front and every
+ *  15 s) and the tint: the colour there, Windows' accent colour, or none. */
 export function useGlass(on: boolean, tint: GlassTint): Glass {
   const [glass, setGlass] = useState<Glass>({ backdrop: null, blurred: false, tint: null });
   useEffect(() => {
     if (!on) return;
     let live = true;
+    let first = true;
     const read = async () => {
-      const raw = await bridge().wallpaper();
+      const wallpaper = await bridge().wallpaper();
+      const raw = tint === "app" ? await withApp(wallpaper, await bridge().appBehind()).catch(() => wallpaper) : wallpaper;
       if (!live) return;
-      setGlass(g => ({ ...g, backdrop: raw, blurred: false })); // at once; blur and tint follow
+      // the first time, show the picture at once (the page blurs it); later, swap only when ready
+      if (first) setGlass(g => ({ ...g, backdrop: raw, blurred: false }));
+      first = false;
       const img = raw ? await load(raw) : null;
       let backdrop = raw, done = false, colour: Rgb | null = null;
       try {
         const soft = img ? blurred(img) : null;
         if (soft) [backdrop, done] = [soft, true];
-        if (tint === "wallpaper" && img) colour = colourOf(img);
+        if ((tint === "wallpaper" || tint === "app") && img) colour = colourOf(img);
       } catch {
         /* no canvas: the plain picture (blurred by the page), no tint */
       }
@@ -114,10 +150,12 @@ export function useGlass(on: boolean, tint: GlassTint): Glass {
       if (live) setGlass({ backdrop, blurred: done, tint: colour ? gentle(colour) : null });
     };
     void read();
-    const t = setInterval(() => void read(), 10 * 60_000);
+    const t = setInterval(() => void read(), tint === "app" ? APP_REFRESH_MS : 10 * 60_000);
+    const off = tint === "app" ? bridge().onFrontChanged(() => void read()) : () => {};
     return () => {
       live = false;
       clearInterval(t);
+      off();
     };
   }, [on, tint]);
   return on ? glass : { backdrop: null, blurred: false, tint: null };

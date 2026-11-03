@@ -127,6 +127,16 @@ ipcMain.handle('island:wallpaper', () => {
   return glass.wallpaperBehind(bounds, screen.getDisplayMatching(bounds));
 });
 ipcMain.handle('island:accent', () => glass.accentColor());
+ipcMain.handle('island:app-behind', async () => {
+  if (!win) return null;
+  const physical = screen.dipToScreenRect(win, win.getBounds());
+  const islandRect = { left: physical.x, top: physical.y, right: physical.x + physical.width, bottom: physical.y + physical.height };
+  try {
+    return await glass.appBehind(front, islandRect, screen.getDisplayMatching(win.getBounds()).scaleFactor);
+  } catch {
+    return null;
+  }
+});
 
 ipcMain.on('island:config', event => {
   event.returnValue = config;
@@ -153,20 +163,36 @@ function watchCursor() {
 }
 
 // Twice a second: is something full screen on the island's monitor? Tell the page when it changes.
+// Also tells the page when another app comes to the front (the glass can take its colours), and
+// remembers that app for glass.appBehind().
+let hideMaximized = false;   // Settings → "Hide the island": also over maximized windows
+let lastHidden = false;      // what the page was last told (null: tell it again)
+let front = null;            // { hwnd, rect } of the last app in front that isn't the island
+
 function watchFullScreen() {
-  let last = false;
   setInterval(() => {
     if (!win) return;
     const display = screen.getDisplayMatching(win.getBounds());
     const physical = screen.dipToScreenRect(win, display.bounds);
     const monitor = { left: physical.x, top: physical.y, right: physical.x + physical.width, bottom: physical.y + physical.height };
     const own = Number(win.getNativeWindowHandle().readBigUInt64LE(0));
-    const now = fullscreen.probe(own, monitor);
-    if (now === null || now === last) return;
-    last = now;
-    win.webContents.send('island:fullscreen', now);
+    const now = fullscreen.probe(own, monitor, hideMaximized);
+    if (!now) return;
+    if (!now.own && (!front || front.hwnd !== now.hwnd)) {
+      front = now.shell ? null : { hwnd: now.hwnd, rect: now.rect };
+      win.webContents.send('island:front-changed');
+    }
+    if (now.hide === null || now.hide === lastHidden) return;
+    lastHidden = now.hide;
+    win.webContents.send('island:fullscreen', now.hide);
   }, 500);
 }
+
+ipcMain.on('island:hide-maximized', (event, on) => {
+  if (!win || event.sender !== win.webContents) return;
+  hideMaximized = Boolean(on);
+  lastHidden = null; // send the answer under the new rule on the next check, whatever it is
+});
 
 // The equalizer listens to whatever the PC plays (Windows "loopback" audio). Only the island's own
 // page may ask, it gets no picker, and the sound is only measured in memory, never recorded.

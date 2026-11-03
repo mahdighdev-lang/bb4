@@ -72,6 +72,51 @@ function wallpaperBehind(bounds, display) {
     .toJPEG(82).toString('base64');
 }
 
+/** The overlap of two { left, top, right, bottom } rectangles, or null. */
+function overlap(a, b) {
+  const r = { left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) };
+  return r.right > r.left && r.bottom > r.top ? r : null;
+}
+
+/**
+ * The part of the app in front that lies under the island's window, for "App behind" glass: a
+ * small picture of that one window (Electron's desktopCapturer), cut to the overlap. Only kept in
+ * memory, to be blurred. `front`: { hwnd, rect } in physical pixels (main.cjs);
+ * `islandRect`: the island's window in physical pixels; `scale`: the display's scale factor.
+ * Returns { image (data URL), x, y, width, height } in the window's CSS pixels, or null.
+ */
+async function appBehind(front, islandRect, scale) {
+  if (!front) return null;
+  const { desktopCapturer } = require('electron');
+  const app = front.rect;
+  const shared = overlap(app, islandRect);
+  if (!shared) return null;
+  const width = app.right - app.left, height = app.bottom - app.top;
+  const fit = Math.min(1, 640 / width, 400 / height); // small: it is blurred heavily anyway
+  const sources = await desktopCapturer.getSources({
+    types: ['window'],
+    thumbnailSize: { width: Math.max(1, Math.round(width * fit)), height: Math.max(1, Math.round(height * fit)) },
+  });
+  const source = sources.find(s => s.id.startsWith(`window:${front.hwnd}:`));
+  if (!source || source.thumbnail.isEmpty()) return null;
+  const thumb = source.thumbnail;
+  const size = thumb.getSize();
+  const sx = size.width / width, sy = size.height / height;
+  const crop = {
+    x: Math.round((shared.left - app.left) * sx), y: Math.round((shared.top - app.top) * sy),
+    width: Math.max(1, Math.round((shared.right - shared.left) * sx)), height: Math.max(1, Math.round((shared.bottom - shared.top) * sy)),
+  };
+  const out = { width: (shared.right - shared.left) / scale, height: (shared.bottom - shared.top) / scale };
+  return {
+    image: 'data:image/jpeg;base64,' + thumb.crop(crop)
+      .resize({ width: Math.max(1, Math.round(out.width)), height: Math.max(1, Math.round(out.height)), quality: 'good' })
+      .toJPEG(80).toString('base64'),
+    x: (shared.left - islandRect.left) / scale,
+    y: (shared.top - islandRect.top) / scale,
+    ...out,
+  };
+}
+
 /** Windows' accent colour as "#rrggbb", or null. */
 function accentColor() {
   try {
@@ -81,4 +126,4 @@ function accentColor() {
   }
 }
 
-module.exports = { cropFor, wallpaperBehind, accentColor };
+module.exports = { cropFor, wallpaperBehind, appBehind, overlap, accentColor };
