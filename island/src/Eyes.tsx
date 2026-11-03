@@ -109,7 +109,7 @@ export function useEyes(mode: Mode, watching = false): EyesControl {
   };
 }
 
-export function Eyes({ control, size = "s" }: { control: EyesControl; size?: "s" | "m" }) {
+export function Eyes({ control, size = "s" }: { control: EyesControl; size?: "s" | "m" | "l" }) {
   const id = useId().replace(/:/g, "");
   const ref = useRef<SVGSVGElement>(null);
   const [blink, setBlink] = useState(false);

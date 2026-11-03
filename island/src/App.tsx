@@ -12,6 +12,9 @@ import { ClipboardPage, type NoteControl, NotePage, useClips, useNote } from "./
 import { type FocusControl, useFocus } from "./focus";
 import { FocusPage, PillFocus } from "./FocusPage";
 import type { Clip } from "./bridge";
+import { type ChatControl, useChat } from "./chat";
+import { ChatPage } from "./ChatPage";
+import { type VoiceSettings, useVoiceSettings } from "./voiceSettings";
 import { play, soundForTransition } from "./sound";
 import { PillLyric } from "./Lyrics";
 import { type Media, syncedLines, useMedia } from "./media";
@@ -43,7 +46,14 @@ function useClock(): Date {
 const time = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const date = (d: Date) => d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 
-function Content({ state, now, eyes, audio, media, look, home, timer, clips, note, onOpen, onTab, onClose }: {
+/** Something to tell in a peek: a timer ended, BB4 answered. `tab`: where a click takes you. */
+export interface News {
+  title: string;
+  sub: string;
+  tab?: IslandState["tab"];
+}
+
+function Content({ state, now, eyes, audio, media, look, home, timer, clips, note, chat, voice, news, onOpen, onTab, onClose }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
@@ -54,6 +64,9 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
   timer: FocusControl;
   clips: Clip[];
   note: NoteControl;
+  chat: ChatControl;
+  voice: VoiceSettings;
+  news: News | null;
   onOpen: () => void;
   onTab: (tab: IslandState["tab"]) => void;
   onClose: () => void;
@@ -116,7 +129,9 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
           ) : state.tab === "home" ? (
             <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")} />
           ) : state.tab === "settings" ? (
-            <SettingsPage home={home} look={look} eyes={eyes} />
+            <SettingsPage home={home} look={look} eyes={eyes} voice={voice} />
+          ) : state.tab === "chat" ? (
+            <ChatPage chat={chat} clips={clips} eyes={eyes} readAloud={voice.readAloud} />
           ) : state.tab === "focus" ? (
             <FocusPage timer={timer} />
           ) : state.tab === "clipboard" ? (
@@ -145,7 +160,15 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
       tabIndex={state.mode === "hidden" ? -1 : 0}
     >
       <Eyes control={eyes} size={state.mode === "peek" ? "m" : "s"} />
-      {state.mode === "peek" && song ? (
+      {state.mode === "peek" && news ? (
+        <>
+          <span className="peek-text song-text">
+            <span className="title">{news.title}</span>
+            <span className="sub">{news.sub}</span>
+          </span>
+          <span className="time">{time(now)}</span>
+        </>
+      ) : state.mode === "peek" && song ? (
         <>
           <Cover media={media} size={40} />
           <span className="peek-text song-text">
@@ -159,17 +182,8 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
       ) : state.mode === "peek" ? (
         <>
           <span className="peek-text">
-            {timer.focus.phase === "done" ? (
-              <>
-                <span className="title">Time's up!</span>
-                <span className="sub">Your {Math.round(timer.focus.durationMs / 60_000)} min focus is done</span>
-              </>
-            ) : (
-              <>
-                <span className="title">BB4</span>
-                <span className="sub">Click to open</span>
-              </>
-            )}
+            <span className="title">BB4</span>
+            <span className="sub">Click to open</span>
           </span>
           {audio.playing && <Equalizer meter={audio.meter} size="m" />}
           <span className="peek-time">
@@ -208,11 +222,21 @@ export function Island() {
   const home = useHome(expanded && state.tab === "home");
   const clips = useClips();
   const note = useNote();
-  // When focus time is up: a peek with the news, BB delighted, its chatter.
-  const timer = useFocus(() => {
+  const voice = useVoiceSettings();
+  // News (a timer ended, BB4 answered while you were elsewhere): a peek, BB delighted, its chatter.
+  const [news, setNews] = useState<News | null>(null);
+  const tell = (n: News) => {
+    setNews(n);
     play("done");
     eyes.show("love", 4000);
     dispatch({ type: "nudge" });
+  };
+  const timer = useFocus(() => tell({ title: "Time's up!", sub: "Your focus time is done. Nice work!", tab: "focus" }));
+  const watchingChat = useRef(false);
+  watchingChat.current = expanded && state.tab === "chat";
+  const chat = useChat(answer => {
+    if (watchingChat.current) return;
+    tell({ title: "BB4 answered", sub: answer.content.replace(/\s+/g, " ").slice(0, 80), tab: "chat" });
   });
   useMorph(shapeRef, shapeFor(state.mode, Boolean(media.state?.playing && syncedLines(media))));
 
@@ -282,15 +306,15 @@ export function Island() {
 
   useEffect(() => bridge().onShortcut(() => dispatch({ type: "shortcut" })), []);
 
-  // A peek with news (the timer ended) goes back after 5 s, unless the pointer is on it.
-  const timeUp = timer.focus.phase === "done";
+  // A peek with news goes back after 5 s, unless the pointer is on it; the news is then over.
   useEffect(() => {
-    if (!timeUp) return;
+    if (!news) return;
     const t = setTimeout(() => {
       if (!inside.current) dispatch({ type: "settle" });
+      setNews(null);
     }, 5000);
     return () => clearTimeout(t);
-  }, [timeUp]);
+  }, [news]);
 
   // ...and once you leave it alone for 2 s, it slides away again.
   const stateRef = useRef(state);
@@ -344,8 +368,16 @@ export function Island() {
           timer={timer}
           clips={clips}
           note={note}
-          // with a song showing, clicking the island opens straight on Music
-          onOpen={() => dispatch(media.state ? { type: "selectTab", tab: "music" } : { type: "click" })}
+          chat={chat}
+          voice={voice}
+          news={news}
+          // news opens its page; with a song showing, clicking the island opens straight on Music
+          onOpen={() => {
+            if (news?.tab) {
+              dispatch({ type: "selectTab", tab: news.tab });
+              setNews(null);
+            } else dispatch(media.state ? { type: "selectTab", tab: "music" } : { type: "click" });
+          }}
           onTab={tab => {
             if (tab !== state.tab) play("tick");
             dispatch({ type: "selectTab", tab });

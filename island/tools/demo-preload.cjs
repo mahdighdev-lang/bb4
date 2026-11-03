@@ -61,7 +61,11 @@ contextBridge.exposeInMainWorld('bb4Island', {
   api: async (method, path) => {
     const data = {
       '/api/home/settings': { weather_city: 'Tehran', calendar_set: true, calendar_host: 'calendar.google.com' },
-      '/api/home/weather': { enabled: true, weather: { place: 'Tehran, Iran', temperature: 18.4, summary: 'Partly cloudy', icon: 'partly', is_day: true, high: 21, low: 10 } },
+      // BB4_DEMO_WEATHER=icon:day|night picks the sky (snapshot.cjs --weather=rain:night)
+      '/api/home/weather': (() => {
+        const [icon = 'partly', time = 'day'] = (process.env.BB4_DEMO_WEATHER || '').split(':').filter(Boolean);
+        return { enabled: true, weather: { place: 'Tehran, Iran', temperature: 18.4, summary: icon[0].toUpperCase() + icon.slice(1), icon, is_day: time !== 'night', high: 21, low: 10 } };
+      })(),
       '/api/home/calendar': { enabled: true, events: [
         { title: 'Standup', start: new Date(Date.now() + 2 * 3600e3).toISOString(), end: null, all_day: false, location: '' },
         { title: 'Dentist', start: new Date(Date.now() + 26 * 3600e3).toISOString(), end: null, all_day: false, location: 'Main St 4' },

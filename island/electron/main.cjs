@@ -89,23 +89,70 @@ const API_PATHS = [
   { path: /^\/api\/home\/(settings|weather|calendar|system|note)$/, methods: ['GET', 'PUT'] },
   { path: /^\/api\/home\/pins$/, methods: ['GET', 'POST'] },
   { path: /^\/api\/home\/pins\/\d+$/, methods: ['DELETE'] },
+  // the Chat page: its own conversation, and the voice settings
+  { path: /^\/api\/chats$/, methods: ['POST'] },
+  { path: /^\/api\/chats\/\d+$/, methods: ['GET'] },
+  { path: /^\/api\/chats\/\d+\/messages$/, methods: ['POST'], waitMs: 240000 }, // the local model can take a while
+  { path: /^\/api\/voice\/(status|tts\/status)$/, methods: ['GET'] },
+  { path: /^\/api\/voice\/tts\/voice$/, methods: ['PUT'] },
 ];
+const allowed = (list, method, apiPath) => list.find(a => a.path.test(apiPath) && a.methods.includes(method));
 
 ipcMain.handle('island:api', async (event, method, apiPath, body) => {
   if (!bb4Url || !win || event.sender !== win.webContents) return { ok: false, status: 0 };
-  if (!API_PATHS.some(a => a.path.test(apiPath) && a.methods.includes(method))) return { ok: false, status: 403 };
+  const rule = allowed(API_PATHS, method, apiPath);
+  if (!rule) return { ok: false, status: 403 };
   try {
     const res = await net.fetch(bb4Url + apiPath, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(rule.waitMs ?? 20000),
     });
     return { ok: res.ok, status: res.status, data: res.status === 204 ? null : await res.json().catch(() => null) };
   } catch {
     return { ok: false, status: 0 };
   }
 });
+
+// Voice for the Chat page, with sound in or out instead of JSON: speech to text (your recording
+// in) and text to speech (BB4's voice out). Done by BB4 on this PC.
+const AUDIO_PATHS = [
+  { path: /^\/api\/voice\/transcribe$/, methods: ['POST'], waitMs: 120000 },
+  { path: /^\/api\/voice\/speak$/, methods: ['POST'], waitMs: 60000 },
+];
+
+ipcMain.handle('island:api-audio', async (event, apiPath, payload) => {
+  if (!bb4Url || !win || event.sender !== win.webContents) return { ok: false, status: 0 };
+  const rule = allowed(AUDIO_PATHS, 'POST', apiPath);
+  if (!rule) return { ok: false, status: 403 };
+  try {
+    const sendsAudio = payload && payload.bytes;
+    const res = await net.fetch(bb4Url + apiPath, {
+      method: 'POST',
+      headers: { 'Content-Type': sendsAudio ? String(payload.contentType || 'audio/webm') : 'application/json' },
+      body: sendsAudio ? Buffer.from(payload.bytes) : JSON.stringify(payload?.json ?? {}),
+      signal: AbortSignal.timeout(rule.waitMs),
+    });
+    const type = res.headers.get('content-type') || '';
+    if (type.startsWith('audio/')) {
+      return { ok: res.ok, status: res.status, contentType: type, bytes: new Uint8Array(await res.arrayBuffer()) };
+    }
+    return { ok: res.ok, status: res.status, data: await res.json().catch(() => null) };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+});
+
+// The microphone, for the Chat page's voice: only the island's own page, and only sound.
+function allowMicrophone() {
+  const ours = wc => win && wc === win.webContents;
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const audioOnly = (details.mediaTypes || []).every(t => t === 'audio');
+    callback(ours(wc) && permission === 'media' && audioOnly);
+  });
+  session.defaultSession.setPermissionCheckHandler((wc, permission) => ours(wc) && permission === 'media');
+}
 
 // CPU and memory use for the Home page, from Node's view of Windows. CPU is the share of time
 // the cores were busy since the page last asked.
@@ -441,6 +488,7 @@ if (!app.requestSingleInstanceLock()) {
   app.setName('BB4 Island');
   app.whenReady().then(() => {
     allowLoopbackAudio();
+    allowMicrophone();
     create();
     screen.on('display-metrics-changed', () => win && place());
     screen.on('display-added', () => win && place());

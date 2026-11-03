@@ -1,6 +1,7 @@
 // The Home page: the time and weather, what's playing, this PC, and your next events.
-import type { ReactNode } from "react";
-import { type HomeData, type Weather, dayLabel, percent, timeLabel } from "./homeData";
+import type { CSSProperties, ReactNode } from "react";
+import { type HomeData, dayLabel, percent, timeLabel } from "./homeData";
+import { WeatherArt, skyGlow } from "./WeatherArt";
 import type { Media } from "./media";
 import { Cover } from "./Music";
 
@@ -14,22 +15,6 @@ const line = {
 const icon = (children: ReactNode, size = 18) => (
   <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" {...line}>{children}</svg>
 );
-
-const sun = <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>;
-const moon = <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />;
-const cloud = <path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 11 3.5 3.5 0 0 0 7 18z" />;
-
-function WeatherIcon({ w }: { w: Weather }) {
-  switch (w.icon) {
-    case "clear": return icon(w.is_day ? sun : moon, 30);
-    case "partly": return icon(<><path d="M9 4.5A4 4 0 0 1 15.5 8" />{cloud}</>, 30);
-    case "rain": return icon(<>{cloud}<path d="M9 21l1-2M13 21l1-2" /></>, 30);
-    case "snow": return icon(<>{cloud}<path d="M9 21h.01M13 21h.01M11 20h.01" /></>, 30);
-    case "storm": return icon(<>{cloud}<path d="m12 14-2 4h3l-2 4" /></>, 30);
-    case "fog": return icon(<path d="M4 10h16M6 14h12M8 18h8" />, 30);
-    default: return icon(cloud, 30);
-  }
-}
 
 function Bar({ share, label }: { share: number | null | undefined; label: string }) {
   return (
@@ -57,12 +42,16 @@ export function HomePage({ home, media, now, onMusic, onSettings }: {
   return (
     <div className="home">
       <div className="cards">
-        <section className="card clock-card" aria-label="Time and weather">
+        <section
+          className="card clock-card"
+          aria-label="Time and weather"
+          style={w ? ({ "--sky": skyGlow(w.icon, w.is_day) } as CSSProperties) : undefined}
+        >
           <div className="big-time">{now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
           <div className="muted">{now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</div>
           {w ? (
             <div className="weather">
-              <WeatherIcon w={w} />
+              <WeatherArt icon={w.icon} day={w.is_day} size={46} />
               <div>
                 <div><b>{Math.round(w.temperature)}°</b> {w.summary}</div>
                 <div className="muted small">

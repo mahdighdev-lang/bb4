@@ -6,6 +6,8 @@ import { bridge, shortcutLabel } from "./bridge";
 import { type GlassTint, type HideMode, type Look, setLook } from "./look";
 import { MOODS, MOOD_LABELS } from "./mood";
 import { onSoundSettings, play, setSoundSettings, soundSettings } from "./sound";
+import { type Speaking, speak } from "./voice";
+import type { VoiceSettings } from "./voiceSettings";
 
 function MoodPicker({ eyes }: { eyes: EyesControl }) {
   return (
@@ -140,7 +142,41 @@ function Field({ label, initial, placeholder, help, onSave, secret }: {
   );
 }
 
-export function SettingsPage({ home, look, eyes }: { home: HomeData; look: Look; eyes: EyesControl }) {
+function VoiceControls({ voice }: { voice: VoiceSettings }) {
+  const [sample, setSample] = useState<Speaking | null>(null);
+  if (!voice.available) {
+    return <p className="note">BB4 has no voice installed yet. See "A more natural voice" in BB4's README.</p>;
+  }
+  const hear = () => {
+    sample?.stop();
+    const s = speak("Hi! I'm BB4. This is how I sound.", voice.current ?? undefined);
+    setSample(s);
+    void s.done.then(() => setSample(cur => (cur === s ? null : cur)));
+  };
+  return (
+    <>
+      <div className="row" role="group" aria-label="BB4's voice">
+        {voice.voices.map(v => (
+          <button key={v.id} className="mood" aria-pressed={voice.current === v.id} onClick={() => voice.choose(v.id)}>
+            {v.label}
+          </button>
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="mood" onClick={hear}>{sample ? "Playing…" : "Play a sample"}</button>
+        <button className="mood" aria-pressed={voice.readAloud} onClick={() => voice.setReadAloud(!voice.readAloud)}>
+          Read every answer aloud
+        </button>
+      </div>
+      <p className="note">
+        The same voice as in BB4. Talking with BB4 (the wave button on Chat) always answers out loud
+        {voice.listening ? "." : "; it also needs BB4's speech recognition, which isn't set up yet."}
+      </p>
+    </>
+  );
+}
+
+export function SettingsPage({ home, look, eyes, voice }: { home: HomeData; look: Look; eyes: EyesControl; voice: VoiceSettings }) {
   const s = home.settings;
   return (
     <div className="settings">
@@ -169,6 +205,8 @@ export function SettingsPage({ home, look, eyes }: { home: HomeData; look: Look;
       <LookControls look={look} />
       <h2>Hide the island</h2>
       <HideControls look={look} />
+      <h2>BB4's voice</h2>
+      <VoiceControls voice={voice} />
       <h2>Sounds</h2>
       <SoundControls />
       <h2>Moods</h2>

@@ -63,6 +63,12 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   Bluetooth and your next three events this week. Weather (Open-Meteo, free, no
   key) and events (your calendar's secret iCal address, read-only, kept on this PC)
   are off until you set them under **Settings** (the gear in the open island).
+- **Chat:** ask BB4 without opening the browser (the island's own conversation, "Island",
+  also in BB4's chat list). Quick actions use what you copied last: Explain, Check my
+  spelling, Translate, Summarize. The mic dictates into the box; the wave button starts a
+  **voice conversation**: you speak, BB4 answers out loud in its voice (chosen in
+  Settings), then listens again until you say "stop". Answers that arrive while you're
+  elsewhere peek with "BB4 answered". Speech recognition and voices are BB4's own, on this PC.
 - **Focus:** a timer with scroll wheels and 5/15/25/50 min presets; it keeps running
   with the island closed (a ring and the time left on the pill) and peeks when time is up.
 - **Clipboard:** your last 10 copied texts, in memory only (never saved; copies that

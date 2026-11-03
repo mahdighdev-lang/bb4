@@ -54,6 +54,11 @@ export interface IslandBridge {
   /** BB4's API, only the island's paths (electron/main.cjs). */
   api<T = unknown>(method: "GET" | "PUT" | "POST" | "DELETE", path: string, body?: unknown): Promise<ApiResult<T>>;
   usage(): Promise<Usage>;
+  /** BB4's voice: a recording in (transcribe), or text in and speech out (speak). */
+  apiAudio(
+    path: "/api/voice/transcribe" | "/api/voice/speak",
+    payload: { bytes: Uint8Array; contentType: string } | { json: unknown },
+  ): Promise<ApiResult<unknown> & { contentType?: string; bytes?: Uint8Array }>;
   /** The part of the app in front under the island's window (for "App behind" glass). */
   appBehind(): Promise<AppBehind | null>;
   onFrontChanged(listener: () => void): () => void;
@@ -88,6 +93,7 @@ const offline: IslandBridge = {
   wallpaper: async () => null,
   api: async () => ({ ok: false, status: 0 }),
   usage: async () => ({ cpu: null, memory: 0, memoryTotal: 0 }),
+  apiAudio: async () => ({ ok: false, status: 0 }),
   appBehind: async () => null,
   onFrontChanged: () => () => {},
   onInput: () => () => {},

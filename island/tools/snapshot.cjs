@@ -7,7 +7,9 @@ const path = require('node:path');
 const out = (process.argv.find(a => a.startsWith('--out=')) || '--out=snapshots').slice(6);
 const music = process.argv.includes('--music');
 const glassLook = process.argv.includes('--glass'); // the glass look over a made-up wallpaper
-const demo = music || glassLook;
+const weather = (process.argv.find(a => a.startsWith('--weather=')) || '').slice(10); // e.g. rain:night
+if (weather) process.env.BB4_DEMO_WEATHER = weather;
+const demo = music || glassLook || Boolean(weather);
 require('node:fs').mkdirSync(out, { recursive: true });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -52,7 +54,14 @@ app.whenReady().then(async () => {
   if (demo) { // the other pages with made-up data
     await tab('Home');
     await shot('4-home');
-    for (const name of ['Focus', 'Clipboard', 'Note']) {
+    if (weather) { // just the clock card, larger
+      await wait(1200);
+      const r = await js(`(() => { const b = document.querySelector('.clock-card').getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; })()`);
+      const img = await win.webContents.capturePage({ x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.w), height: Math.ceil(r.h) });
+      require('node:fs').writeFileSync(path.join(out, `weather-${weather.replace(':', '-')}.png`), img.resize({ width: Math.ceil(r.w) * 2, quality: 'good' }).toPNG());
+      return app.quit();
+    }
+    for (const name of ['Chat', 'Focus', 'Clipboard', 'Note']) {
       await tab(name);
       await shot('4-' + name.toLowerCase());
     }

@@ -26,6 +26,9 @@ contextBridge.exposeInMainWorld('bb4Island', {
   wallpaper: () => ipcRenderer.invoke('island:wallpaper'),
   /** BB4's API (GET or PUT, only the island's paths): resolves to { ok, status, data }. */
   api: (method, path, body) => ipcRenderer.invoke('island:api', method, path, body),
+  /** BB4's voice routes: { bytes, contentType } of a recording to transcribe, or { json } to
+   *  speak. Resolves to { ok, status, data } or, for speech, { ok, status, contentType, bytes }. */
+  apiAudio: (path, payload) => ipcRenderer.invoke('island:api-audio', path, payload),
   /** { cpu: 0..1 or null the first time, memory: 0..1, memoryTotal: bytes }. */
   usage: () => ipcRenderer.invoke('island:usage'),
   /** The part of the app in front that lies under the island ({ image, x, y, width, height }), or null. */

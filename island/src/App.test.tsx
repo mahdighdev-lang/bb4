@@ -35,6 +35,7 @@ const bridge = {
   api: vi.fn(async (method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; data?: any }> =>
     homeApi(method, path, body)),
   usage: async () => ({ cpu: 0.23, memory: 0.61, memoryTotal: 16e9 }),
+  apiAudio: vi.fn(async (_path: string, _payload: unknown) => ({ ok: false, status: 0 })),
   appBehind: vi.fn(async () => null),
   onFrontChanged: () => () => {},
   onInput: () => () => {},
@@ -47,6 +48,8 @@ const bridge = {
 };
 const mediaListeners: Listener<MediaUpdate>[] = [];
 
+let chatLog: { id: number; role: string; content: string; created_at: string }[] = [];
+let chatAsked: string[] = [];
 let clipsNow: Clip[] = [];
 let pinsNow: { id: number; text: string; created_at: string }[] = [];
 const clipListeners: Listener<Clip[]>[] = [];
@@ -97,6 +100,20 @@ function homeApi(method: string, path: string, body?: unknown) {
     pinsNow = pinsNow.filter(p => p.id !== id);
     return { ok: true, status: 204, data: null };
   }
+  if (path === "/api/chats" && method === "POST") return ok({ id: 42 });
+  if (/^\/api\/chats\/\d+$/.test(path)) return ok({ messages: chatLog });
+  if (/^\/api\/chats\/\d+\/messages$/.test(path)) {
+    const content = (body as { content: string }).content;
+    chatAsked.push(content);
+    const answer = { id: chatLog.length + 1, role: "assistant", content: `You said: ${content.slice(0, 40)}`, created_at: "" };
+    chatLog.push({ id: chatLog.length + 100, role: "user", content, created_at: "" }, answer);
+    return ok(answer);
+  }
+  if (path === "/api/voice/tts/status") {
+    return ok({ available: true, voices: [{ id: "kokoro:af_heart", label: "Heart" }, { id: "kokoro:bm_george", label: "George" }], current: "kokoro:af_heart" });
+  }
+  if (path === "/api/voice/tts/voice") return ok({});
+  if (path === "/api/voice/status") return ok({ available: true });
   if (path === "/api/home/system") {
     return ok({ wifi: { connected: true, name: "Galaxy S21", signal: 93 }, bluetooth: true });
   }
@@ -511,6 +528,80 @@ describe("Focus, clipboard and note", () => {
     await act(() => new Promise(r => setTimeout(r, 900)));
     expect(homeState.note).toBe("old line and more");
     expect(screen.getByRole("status")).toHaveTextContent("Saved in BB4");
+  });
+});
+
+describe("Chat", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    chatLog = [];
+    chatAsked = [];
+    clipsNow = [];
+    localStorage.removeItem("bb4-island-chat");
+    vi.mocked(play).mockClear();
+  });
+
+  const openChat = async (user: ReturnType<typeof userEvent.setup>) => {
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Chat" }));
+  };
+
+  it("greets with the eyes and quick actions, and answers what you type", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await openChat(user);
+    expect(screen.getByRole("heading", { name: "What can I do for you?" })).toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: /BB4's eyes/ }).length).toBeGreaterThan(1);
+    await user.type(screen.getByRole("textbox", { name: "Ask BB4" }), "hello there{Enter}");
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    expect(screen.getByRole("log", { name: "Conversation" })).toHaveTextContent("You said: hello there");
+    expect(chatAsked).toEqual(["hello there"]);
+  });
+
+  it("works on what you copied last", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await openChat(user);
+    await user.click(screen.getByRole("button", { name: "Summarize" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Copy some text first");
+    act(() => clipListeners.forEach(l => l([{ text: "A long article about owls.", at: Date.now() }])));
+    await user.click(screen.getByRole("button", { name: "Translate" }));
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    expect(chatAsked[0]).toMatch(/^Translate this into English/);
+    expect(chatAsked[0]).toContain("A long article about owls.");
+  });
+
+  it("peeks with the answer when you're not looking at Chat", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await openChat(user);
+    await user.type(screen.getByRole("textbox", { name: "Ask BB4" }), "slow question");
+    // the answer arrives after you closed the island
+    let release: () => void = () => {};
+    const gate = new Promise<void>(r => (release = r));
+    const original = bridge.api.getMockImplementation()!;
+    bridge.api.mockImplementationOnce(async (m, p, b) => (await gate, original(m, p, b)));
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Escape}");
+    await act(async () => release());
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    expect(island()).toHaveAttribute("data-mode", "peek");
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("BB4 answered");
+    expect(played()).toContain("done");
+    await user.click(screen.getByRole("button", { name: "Open BB4 Island" }));
+    expect(screen.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("offers BB4's voices in Settings", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await act(() => new Promise(r => setTimeout(r, 30)));
+    await user.click(screen.getByRole("button", { name: "George" }));
+    expect(bridge.api).toHaveBeenCalledWith("PUT", "/api/voice/tts/voice", { voice: "kokoro:bm_george" });
+    await user.click(screen.getByRole("button", { name: "Read every answer aloud" }));
+    expect(screen.getByRole("button", { name: "Read every answer aloud" })).toHaveAttribute("aria-pressed", "true");
   });
 });
 
