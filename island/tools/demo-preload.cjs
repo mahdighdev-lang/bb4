@@ -14,6 +14,15 @@ const song = {
     track_id: 'demo', has_cover: true,
   },
   cover,
+  lyricsOn: true,
+  lyrics: {
+    kind: 'synced',
+    lines: [
+      { t: 60_000, text: 'Wires hum beneath the city light' },
+      { t: 70_000, text: 'We keep on rolling through the night' },
+      { t: 80_000, text: 'Little lights that blink in time' },
+    ],
+  },
 };
 
 contextBridge.exposeInMainWorld('bb4Island', {

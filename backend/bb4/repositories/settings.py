@@ -25,7 +25,16 @@ _KEYS = {
     # "off", or a model name: the coding model for programming questions.
     "code_model": lambda v: "off" if (v or "").strip().lower() in ("", "off")
     else _validate_model(v),
+    # "on" / "off": look up song lyrics for the island (sends the song's name to lrclib.net).
+    "lyrics": lambda v: _validate_switch(v),
 }
+
+
+def _validate_switch(value: str) -> str:
+    value = (value or "").strip().lower()
+    if value not in ("on", "off"):
+        raise ValidationError("must be 'on' or 'off'")
+    return value
 
 
 def _validate_model(value: str) -> str:

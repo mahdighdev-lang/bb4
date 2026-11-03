@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type MediaState, formatTime, optimistic, positionAt } from "./media";
+import { LYRIC_LEAD_MS, type MediaState, formatTime, lineAt, optimistic, positionAt } from "./media";
 
 const T = 1_800_000_000_000; // ms
 const s: MediaState = {
@@ -27,5 +27,14 @@ describe("media", () => {
     expect(positionAt(paused, T + 60_000)).toBe(13_000);
     expect(optimistic(s, "seek", T, 90_000).position_ms).toBe(90_000);
     expect(optimistic(s, "next", T)).toBe(s);
+  });
+
+  it("finds the line being sung, a moment early", () => {
+    const lines = [{ t: 1000, text: "a" }, { t: 4000, text: "b" }, { t: 9000, text: "c" }];
+    expect(lineAt(lines, 0)).toBe(-1);
+    expect(lineAt(lines, 1000 - LYRIC_LEAD_MS)).toBe(0);
+    expect(lineAt(lines, 5000)).toBe(1);
+    expect(lineAt(lines, 60_000)).toBe(2);
+    expect(lineAt([{ t: null, text: "plain" }], 5000)).toBe(-1);
   });
 });

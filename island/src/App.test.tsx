@@ -29,6 +29,7 @@ const bridge = {
   onMedia: (l: Listener<MediaUpdate>) => (mediaListeners.push(l), () => {}),
   mediaNow: async (): Promise<MediaUpdate> => ({ state: null, cover: null }),
   mediaControl: vi.fn(async () => true),
+  setLyrics: vi.fn(async (on: boolean) => on),
 };
 const mediaListeners: Listener<MediaUpdate>[] = [];
 const song = (changes: Partial<MediaState> = {}): MediaState => ({
@@ -36,8 +37,17 @@ const song = (changes: Partial<MediaState> = {}): MediaState => ({
   playing: true, position_ms: 60_000, duration_ms: 320_000, measured_at: Date.now() / 1000,
   track_id: "t1", has_cover: true, ...changes,
 });
-const playSong = (state: MediaState | null) =>
-  act(() => mediaListeners.forEach(l => l({ state, cover: state ? "data:image/png;base64,AAAA" : null })));
+const playSong = (state: MediaState | null, extra: Partial<MediaUpdate> = {}) =>
+  act(() => mediaListeners.forEach(l => l({ state, cover: state ? "data:image/png;base64,AAAA" : null, ...extra })));
+const LYRICS = {
+  kind: "synced" as const,
+  lines: [
+    { t: 0, text: "One more time" },
+    { t: 59_000, text: "We're gonna celebrate" },
+    { t: 63_000, text: "Oh yeah, all right" },
+    { t: 67_000, text: "" },
+  ],
+};
 
 function island() {
   return document.querySelector<HTMLElement>(".island")!;
@@ -212,6 +222,59 @@ describe("Music", () => {
     playSong(song());
     playSong(null);
     expect(screen.queryByRole("img", { name: /Cover of/ })).toBeNull();
+  });
+});
+
+describe("Lyrics", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    mediaListeners.length = 0;
+    bridge.setLyrics.mockClear();
+  });
+
+  const settle = () => act(() => new Promise(r => setTimeout(r, 1000))); // the spring
+
+  it("show the line being sung on a wider pill", async () => {
+    render(<Island />);
+    playSong(song({ position_ms: 60_000 }), { lyrics: LYRICS, lyricsOn: true });
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("We're gonna celebrate");
+    await settle();
+    expect(island().style.width).toBe("400px");
+  });
+
+  it("show nothing in a pause, and leave the pill narrow when paused or without timed lyrics", async () => {
+    render(<Island />);
+    playSong(song({ position_ms: 68_000 }), { lyrics: LYRICS, lyricsOn: true });
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).not.toHaveTextContent("celebrate");
+    playSong(song({ playing: false }), { lyrics: LYRICS, lyricsOn: true });
+    await settle();
+    expect(island().style.width).toBe("190px");
+    playSong(song(), { lyrics: { kind: "plain", lines: [{ t: null, text: "x" }] }, lyricsOn: true });
+    await settle();
+    expect(island().style.width).toBe("190px");
+  });
+
+  it("show three lines on the Music page", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    playSong(song({ position_ms: 60_000 }), { lyrics: LYRICS, lyricsOn: true });
+    await open(user);
+    const panel = screen.getByRole("tabpanel");
+    expect(panel).toHaveTextContent("One more time");
+    expect(panel).toHaveTextContent("We're gonna celebrate");
+    expect(panel).toHaveTextContent("Oh yeah, all right");
+  });
+
+  it("are off until switched on, and say what that sends", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    playSong(song(), { lyrics: { kind: "off", lines: [] }, lyricsOn: false });
+    await open(user);
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(/sends the song's title, artist, album and length to lrclib\.net/);
+    await user.click(screen.getByRole("button", { name: "Lyrics" }));
+    expect(bridge.setLyrics).toHaveBeenCalledWith(true);
+    expect(screen.getByRole("button", { name: "Lyrics" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Looking for lyrics");
   });
 });
 

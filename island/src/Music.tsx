@@ -1,5 +1,6 @@
 // The Music page and the little cover on the pill.
 import { type KeyboardEvent, type MouseEvent, useEffect, useState } from "react";
+import { LyricsPanel } from "./Lyrics";
 import { type Media, type MediaState, formatTime, positionAt } from "./media";
 
 /** Re-renders every half second while `on` (to move the progress bar). */
@@ -99,6 +100,7 @@ export function MusicPage({ media }: { media: Media }) {
         <span className="from">{s.app_name}</span>
         <h1 className="song" title={s.title}>{s.title || "Unknown title"}</h1>
         <p className="artist" title={s.artist}>{s.artist}</p>
+        <LyricsPanel media={media} />
         <Progress state={s} onSeek={ms => media.control("seek", ms)} />
         <div className="controls">
           <button aria-label="Previous" onClick={() => media.control("previous")}>

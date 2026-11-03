@@ -21,6 +21,14 @@ export const SHAPES: Record<Mode, Shape> = {
   expanded: { width: 680, height: 370, radius: 36, y: 0, opacity: 1 },
 };
 
+/** The resting pill while a song with timed lyrics plays: wide enough for a line, and it keeps
+ *  this width for the whole song so nothing jumps between lines. */
+const WIDE_REST: Shape = { ...SHAPES.rest, width: 400 };
+
+export function shapeFor(mode: Mode, wide = false): Shape {
+  return wide && mode === "rest" ? WIDE_REST : SHAPES[mode];
+}
+
 const KEYS = ["width", "height", "radius", "y", "opacity"] as const;
 type Springs = Record<(typeof KEYS)[number], SpringState>;
 

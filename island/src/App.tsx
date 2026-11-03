@@ -4,9 +4,10 @@ import { bridge } from "./bridge";
 import { Equalizer } from "./Equalizer";
 import { type EyesControl, Eyes, useEyes } from "./Eyes";
 import { MOODS, MOOD_LABELS } from "./mood";
-import { SHAPES, useMorph } from "./morph";
+import { shapeFor, useMorph } from "./morph";
 import { onSoundSettings, play, setSoundSettings, soundForTransition, soundSettings } from "./sound";
-import { type Media, useMedia } from "./media";
+import { PillLyric } from "./Lyrics";
+import { type Media, syncedLines, useMedia } from "./media";
 import { Cover, MusicPage } from "./Music";
 import { type IslandState, TABS, initialState, reduce, shouldAutoHide } from "./state";
 import { TAB_INFO } from "./tabs";
@@ -83,8 +84,9 @@ function Content({ state, now, eyes, audio, media, onOpen, onTab, onClose }: {
   onTab: (tab: IslandState["tab"]) => void;
   onClose: () => void;
 }) {
-  const shape = SHAPES[state.mode];
   const song = media.state;
+  const singing = Boolean(song?.playing && syncedLines(media)); // a line of lyrics on the pill
+  const shape = shapeFor(state.mode, singing);
   // Laid out at the mode's final size, so nothing reflows while the shape springs around it.
   const style = { width: shape.width, height: shape.height };
 
@@ -171,10 +173,13 @@ function Content({ state, now, eyes, audio, media, onOpen, onTab, onClose }: {
           </span>
         </>
       ) : (
-        <span className="pill-end">
-          {song?.playing && <Cover media={media} size={20} />}
-          {audio.playing ? <Equalizer meter={audio.meter} /> : <span className="time">{time(now)}</span>}
-        </span>
+        <>
+          {singing && <PillLyric media={media} />}
+          <span className="pill-end">
+            {song?.playing && <Cover media={media} size={20} />}
+            {audio.playing ? <Equalizer meter={audio.meter} /> : <span className="time">{time(now)}</span>}
+          </span>
+        </>
       )}
     </button>
   );
@@ -187,7 +192,7 @@ export function Island() {
   const eyes = useEyes(state.mode);
   const audio = useAudioLevels(state.mode !== "hidden");
   const media = useMedia();
-  useMorph(shapeRef, SHAPES[state.mode]);
+  useMorph(shapeRef, shapeFor(state.mode, Boolean(media.state?.playing && syncedLines(media))));
 
   const expanded = state.mode === "expanded";
   useEffect(() => {

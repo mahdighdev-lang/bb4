@@ -135,7 +135,7 @@ function allowLoopbackAudio() {
 // What's playing, from BB4 (its backend reads Windows' media controls). The main process holds
 // the one connection, fetches the cover when the song changes and passes both to the page, so
 // the island's page itself never talks to the network.
-let media = { state: null, cover: null };
+let media = { state: null, cover: null, lyrics: null, lyricsOn: false };
 
 async function fetchCover() {
   try {
@@ -148,9 +148,44 @@ async function fetchCover() {
   }
 }
 
+const sendMedia = () => win && win.webContents.send('island:media', media);
+
+// Lyrics for the song showing (when switched on: then BB4 asks lrclib.net once per song). They
+// arrive a moment after the song; `lyrics: null` means "still looking".
+let lyricsFor = null;
+async function fetchLyrics(state) {
+  lyricsFor = state.track_id;
+  const query = new URLSearchParams({ title: state.title, artist: state.artist, album: state.album });
+  if (state.duration_ms) query.set('duration_ms', String(state.duration_ms));
+  let lyrics = { kind: 'error', lines: [] };
+  try {
+    const res = await net.fetch(`${bb4Url}/api/lyrics?${query}`, { signal: AbortSignal.timeout(15000) });
+    if (res.ok) {
+      const body = await res.json();
+      lyrics = { kind: body.kind, lines: body.lines };
+      media.lyricsOn = body.enabled;
+    }
+  } catch { /* shown as "couldn't look them up" */ }
+  if (media.state && media.state.track_id === state.track_id) {
+    media = { ...media, lyrics };
+    sendMedia();
+  }
+}
+
+async function lyricsSwitch(enabled) {
+  const res = await net.fetch(bb4Url + '/api/lyrics/settings', {
+    method: enabled === undefined ? 'GET' : 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: enabled === undefined ? undefined : JSON.stringify({ enabled }),
+    signal: AbortSignal.timeout(5000),
+  });
+  return (await res.json()).enabled === true;
+}
+
 function watchMedia() {
   if (!bb4Url) return;
   let coverFor = null;
+  lyricsSwitch().then(on => { media.lyricsOn = on; sendMedia(); }).catch(() => {});
   const connect = async () => {
     try {
       const res = await net.fetch(bb4Url + '/api/media/stream');
@@ -172,8 +207,12 @@ function watchMedia() {
           let cover = media.cover;
           if (!state || !state.has_cover) { coverFor = null; cover = null; }
           else if (state.track_id !== coverFor) { coverFor = state.track_id; cover = await fetchCover(); }
-          media = { state, cover };
-          if (win) win.webContents.send('island:media', media);
+          const newSong = state && state.track_id !== lyricsFor;
+          const lyrics = !state ? null : newSong ? null : media.lyrics;
+          media = { ...media, state, cover, lyrics };
+          sendMedia();
+          if (!state) lyricsFor = null;
+          else if (newSong) fetchLyrics(state);
         }
       }
     } catch { /* BB4 restarting or gone: try again shortly */ }
@@ -183,6 +222,23 @@ function watchMedia() {
 }
 
 ipcMain.handle('island:media-now', () => media);
+
+ipcMain.handle('island:lyrics-switch', async (_event, enabled) => {
+  if (!bb4Url) return false;
+  try {
+    media.lyricsOn = await lyricsSwitch(Boolean(enabled));
+  } catch {
+    return media.lyricsOn === true;
+  }
+  if (media.state) {
+    media = { ...media, lyrics: null };
+    sendMedia();
+    fetchLyrics(media.state);
+  } else {
+    sendMedia();
+  }
+  return media.lyricsOn;
+});
 
 ipcMain.handle('island:media-control', async (_event, action, positionMs) => {
   if (!bb4Url) return false;

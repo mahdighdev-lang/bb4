@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('bb4Island', {
   mediaNow: () => ipcRenderer.invoke('island:media-now'),
   /** play | pause | toggle | next | previous | seek (with a position in ms). Resolves to true if done. */
   mediaControl: (action, positionMs) => ipcRenderer.invoke('island:media-control', action, positionMs),
+  /** Turns song lyrics on or off (on: BB4 sends each song's name to lrclib.net). Resolves to the new state. */
+  setLyrics: enabled => ipcRenderer.invoke('island:lyrics-switch', enabled),
 });
 
 function subscribe(channel, listener) {

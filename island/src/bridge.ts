@@ -23,6 +23,7 @@ export interface IslandBridge {
   onMedia(listener: (update: MediaUpdate) => void): () => void;
   mediaNow(): Promise<MediaUpdate>;
   mediaControl(action: MediaAction, positionMs?: number): Promise<boolean>;
+  setLyrics(enabled: boolean): Promise<boolean>;
 }
 
 declare global {
@@ -41,6 +42,7 @@ const offline: IslandBridge = {
   onMedia: () => () => {},
   mediaNow: async () => ({ state: null, cover: null }),
   mediaControl: async () => false,
+  setLyrics: async () => false,
 };
 
 export function bridge(): IslandBridge {

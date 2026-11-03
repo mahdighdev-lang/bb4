@@ -19,9 +19,43 @@ export interface MediaState {
   has_cover: boolean;
 }
 
+export interface LyricLine {
+  t: number | null; // ms from the start; null for untimed lyrics
+  text: string;     // "" = a pause between lines
+}
+
+/** synced: timed lines; plain: no times; off: switched off; error: lrclib.net unreachable. */
+export type LyricsKind = "synced" | "plain" | "instrumental" | "none" | "off" | "error";
+
+export interface Lyrics {
+  kind: LyricsKind;
+  lines: LyricLine[];
+}
+
 export interface MediaUpdate {
   state: MediaState | null;
   cover: string | null; // data: URL
+  lyrics?: Lyrics | null; // null while BB4 is still looking
+  lyricsOn?: boolean;
+}
+
+/** A line shows this much before it is sung, so it slides in on time. */
+export const LYRIC_LEAD_MS = 250;
+
+/** Index of the line being sung at `positionMs`, or -1 before the first one. */
+export function lineAt(lines: LyricLine[], positionMs: number): number {
+  let found = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].t;
+    if (t == null || t > positionMs + LYRIC_LEAD_MS) break;
+    found = i;
+  }
+  return found;
+}
+
+/** Timed lyrics to show for this song (only those can follow along). */
+export function syncedLines(update: MediaUpdate): LyricLine[] | null {
+  return update.lyrics?.kind === "synced" && update.lyrics.lines.length ? update.lyrics.lines : null;
 }
 
 /** Where the song is at `nowMs` (ms since 1970): while playing it counts on from the last report. */
@@ -61,6 +95,7 @@ export function optimistic(state: MediaState, action: MediaAction, nowMs: number
 
 export interface Media extends MediaUpdate {
   control(action: MediaAction, positionMs?: number): void;
+  setLyrics(on: boolean): void;
 }
 
 export function useMedia(): Media {
@@ -85,6 +120,10 @@ export function useMedia(): Media {
         current.state ? { ...current, state: optimistic(current.state, action, Date.now(), positionMs) } : current,
       );
       void bridge().mediaControl(action, positionMs);
+    },
+    setLyrics(on) {
+      setUpdate(current => ({ ...current, lyricsOn: on, lyrics: current.state ? null : current.lyrics }));
+      void bridge().setLyrics(on);
     },
   };
 }

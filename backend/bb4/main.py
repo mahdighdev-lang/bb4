@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bb4.api import assistant, chat, folders, items, media, projects, search, voice, web
+from bb4.api import assistant, chat, folders, items, lyrics, media, projects, search, voice, web
 from bb4.config import REPO_ROOT, get_db_path
 from bb4.db import connect, migrate
 from bb4.llm import (
@@ -56,6 +56,7 @@ def create_app(
     code_provider_factory: CodeProviderFactory | None = None,
     media_source=True,
     media_poll_seconds: float = 1.0,
+    lyrics_client=None,
 ) -> FastAPI:
     """`embedder`: True builds the configured local embedding model (if any),
     None/False turns semantic search off, or pass an Embedder (tests).
@@ -127,6 +128,11 @@ def create_app(
 
     app.state.media_source_factory = _media_source_factory
     app.state.media_poll_seconds = media_poll_seconds
+    if lyrics_client is None:
+        from bb4.lyrics import LrclibClient
+
+        lyrics_client = LrclibClient()
+    app.state.lyrics_client = lyrics_client
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
     @app.exception_handler(NotFoundError)
@@ -165,7 +171,7 @@ def create_app(
     def health():
         return {"status": "ok"}
 
-    for module in (projects, items, search, folders, assistant, chat, voice, web, media):
+    for module in (projects, items, search, folders, assistant, chat, voice, web, media, lyrics):
         app.include_router(module.router, prefix="/api")
 
     # Serve the built UI (npm run build) so one process runs everything.

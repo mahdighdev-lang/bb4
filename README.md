@@ -55,6 +55,10 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   login, nothing sent anywhere. Hover to see the song, click for the Music page
   with play/pause, skip and a seek bar. Six bars dance to the sound. The start
   script installs the small packages this needs (`pip install -e ".[media]"`).
+- **Lyrics** (off until you press **Lyrics** on the Music page): the line being sung
+  shows small on the island, and three lines on the Music page. They come from
+  [LRCLIB](https://lrclib.net) (free, no account); only the song's title, artist,
+  album and length are sent, once per song, and kept in the local database.
 - When an app is **full screen** on its monitor (a game, a video), the island slides
   away. **Ctrl+Alt+B** brings it down; press again to open it. It slides away again
   2 seconds after you leave it. Change the keys with `BB4_ISLAND_SHORTCUT`, or keep it
@@ -312,6 +316,8 @@ database is created/migrated; an existing database is snapshotted to
 | GET | `/api/media`, `/api/media/stream` | what's playing now / live changes (server-sent events) |
 | GET | `/api/media/cover` | the current song's artwork |
 | POST | `/api/media/control` | `{action: play\|pause\|toggle\|next\|previous\|seek, position_ms?}` |
+| GET | `/api/lyrics?title=&artist=&album=&duration_ms=` | a song's lyrics (`kind`: synced, plain, instrumental, none, off, error) |
+| GET/PUT | `/api/lyrics/settings` | lyrics on/off (`{enabled}`; off by default) |
 
 Errors: 404 not found, 409 conflict/busy, 413/415/422 bad audio, 422 invalid
 input, 502/503/504 model or speech-engine problems (`{"detail": "..."}`).
