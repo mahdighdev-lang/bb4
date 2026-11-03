@@ -30,9 +30,11 @@ export interface Meter {
   shown: Float32Array; // bar heights on screen, 0..1
   peak: number;        // recent loudest level, so quiet songs still fill the bars
   quietFor: number;    // seconds of (near) silence
+  loudFor: number;     // seconds of sound in a row
+  playing: boolean;    // music (or a video) is on: the bars take the clock's place
 }
 
-export const newMeter = (): Meter => ({ shown: new Float32Array(BANDS), peak: 0, quietFor: 0 });
+export const newMeter = (): Meter => ({ shown: new Float32Array(BANDS), peak: 0, quietFor: 0, loudFor: 0, playing: false });
 
 const ATTACK = 0.035;     // s: bars jump up quickly...
 const RELEASE = 0.22;     // ...and fall back slowly, so they look lively without flickering
@@ -40,9 +42,15 @@ const PEAK_MEMORY = 3;    // s: how long a loud moment keeps the bars from over-
 const MIN_REFERENCE = 0.3;
 const SILENCE = 0.08;
 export const SILENT_AFTER = 1.2; // s of silence before the bars give way to the clock
+export const PLAYING_AFTER = 0.6; // s of sound before they take the clock's place: a click or a
+                                  // notification isn't music
 
-/** Moves the bars one frame (`dt` seconds) towards `raw` band levels. Changes `meter` in place. */
-export function stepMeter(meter: Meter, raw: Float32Array, dt: number): void {
+/**
+ * Moves the bars one frame (`dt` seconds) towards `raw` band levels. Changes `meter` in place.
+ * `ownSound`: the island is making a sound itself right now (its chirps reach the PC's output
+ * too); the bars still move, but it doesn't count as music starting.
+ */
+export function stepMeter(meter: Meter, raw: Float32Array, dt: number, ownSound = false): void {
   let loudest = 0;
   for (let i = 0; i < raw.length; i++) loudest = Math.max(loudest, raw[i]);
   meter.peak = Math.max(loudest, meter.peak * Math.exp(-dt / PEAK_MEMORY));
@@ -52,7 +60,11 @@ export function stepMeter(meter: Meter, raw: Float32Array, dt: number): void {
     const k = 1 - Math.exp(-dt / (target > meter.shown[i] ? ATTACK : RELEASE));
     meter.shown[i] += (target - meter.shown[i]) * k;
   }
-  meter.quietFor = loudest < SILENCE ? meter.quietFor + dt : 0;
+  const loud = loudest >= SILENCE;
+  meter.quietFor = loud ? 0 : meter.quietFor + dt;
+  meter.loudFor = loud && !ownSound ? meter.loudFor + dt : ownSound ? meter.loudFor : 0;
+  if (!meter.playing && meter.loudFor >= PLAYING_AFTER) meter.playing = true;
+  else if (meter.playing && meter.quietFor >= SILENT_AFTER) meter.playing = false;
 }
 
-export const isPlaying = (meter: Meter): boolean => meter.quietFor < SILENT_AFTER;
+export const isPlaying = (meter: Meter): boolean => meter.playing;

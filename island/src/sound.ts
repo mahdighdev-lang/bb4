@@ -200,6 +200,13 @@ function voice(ac: AudioContext, out: AudioNode, start: number, c: Chirp) {
   }
 }
 
+let soundingUntil = 0;
+
+/** True while one of the island's own sounds is playing (plus a moment for it to fade). */
+export function ownSoundPlaying(now = Date.now()): boolean {
+  return now < soundingUntil;
+}
+
 export function play(name: SoundName): void {
   if (!settings.on) return;
   const now = Date.now();
@@ -210,6 +217,8 @@ export function play(name: SoundName): void {
   if (!ac || !master) return;
   if (ac.state === "suspended") void ac.resume();
   const chirps = name === "done" ? chatter() : SOUNDS[name];
+  const length = Math.max(...chirps.map(c => c.at + c.dur));
+  soundingUntil = Math.max(soundingUntil, Date.now() + length * 1000 + 300);
   const t0 = ac.currentTime + 0.01;
   for (const c of chirps) voice(ac, master, t0 + c.at, c);
 }

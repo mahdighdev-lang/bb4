@@ -57,9 +57,9 @@ export function decideMood({ now, mode, lastMoveAt, pokes, override, watching = 
  *  the cheerful ones, and come more often. */
 export const BUSY_FLOURISHES: readonly Mood[] = ["happy", "curious", "happy", "curious", "love"];
 
-export const SHAKE_WINDOW_MS = 1200;
-const SHAKE_STROKE_PX = 120;   // each swing at least this long
-const SHAKE_TURNS = 4;         // and this many changes of direction
+export const SHAKE_WINDOW_MS = 1500;
+const SHAKE_STROKE_PX = 200;   // each swing at least this long
+const SHAKE_TURNS = 6;         // and this many swings: a real shake, never ordinary mouse use
 
 /**
  * Is the mouse being shaken left and right? `samples`: recent cursor positions (x, time),

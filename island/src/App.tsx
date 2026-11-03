@@ -139,7 +139,9 @@ function Content({ state, now, eyes, audio, media, look, home, onOpen, onTab, on
             <span className="title">{song.title || "Unknown title"}</span>
             <span className="sub">{song.artist || song.app_name}</span>
           </span>
-          {audio.playing ? <Equalizer meter={audio.meter} size="m" /> : <span className="time">{time(now)}</span>}
+          <span className="swap" key={audio.playing ? "bars" : "clock"}>
+            {audio.playing ? <Equalizer meter={audio.meter} size="m" /> : <span className="time">{time(now)}</span>}
+          </span>
         </>
       ) : state.mode === "peek" ? (
         <>
@@ -158,7 +160,10 @@ function Content({ state, now, eyes, audio, media, look, home, onOpen, onTab, on
           {singing && <PillLyric media={media} />}
           <span className="pill-end">
             {song?.playing && <Cover media={media} size={20} />}
-            {audio.playing ? <Equalizer meter={audio.meter} /> : <span className="time">{time(now)}</span>}
+            {/* the clock and the bars trade places with a quick roll */}
+            <span className="swap" key={audio.playing ? "bars" : "clock"}>
+              {audio.playing ? <Equalizer meter={audio.meter} /> : <span className="time">{time(now)}</span>}
+            </span>
           </span>
         </>
       )}

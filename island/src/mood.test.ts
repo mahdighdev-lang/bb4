@@ -54,12 +54,13 @@ describe("busy and dizzy", () => {
   };
 
   it("knows a fast left-right shake", () => {
-    expect(isShaking(shake(300, 5, 40), T)).toBe(true);
+    expect(isShaking(shake(300, 7, 40), T)).toBe(true);
   });
 
-  it("ignores small wiggles, slow back-and-forth and ordinary moves", () => {
-    expect(isShaking(shake(60, 6, 40), T)).toBe(false);   // too small
-    expect(isShaking(shake(300, 5, 200), T)).toBe(false); // too slow: most of it is older than the window
+  it("ignores small wiggles, a few quick swings, slow back-and-forth and ordinary moves", () => {
+    expect(isShaking(shake(120, 8, 40), T)).toBe(false);  // too small
+    expect(isShaking(shake(300, 4, 40), T)).toBe(false);  // only a few swings
+    expect(isShaking(shake(300, 7, 200), T)).toBe(false); // too slow: most of it is older than the window
     expect(isShaking([{ x: 0, t: T - 300 }, { x: 900, t: T - 100 }], T)).toBe(false); // one long move
   });
 });

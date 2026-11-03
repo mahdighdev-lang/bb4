@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BANDS, SILENT_AFTER, bandLevels, isPlaying, newMeter, stepMeter } from "./levels";
+import { BANDS, PLAYING_AFTER, SILENT_AFTER, bandLevels, isPlaying, newMeter, stepMeter } from "./levels";
 
 const RATE = 48000;
 const BINS = 1024;
@@ -31,9 +31,9 @@ describe("bands", () => {
 });
 
 describe("meter", () => {
-  const frames = (meter: ReturnType<typeof newMeter>, raw: number[], seconds: number) => {
+  const frames = (meter: ReturnType<typeof newMeter>, raw: number[], seconds: number, ownSound = false) => {
     const levels = Float32Array.from(raw);
-    for (let t = 0; t < seconds; t += 1 / 60) stepMeter(meter, levels, 1 / 60);
+    for (let t = 0; t < seconds; t += 1 / 60) stepMeter(meter, levels, 1 / 60, ownSound);
   };
 
   it("rises fast and falls slowly", () => {
@@ -56,7 +56,28 @@ describe("meter", () => {
     expect(isPlaying(m)).toBe(true);
     frames(m, [0, 0, 0, 0, 0, 0], SILENT_AFTER + 0.1);
     expect(isPlaying(m)).toBe(false);
-    frames(m, [0.5, 0, 0, 0, 0, 0], 1 / 60);
+    frames(m, [0.5, 0, 0, 0, 0, 0], PLAYING_AFTER + 0.05);
+    expect(isPlaying(m)).toBe(true);
+  });
+
+  it("doesn't count a click or a notification as music", () => {
+    const m = newMeter();
+    frames(m, [0.6, 0.5, 0.4, 0.3, 0.2, 0.1], 0.3);
+    expect(isPlaying(m)).toBe(false);
+    frames(m, [0, 0, 0, 0, 0, 0], 0.5);
+    frames(m, [0.6, 0.5, 0.4, 0.3, 0.2, 0.1], 0.4);
+    expect(isPlaying(m)).toBe(false); // starts counting again after silence
+  });
+
+  it("doesn't count the island's own sounds as music, but the bars still move", () => {
+    const m = newMeter();
+    frames(m, [0.6, 0.5, 0.4, 0.3, 0.2, 0.1], 2, true);
+    expect(isPlaying(m)).toBe(false);
+    expect(m.shown[0]).toBeGreaterThan(0.5);
+    // music that was already playing keeps playing through a chirp
+    frames(m, [0.6, 0.5, 0.4, 0.3, 0.2, 0.1], 1);
+    expect(isPlaying(m)).toBe(true);
+    frames(m, [0.6, 0.5, 0.4, 0.3, 0.2, 0.1], 0.5, true);
     expect(isPlaying(m)).toBe(true);
   });
 });

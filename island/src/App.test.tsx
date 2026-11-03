@@ -554,7 +554,7 @@ describe("Eyes", () => {
     render(<Island />);
     const listeners = bridge.onCursor.mock.calls.map(call => (call as unknown as [(p: { x: number; y: number }) => void])[0]);
     act(() => {
-      for (let i = 0; i < 24; i++) listeners.forEach(l => l({ x: i % 6 < 3 ? 100 + (i % 3) * 120 : 340 - (i % 3) * 120, y: 300 }));
+      for (let i = 0; i < 32; i++) listeners.forEach(l => l({ x: i % 6 < 3 ? 100 + (i % 3) * 150 : 400 - (i % 3) * 150, y: 300 }));
     });
     expect(eyes()).toHaveAttribute("data-mood", "dizzy");
     expect(played()).toContain("dizzy");
