@@ -52,7 +52,13 @@ if (Test-Url "$url/api/health") {
     if (-not $NoBrowser) { Start-Process $url }
     exit 0
 }
-if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+# Try to take the port, the only reliable test: Windows' connection list can show a program that
+# just quit as still listening, and can miss one that listens on another address.
+function Test-PortFree($p) {
+    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $p)
+    try { $listener.Start(); return $true } catch { return $false } finally { $listener.Stop() }
+}
+if (-not (Test-PortFree $Port)) {
     Fail "Port $Port is used by another program. Close it, or run: BB4.bat -Port 8001"
 }
 
