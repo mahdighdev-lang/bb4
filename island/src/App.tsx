@@ -1,5 +1,7 @@
 ﻿import { useEffect, useReducer, useRef, useState } from "react";
+import { type AudioLevels, useAudioLevels } from "./audio";
 import { bridge } from "./bridge";
+import { Equalizer } from "./Equalizer";
 import { type EyesControl, Eyes, useEyes } from "./Eyes";
 import { MOODS, MOOD_LABELS } from "./mood";
 import { SHAPES, useMorph } from "./morph";
@@ -69,10 +71,11 @@ function SoundControls() {
   );
 }
 
-function Content({ state, now, eyes, onOpen, onTab, onClose }: {
+function Content({ state, now, eyes, audio, onOpen, onTab, onClose }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
+  audio: AudioLevels;
   onOpen: () => void;
   onTab: (tab: IslandState["tab"]) => void;
   onClose: () => void;
@@ -104,6 +107,7 @@ function Content({ state, now, eyes, onOpen, onTab, onClose }: {
               </button>
             ))}
           </div>
+          {audio.playing && <Equalizer meter={audio.meter} />}
           <button className="close" aria-label="Close the island" title="Close (Esc)" onClick={onClose}>
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M6 6l12 12M18 6 6 18" />
@@ -141,11 +145,14 @@ function Content({ state, now, eyes, onOpen, onTab, onClose }: {
             <span className="title">BB4</span>
             <span className="sub">Click to open</span>
           </span>
+          {audio.playing && <Equalizer meter={audio.meter} size="m" />}
           <span className="peek-time">
             <span className="time">{time(now)}</span>
             <span className="sub">{date(now)}</span>
           </span>
         </>
+      ) : audio.playing ? (
+        <Equalizer meter={audio.meter} />
       ) : (
         <span className="time">{time(now)}</span>
       )}
@@ -158,6 +165,7 @@ export function Island() {
   const shapeRef = useRef<HTMLDivElement>(null);
   const now = useClock();
   const eyes = useEyes(state.mode);
+  const audio = useAudioLevels(state.mode !== "hidden");
   useMorph(shapeRef, SHAPES[state.mode]);
 
   const expanded = state.mode === "expanded";
@@ -260,6 +268,7 @@ export function Island() {
           state={state}
           now={now}
           eyes={eyes}
+          audio={audio}
           onOpen={() => dispatch({ type: "click" })}
           onTab={tab => {
             if (tab !== state.tab) play("tick");

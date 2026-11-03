@@ -4,7 +4,7 @@
 // The window is created once at the island's largest size and never resized: only the shape
 // drawn inside it changes, so Windows never has to repaint a resizing window mid-animation.
 // Its empty, transparent parts let clicks through to whatever is underneath.
-const { app, BrowserWindow, globalShortcut, ipcMain, net, screen } = require('electron');
+const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, net, screen, session } = require('electron');
 const path = require('node:path');
 const fullscreen = require('./fullscreen.cjs');
 
@@ -120,6 +120,18 @@ function watchFullScreen() {
   }, 500);
 }
 
+// The equalizer listens to whatever the PC plays (Windows "loopback" audio). Only the island's own
+// page may ask, it gets no picker, and the sound is only measured in memory, never recorded.
+// Chromium wants a screen with it; the page stops that video track straight away.
+function allowLoopbackAudio() {
+  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+    if (!win || request.frame !== win.webContents.mainFrame) return callback({});
+    desktopCapturer.getSources({ types: ['screen'] })
+      .then(([screenSource]) => callback(screenSource ? { video: screenSource, audio: 'loopback' } : {}))
+      .catch(() => callback({}));
+  });
+}
+
 function registerShortcut() {
   try {
     const ok = globalShortcut.register(config.shortcut, () => win && win.webContents.send('island:shortcut'));
@@ -149,6 +161,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.setName('BB4 Island');
   app.whenReady().then(() => {
+    allowLoopbackAudio();
     create();
     screen.on('display-metrics-changed', () => win && place());
     screen.on('display-added', () => win && place());

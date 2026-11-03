@@ -296,6 +296,42 @@ button {
   font-size: 12px;
 }
 
+/* ---------- Equalizer (Equalizer.tsx): six bars, the eyes' colour ---------- */
+.eq {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 16px;
+  flex: none;
+  color: hsl(var(--hue) 92% 66%);
+  animation: eq-in 280ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.eq.m {
+  height: 22px;
+  gap: 3px;
+}
+
+.eq .bar {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(0.2);
+  will-change: transform;
+}
+
+.eq.m .bar {
+  width: 3.5px;
+}
+
+@keyframes eq-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
 /* ---------- Eyes (Eyes.tsx) ----------
    Each eye is a rounded capsule inside an SVG mask; the mask's two lids (a rectangle above, an
    ellipse below) slide and tilt per mood. Lengths in the rules below are in the SVG's own units. */

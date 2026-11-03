@@ -5,6 +5,14 @@ import { Island } from "./App";
 import { play } from "./sound";
 
 vi.mock("./sound", async original => ({ ...(await original<typeof import("./sound")>()), play: vi.fn() }));
+
+// the system's sound, as the equalizer hears it
+const audio = vi.hoisted(() => ({ playing: false }));
+vi.mock("./audio", async () => {
+  const { newMeter } = await import("./levels");
+  const meter = { current: newMeter() };
+  return { useAudioLevels: () => ({ meter, playing: audio.playing }) };
+});
 const played = () => vi.mocked(play).mock.calls.map(call => call[0]);
 
 type Listener<T> = (value: T) => void;
@@ -137,6 +145,25 @@ describe("Full screen and shortcut", () => {
     await user.hover(island());
     await act(() => new Promise(r => setTimeout(r, 2400)));
     expect(island()).toHaveAttribute("data-mode", "peek");
+  });
+});
+
+describe("Equalizer", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+  });
+
+  it("replaces the clock on the pill while music plays, and gives it back in silence", () => {
+    audio.playing = true;
+    const { rerender } = render(<Island />);
+    const bars = screen.getByTestId("equalizer");
+    expect(bars.querySelectorAll(".bar")).toHaveLength(6);
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).not.toHaveTextContent(/\d{1,2}:\d{2}/);
+
+    audio.playing = false;
+    rerender(<Island />);
+    expect(screen.queryByTestId("equalizer")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent(/\d{1,2}:\d{2}/);
   });
 });
 
