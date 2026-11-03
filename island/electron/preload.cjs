@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('bb4Island', {
   /** BB4's voice routes: { bytes, contentType } of a recording to transcribe, or { json } to
    *  speak. Resolves to { ok, status, data } or, for speech, { ok, status, contentType, bytes }. */
   apiAudio: (path, payload) => ipcRenderer.invoke('island:api-audio', path, payload),
+  /** sleep | hibernate | restart | shutdown. Resolves to 'ok', 'off' (hibernation is off) or 'failed'. */
+  power: action => ipcRenderer.invoke('island:power', action),
+  /** Start BB4 with Windows: pass true/false to change, nothing to ask. Resolves to { available, on }. */
+  autostart: on => ipcRenderer.invoke('island:autostart', on),
   /** { cpu: 0..1 or null the first time, memory: 0..1, memoryTotal: bytes }. */
   usage: () => ipcRenderer.invoke('island:usage'),
   /** The part of the app in front that lies under the island ({ image, x, y, width, height }), or null. */

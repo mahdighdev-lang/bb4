@@ -115,6 +115,37 @@ ipcMain.handle('island:api', async (event, method, apiPath, body) => {
   }
 });
 
+// Power buttons on the Home page (after BB has said goodbye there). Only these four, only from
+// the island's own page. Hibernate answers "off" when Windows has hibernation switched off.
+const POWER = {
+  sleep: ['powershell.exe', ['-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState("Suspend", $false, $false)']],
+  hibernate: ['shutdown.exe', ['/h']],
+  restart: ['shutdown.exe', ['/r', '/t', '0']],
+  shutdown: ['shutdown.exe', ['/s', '/t', '0']],
+};
+
+ipcMain.handle('island:power', (event, action) => new Promise(resolve => {
+  if (!win || event.sender !== win.webContents || !Object.hasOwn(POWER, action)) return resolve('refused');
+  const [file, args] = POWER[action];
+  require('node:child_process').execFile(file, args, { windowsHide: true, timeout: 15000 }, error => {
+    resolve(!error ? 'ok' : action === 'hibernate' ? 'off' : 'failed');
+  });
+}));
+
+// Start BB4 with Windows (Settings): BB4.exe --background at sign-in, which starts BB4 and the
+// island without opening the browser. Electron writes it under HKCU\...\Run as "BB4".
+const BB4_EXE = path.join(__dirname, '..', '..', 'BB4.exe');
+const loginItem = () => ({ path: BB4_EXE, args: ['--background'], name: 'BB4' });
+
+ipcMain.handle('island:autostart', (event, on) => {
+  const exists = require('node:fs').existsSync(BB4_EXE);
+  if (!exists) return { available: false, on: false };
+  if (typeof on === 'boolean' && win && event.sender === win.webContents) {
+    app.setLoginItemSettings({ ...loginItem(), openAtLogin: on });
+  }
+  return { available: true, on: app.getLoginItemSettings(loginItem()).openAtLogin };
+});
+
 // Voice for the Chat page, with sound in or out instead of JSON: speech to text (your recording
 // in) and text to speech (BB4's voice out). Done by BB4 on this PC.
 const AUDIO_PATHS = [
@@ -468,17 +499,26 @@ function registerShortcut() {
 }
 
 // Started by scripts\start-bb4.ps1. If BB4 goes away (its window was closed), the island follows
-// it instead of staying on screen by itself.
+// it instead of staying on screen by itself. Only BB4 being gone counts: a BB4 busy answering,
+// listening or loading its model can be slow to say hello, and that is no reason to leave.
+const GONE_FOR_MS = 30_000;
+
 function watchBackend() {
   if (!bb4Url) return;
   let seenUp = false;
-  let misses = 0;
+  let goneSince = 0;
   const timer = setInterval(async () => {
     try {
-      const res = await net.fetch(bb4Url + '/api/health', { signal: AbortSignal.timeout(2000) });
-      if (res.ok) { seenUp = true; misses = 0; return; }
-    } catch { /* counted below */ }
-    if (seenUp && ++misses >= 3) { clearInterval(timer); app.quit(); }
+      const res = await net.fetch(bb4Url + '/api/health', { signal: AbortSignal.timeout(8000) });
+      seenUp = seenUp || res.ok;
+      goneSince = 0; // it answered, however slowly: it's there
+      return;
+    } catch (error) {
+      if (error && error.name === 'TimeoutError') { goneSince = 0; return; } // busy, not gone
+    }
+    if (!seenUp) return;
+    goneSince ||= Date.now();
+    if (Date.now() - goneSince >= GONE_FOR_MS) { clearInterval(timer); app.quit(); }
   }, 5000);
 }
 

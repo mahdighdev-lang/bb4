@@ -151,6 +151,75 @@ export function WeatherArt({ icon, day, size = 48 }: { icon: WeatherIcon; day: b
   );
 }
 
+/**
+ * The larger scene for the middle of the clock card: the same sky, with more room to move.
+ * Clouds drift across, a field of stars twinkles at night, rain and snow fall in staggered
+ * streaks. Only transforms and opacity animate (smooth on the GPU), on long eased loops.
+ */
+export function WeatherScene({ icon, day }: { icon: WeatherIcon; day: boolean }) {
+  const id = useId().replace(/:/g, "");
+  const cloudy = icon !== "clear" && icon !== "fog";
+  const dark = icon === "rain" || icon === "storm";
+  const showBody = icon === "clear" || icon === "partly";
+  const stars = !day && (icon === "clear" || icon === "partly");
+  const drops = icon === "rain" || icon === "storm" ? 12 : 0;
+  const flakes = icon === "snow" ? 12 : 0;
+  const falling = drops > 0 || flakes > 0 || icon === "storm"; // the cloud sits higher, smaller
+  return (
+    <svg className={`wx-scene${icon === "storm" ? " storm" : ""}`} viewBox="0 0 200 96" preserveAspectRatio="xMidYMid meet"
+      role="img" aria-label={`${icon}, ${day ? "day" : "night"}`}>
+      <Defs id={id} />
+      {stars && (
+        <g fill="#fff">
+          {[[22, 14, 0], [48, 30, 1.1], [150, 12, 0.5], [176, 34, 1.8], [126, 26, 2.4], [92, 10, 1.4]].map(([x, y, d]) => (
+            <circle key={`${x}`} className="sc-star" cx={x} cy={y} r={1.1} style={{ animationDelay: `${d}s` }} />
+          ))}
+        </g>
+      )}
+      {showBody && (
+        <g transform={icon === "partly" ? "translate(66 4)" : "translate(68 6)"}>
+          {day ? <Sun id={id} x={32} y={34} r={icon === "partly" ? 15 : 18} /> : <Moon id={id} x={32} y={34} r={icon === "partly" ? 15 : 18} />}
+        </g>
+      )}
+      {cloudy && (
+        <>
+          <g className="sc-cloud far"><g transform="translate(10 4) scale(1.3)"><path d={cloudPath} fill={`url(#${id}-cloud-dark)`} opacity="0.55" /></g></g>
+          <g className="sc-cloud near"><g transform={icon === "partly" ? "translate(70 22) scale(1.5)" : falling ? "translate(60 -6) scale(1.5)" : "translate(52 10) scale(1.8)"}>
+            <path d={cloudPath} fill={`url(#${id}-${dark ? "cloud-dark" : "cloud"})`} />
+          </g></g>
+          {icon === "cloudy" && (
+            <g className="sc-cloud far slow"><g transform="translate(118 18) scale(1.2)"><path d={cloudPath} fill={`url(#${id}-cloud)`} opacity="0.85" /></g></g>
+          )}
+        </>
+      )}
+      {drops > 0 && (
+        <g stroke="#9fd0ff" strokeWidth="2.2" strokeLinecap="round" opacity="0.9">
+          {Array.from({ length: drops }, (_, i) => (
+            <line key={i} className="sc-drop" x1={90 + (i % 6) * 10} y1={70} x2={87 + (i % 6) * 10} y2={79}
+              style={{ animationDelay: `${-(i * 0.17) % 1.1}s`, translate: `${i >= 6 ? 6 : 0}px 0` }} />
+          ))}
+        </g>
+      )}
+      {flakes > 0 && (
+        <g fill="#fff">
+          {Array.from({ length: flakes }, (_, i) => (
+            <circle key={i} className="sc-flake" cx={88 + (i % 6) * 10 + (i >= 6 ? 5 : 0)} cy={70} r={2}
+              style={{ animationDelay: `${-(i * 0.43) % 3.2}s` }} />
+          ))}
+        </g>
+      )}
+      {icon === "storm" && <path className="sc-bolt" d="M118 66l-8 13h6l-3 11 12-15h-6l3-9z" fill="#ffd54a" />}
+      {icon === "fog" && (
+        <g stroke="#d6dce6" strokeWidth="5" strokeLinecap="round">
+          <line className="sc-mist" x1="40" y1="30" x2="160" y2="30" />
+          <line className="sc-mist b" x1="56" y1="46" x2="176" y2="46" />
+          <line className="sc-mist c" x1="30" y1="62" x2="140" y2="62" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
 /** A faint glow for the clock card that matches the sky. */
 export function skyGlow(icon: WeatherIcon, day: boolean): string {
   if (!day) return "rgb(70 96 190 / 0.32)";

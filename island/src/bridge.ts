@@ -12,6 +12,8 @@ export interface ApiResult<T> {
   data?: T | null;
 }
 
+export type PowerAction = "sleep" | "hibernate" | "restart" | "shutdown";
+
 export interface Clip {
   text: string;
   at: number; // when it was copied (ms since 1970)
@@ -54,6 +56,8 @@ export interface IslandBridge {
   /** BB4's API, only the island's paths (electron/main.cjs). */
   api<T = unknown>(method: "GET" | "PUT" | "POST" | "DELETE", path: string, body?: unknown): Promise<ApiResult<T>>;
   usage(): Promise<Usage>;
+  power(action: PowerAction): Promise<"ok" | "off" | "failed" | "refused">;
+  autostart(on?: boolean): Promise<{ available: boolean; on: boolean }>;
   /** BB4's voice: a recording in (transcribe), or text in and speech out (speak). */
   apiAudio(
     path: "/api/voice/transcribe" | "/api/voice/speak",
@@ -93,6 +97,8 @@ const offline: IslandBridge = {
   wallpaper: async () => null,
   api: async () => ({ ok: false, status: 0 }),
   usage: async () => ({ cpu: null, memory: 0, memoryTotal: 0 }),
+  power: async () => "refused",
+  autostart: async () => ({ available: false, on: false }),
   apiAudio: async () => ({ ok: false, status: 0 }),
   appBehind: async () => null,
   onFrontChanged: () => () => {},

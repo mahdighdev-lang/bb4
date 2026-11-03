@@ -84,6 +84,26 @@ const HIDES: [HideMode, string][] = [
   ["fullscreen", "Over full-screen apps"], ["maximized", "Also over maximized windows"], ["always", "Always"],
 ];
 
+/** Start BB4 with Windows: BB4 and the island come up at sign-in (no browser), and BB says hello. */
+function StartWithWindows() {
+  const [state, setState] = useState<{ available: boolean; on: boolean } | null>(null);
+  useEffect(() => {
+    void bridge().autostart().then(setState);
+  }, []);
+  if (!state) return null;
+  if (!state.available) return <p className="note">Build BB4.exe first (scripts\build-exe.ps1) to start BB4 with Windows.</p>;
+  return (
+    <>
+      <div className="row">
+        <button className="mood" aria-pressed={state.on} onClick={() => void bridge().autostart(!state.on).then(setState)}>
+          Start BB4 with Windows
+        </button>
+      </div>
+      <p className="note">BB4 and the island start when you sign in, without opening the browser, and BB says hello.</p>
+    </>
+  );
+}
+
 function HideControls({ look }: { look: Look }) {
   const keys = shortcutLabel(bridge().config().shortcut);
   return (
@@ -205,6 +225,8 @@ export function SettingsPage({ home, look, eyes, voice }: { home: HomeData; look
       <LookControls look={look} />
       <h2>Hide the island</h2>
       <HideControls look={look} />
+      <h2>Starting</h2>
+      <StartWithWindows />
       <h2>BB4's voice</h2>
       <VoiceControls voice={voice} />
       <h2>Sounds</h2>

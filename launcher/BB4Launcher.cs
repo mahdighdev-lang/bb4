@@ -18,6 +18,9 @@ internal static class Program
     {
         string root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
         int port = 8000;
+        // --background: started at sign-in (the island's "Start BB4 with Windows"): run BB4 and the
+        // island, but don't open the browser.
+        bool background = Array.IndexOf(args, "--background") >= 0;
         for (int i = 0; i < args.Length - 1; i++)
         {
             int p;
@@ -31,7 +34,7 @@ internal static class Program
         {
             if (!created || Tray.IsUp(url))
             {
-                Tray.OpenBrowser(url);   // already running: just show it
+                if (!background) Tray.OpenBrowser(url);   // already running: just show it
                 return 0;
             }
             string script = Path.Combine(root, "scripts", "start-bb4.ps1");
@@ -44,7 +47,7 @@ internal static class Program
                 return 1;
             }
             Application.EnableVisualStyles();
-            Application.Run(new Tray(root, script, port, url));
+            Application.Run(new Tray(root, script, port, url, background));
             return 0;
         }
     }
@@ -61,10 +64,12 @@ internal sealed class Tray : ApplicationContext
     private volatile bool up;
     private bool opened;
     private bool checking;
+    private readonly bool background;
 
-    public Tray(string root, string script, int port, string url)
+    public Tray(string root, string script, int port, string url, bool background)
     {
         this.url = url;
+        this.background = background;
 
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Items.Add("Open BB4", null, delegate { OpenBrowser(url); });
@@ -103,7 +108,8 @@ internal sealed class Tray : ApplicationContext
         server.BeginOutputReadLine();
         server.BeginErrorReadLine();
 
-        icon.ShowBalloonTip(3000, "BB4", "Starting BB4. The first start can take a moment.", ToolTipIcon.Info);
+        if (!background)
+            icon.ShowBalloonTip(3000, "BB4", "Starting BB4. The first start can take a moment.", ToolTipIcon.Info);
 
         timer.Interval = 700;
         timer.Tick += delegate { Poll(); };
@@ -153,9 +159,12 @@ internal sealed class Tray : ApplicationContext
             {
                 opened = true;
                 icon.Text = "BB4 is running";
-                icon.ShowBalloonTip(2500, "BB4 is ready", "Right-click this icon to open or quit.",
-                                    ToolTipIcon.Info);
-                OpenBrowser(url);
+                if (!background)   // at sign-in the island says hello instead
+                {
+                    icon.ShowBalloonTip(2500, "BB4 is ready", "Right-click this icon to open or quit.",
+                                        ToolTipIcon.Info);
+                    OpenBrowser(url);
+                }
             }
             return;
         }

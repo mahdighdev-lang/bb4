@@ -11,11 +11,13 @@ import { SettingsPage } from "./Settings";
 import { ClipboardPage, type NoteControl, NotePage, useClips, useNote } from "./ClipNote";
 import { type FocusControl, useFocus } from "./focus";
 import { FocusPage, PillFocus } from "./FocusPage";
-import type { Clip } from "./bridge";
+import type { Clip, PowerAction } from "./bridge";
+import { GOODBYE_MAX_MS, GOODBYE_MS, type Line, POWER_LABELS, goodbye, hello, spoken } from "./greetings";
+import { speak } from "./voice";
 import { type ChatControl, useChat } from "./chat";
 import { ChatPage } from "./ChatPage";
 import { type VoiceSettings, useVoiceSettings } from "./voiceSettings";
-import { play, soundForTransition } from "./sound";
+import { play, soundForTransition, soundSettings } from "./sound";
 import { PillLyric } from "./Lyrics";
 import { type Media, syncedLines, useMedia } from "./media";
 import { Cover, MusicPage } from "./Music";
@@ -53,7 +55,7 @@ export interface News {
   tab?: IslandState["tab"];
 }
 
-function Content({ state, now, eyes, audio, media, look, home, timer, clips, note, chat, voice, news, onOpen, onTab, onClose }: {
+function Content({ state, now, eyes, audio, media, look, home, timer, clips, note, chat, voice, news, onOpen, onTab, onClose, onPower }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
@@ -67,6 +69,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
   chat: ChatControl;
   voice: VoiceSettings;
   news: News | null;
+  onPower: (action: PowerAction) => void;
   onOpen: () => void;
   onTab: (tab: IslandState["tab"]) => void;
   onClose: () => void;
@@ -127,7 +130,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
           {state.tab === "music" ? (
             <MusicPage media={media} />
           ) : state.tab === "home" ? (
-            <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")} />
+            <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")} onPower={onPower} />
           ) : state.tab === "settings" ? (
             <SettingsPage home={home} look={look} eyes={eyes} voice={voice} />
           ) : state.tab === "chat" ? (
@@ -232,6 +235,46 @@ export function Island() {
     dispatch({ type: "nudge" });
   };
   const timer = useFocus(() => tell({ title: "Time's up!", sub: "Your focus time is done. Nice work!", tab: "focus" }));
+
+  // BB says it out loud too, in BB4's voice, when sounds are on and a voice is installed.
+  const hasVoice = useRef(false);
+  hasVoice.current = voice.available;
+  const sayAloud = (line: Line): Promise<void> =>
+    hasVoice.current && soundSettings().on ? speak(spoken(line)).done.catch(() => {}) : Promise.resolve();
+
+  // Hello when the island starts (with BB4, at sign-in too): a peek with a warm greeting.
+  const greeted = useRef(false);
+  useEffect(() => {
+    if (greeted.current) return;
+    greeted.current = true;
+    const t = setTimeout(() => {
+      const line = hello(new Date());
+      setNews({ ...line, tab: "chat" });
+      eyes.show("happy", 4000);
+      play("wake");
+      dispatch({ type: "nudge" });
+      void sayAloud(line);
+    }, 1800);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Goodbye before the PC sleeps, hibernates, restarts or shuts down: a peek, BB's love eyes,
+  // the words out loud, then (after at least 2 s) the power action itself.
+  const farewell = async (action: PowerAction) => {
+    const line = goodbye(action);
+    dispatch({ type: "escape" });
+    setNews(line);
+    eyes.show("love", 6000);
+    play("love");
+    dispatch({ type: "nudge" });
+    await Promise.race([
+      Promise.all([sayAloud(line), new Promise(r => setTimeout(r, GOODBYE_MS))]),
+      new Promise(r => setTimeout(r, GOODBYE_MAX_MS)),
+    ]);
+    const result = await bridge().power(action);
+    if (result === "off") setNews({ title: "Hibernate is off", sub: "Windows has hibernation switched off on this PC." });
+    else if (result !== "ok") setNews({ title: "That didn't work", sub: `Windows didn't ${POWER_LABELS[action].toLowerCase()}.` });
+  };
   const watchingChat = useRef(false);
   watchingChat.current = expanded && state.tab === "chat";
   const chat = useChat(answer => {
@@ -371,6 +414,7 @@ export function Island() {
           chat={chat}
           voice={voice}
           news={news}
+          onPower={a => void farewell(a)}
           // news opens its page; with a song showing, clicking the island opens straight on Music
           onOpen={() => {
             if (news?.tab) {

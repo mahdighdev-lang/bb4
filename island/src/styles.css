@@ -944,6 +944,156 @@ kbd {
   50% { translate: 3px 0; opacity: 0.6; }
 }
 
+/* the larger scene in the middle of the clock card */
+.wx-scene {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 6px 12px rgb(0 0 0 / 0.25));
+}
+
+.wx-scene * {
+  will-change: transform, opacity;
+}
+
+.sc-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wx-twinkle 3.6s ease-in-out infinite;
+}
+
+.sc-cloud.near {
+  animation: sc-drift 14s ease-in-out infinite;
+}
+
+.sc-cloud.far {
+  animation: sc-drift 22s ease-in-out infinite reverse;
+}
+
+.sc-cloud.far.slow {
+  animation-duration: 28s;
+}
+
+.sc-drop {
+  animation: sc-fall 1.1s linear infinite;
+}
+
+.sc-flake {
+  animation: sc-snow 3.2s linear infinite;
+}
+
+.sc-bolt {
+  opacity: 0;
+  animation: wx-flash 7s ease-out infinite;
+}
+
+.wx-scene.storm .sc-cloud.near {
+  animation: sc-drift 14s ease-in-out infinite, sc-lit 7s ease-out infinite;
+}
+
+.sc-mist {
+  opacity: 0.75;
+  animation: sc-mist 12s ease-in-out infinite;
+}
+
+.sc-mist.b {
+  animation-delay: -4s;
+}
+
+.sc-mist.c {
+  animation-delay: -8s;
+}
+
+@keyframes sc-drift {
+  0%, 100% { translate: -5px 0; }
+  50% { translate: 5px 0; }
+}
+
+@keyframes sc-fall {
+  0% { transform: translateY(-12px); opacity: 0; }
+  15%, 75% { opacity: 1; }
+  100% { transform: translate(-3px, 14px); opacity: 0; }
+}
+
+@keyframes sc-snow {
+  0% { transform: translateY(-10px); opacity: 0; }
+  15% { opacity: 1; }
+  50% { transform: translate(3px, 4px); }
+  100% { transform: translate(-2px, 22px); opacity: 0; }
+}
+
+@keyframes sc-lit {
+  0%, 88%, 100% { filter: none; }
+  90%, 94% { filter: brightness(1.6); }
+}
+
+@keyframes sc-mist {
+  0%, 100% { translate: -8px 0; opacity: 0.5; }
+  50% { translate: 8px 0; opacity: 0.85; }
+}
+
+.clock-scene {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 2px 0;
+}
+
+.clock-card {
+  position: relative;
+}
+
+.power-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--muted);
+  transition: background-color 140ms, color 140ms;
+}
+
+.power-button:hover,
+.power-button[aria-expanded="true"] {
+  background: rgb(255 255 255 / 0.12);
+  color: var(--text);
+}
+
+.power-menu {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: 100%;
+  animation: content-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.power-choice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.07);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 140ms;
+}
+
+.power-choice:hover {
+  background: rgb(255 255 255 / 0.13);
+}
+
+.power-choice.armed {
+  background: #d9534f;
+  color: #fff;
+}
+
+
 /* the clock card's faint sky glow (--sky from Home.tsx) */
 .clock-card {
   background:
@@ -957,7 +1107,12 @@ kbd {
     animation: none !important;
   }
 
-  .wx-bolt {
+  .wx-scene * {
+    animation: none !important;
+  }
+
+  .wx-bolt,
+  .sc-bolt {
     opacity: 1;
   }
 }

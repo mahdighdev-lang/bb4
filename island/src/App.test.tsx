@@ -36,6 +36,8 @@ const bridge = {
     homeApi(method, path, body)),
   usage: async () => ({ cpu: 0.23, memory: 0.61, memoryTotal: 16e9 }),
   apiAudio: vi.fn(async (_path: string, _payload: unknown) => ({ ok: false, status: 0 })),
+  power: vi.fn(async (_action: string) => "ok" as const),
+  autostart: vi.fn(async (on?: boolean) => ({ available: true, on: Boolean(on) })),
   appBehind: vi.fn(async () => null),
   onFrontChanged: () => () => {},
   onInput: () => () => {},
@@ -602,6 +604,49 @@ describe("Chat", () => {
     expect(bridge.api).toHaveBeenCalledWith("PUT", "/api/voice/tts/voice", { voice: "kokoro:bm_george" });
     await user.click(screen.getByRole("button", { name: "Read every answer aloud" }));
     expect(screen.getByRole("button", { name: "Read every answer aloud" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("Hello, goodbye and power", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    bridge.power.mockClear();
+    vi.mocked(play).mockClear();
+  });
+
+  it("says hello when the island starts", async () => {
+    render(<Island />);
+    await act(() => new Promise(r => setTimeout(r, 2000)));
+    expect(island()).toHaveAttribute("data-mode", "peek");
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent(/Good (morning|afternoon|evening)|Hello|Hi|Morning|Hey/);
+    expect(played()).toContain("wake");
+  });
+
+  it("asks twice before shutting down, says goodbye, then shuts down", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Home" }));
+    await user.click(screen.getByRole("button", { name: "Power options" }));
+    await user.click(screen.getByRole("button", { name: "Shut down" }));
+    expect(bridge.power).not.toHaveBeenCalled(); // one tap only arms it
+    await user.click(screen.getByRole("button", { name: "Tap again" }));
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent(/Bye for now|Good work today|See you soon/);
+    expect(bridge.power).not.toHaveBeenCalled(); // BB says goodbye first
+    await act(() => new Promise(r => setTimeout(r, 2400)));
+    expect(bridge.power).toHaveBeenCalledWith("shutdown");
+  });
+
+  it("can start BB4 with Windows from Settings", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    const toggle = await screen.findByRole("button", { name: "Start BB4 with Windows" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await user.click(toggle);
+    expect(bridge.autostart).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole("button", { name: "Start BB4 with Windows" })).toHaveAttribute("aria-pressed", "true");
   });
 });
 
