@@ -4,8 +4,8 @@ import { bridge } from "./bridge";
 import { Equalizer } from "./Equalizer";
 import { type EyesControl, Eyes, useEyes } from "./Eyes";
 import { MOODS, MOOD_LABELS } from "./mood";
-import { type GlassTint, setLook, useGlassTint, useLook } from "./look";
-import { type Shape, shapeFor, useMorph } from "./morph";
+import { type GlassTint, setLook, useGlass, useLook } from "./look";
+import { shapeFor, useMorph } from "./morph";
 import { onSoundSettings, play, setSoundSettings, soundForTransition, soundSettings } from "./sound";
 import { PillLyric } from "./Lyrics";
 import { type Media, syncedLines, useMedia } from "./media";
@@ -84,8 +84,7 @@ function LookControls({ look }: { look: ReturnType<typeof useLook> }) {
       <span className="preview-label first">Look:</span>
       <button className="mood" aria-pressed={look.look === "solid"} onClick={() => setLook({ look: "solid" })}>Solid</button>
       <button className="mood" aria-pressed={look.look === "glass"} onClick={() => setLook({ look: "glass" })}>Glass</button>
-      {look.look === "glass" && !look.glass && <span className="preview-label">Glass needs Windows 11.</span>}
-      {look.glass && (
+      {look.look === "glass" && (
         <>
           <span className="preview-label">Tint:</span>
           {TINTS.map(([tint, label]) => (
@@ -212,8 +211,6 @@ function Content({ state, now, eyes, audio, media, look, onOpen, onTab, onClose 
   );
 }
 
-const reportShape = (shape: Shape) => bridge().setShape(shape);
-
 export function Island() {
   const [state, dispatch] = useReducer(reduce, initialState);
   const shapeRef = useRef<HTMLDivElement>(null);
@@ -223,11 +220,11 @@ export function Island() {
   const media = useMedia();
   const coverColor = useCoverColor(media.state ? media.cover : null); // tints the gradients
   const look = useLook();
-  const glassTint = useGlassTint(look.glass, look.tint);
-  useMorph(
-    shapeRef,
-    shapeFor(state.mode, Boolean(media.state?.playing && syncedLines(media))),
-    look.glass ? reportShape : undefined,
+  const glass = useGlass(look.look === "glass", look.tint);
+  useMorph(shapeRef, shapeFor(state.mode, Boolean(media.state?.playing && syncedLines(media))));
+  // glass: the wallpaper under the window, pinned to the screen while the shape moves
+  const backdrop = look.look === "glass" && (
+    <span className="backdrop" style={glass.backdrop ? { backgroundImage: `url(${glass.backdrop})` } : undefined} />
   );
 
   const expanded = state.mode === "expanded";
@@ -324,16 +321,17 @@ export function Island() {
       ref={shapeRef}
       className="island"
       data-mode={state.mode}
-      data-look={look.glass ? "glass" : "solid"}
+      data-look={look.look}
       style={{
         ...(coverColor ? { "--tint": css(coverColor) } : {}),
-        ...(glassTint ? { "--glass": css(glassTint) } : {}),
+        ...(glass.tint ? { "--glass": css(glass.tint) } : {}),
       } as CSSProperties}
     >
       {/* the curves where the island meets the top edge of the screen, like a notch */}
-      <span className="ear left" aria-hidden="true" />
-      <span className="ear right" aria-hidden="true" />
+      <span className="ear left" aria-hidden="true">{backdrop}</span>
+      <span className="ear right" aria-hidden="true">{backdrop}</span>
       <div className="body">
+        {backdrop}
         <Content
           key={state.mode}
           state={state}

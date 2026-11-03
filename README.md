@@ -60,9 +60,11 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   [LRCLIB](https://lrclib.net) (free, no account); only the song's title, artist,
   album and length are sent, once per song, and kept in the local database.
 - **Look** (on its Home page): **Solid** black with soft gradients that take the
-  album cover's colour, or **Glass**: Windows' own blur behind the island, like the
-  Start menu, tinted by your wallpaper, your Windows accent colour, or neutral
-  (Windows 11).
+  album cover's colour, or **Glass** (Mica-style, like Windows 11's own apps): your
+  wallpaper where the island sits, blurred and darkened, tinted by the wallpaper,
+  your Windows accent colour, or neutral. It shows the wallpaper, not the windows
+  behind the island (Windows' live blur turns Electron's transparent window into an
+  opaque box).
 - When an app is **full screen** on its monitor (a game, a video), the island slides
   away. **Ctrl+Alt+B** brings it down; press again to open it. It slides away again
   2 seconds after you leave it. Change the keys with `BB4_ISLAND_SHORTCUT`, or keep it

@@ -30,9 +30,7 @@ const bridge = {
   mediaNow: async (): Promise<MediaUpdate> => ({ state: null, cover: null }),
   mediaControl: vi.fn(async () => true),
   setLyrics: vi.fn(async (on: boolean) => on),
-  setLook: vi.fn(async (_look: string) => true),
-  setShape: vi.fn(),
-  wallpaper: async () => null,
+  wallpaper: vi.fn(async (): Promise<string | null> => "data:image/jpeg;base64,AAAA"),
   accentColor: async () => null,
 };
 const mediaListeners: Listener<MediaUpdate>[] = [];
@@ -232,36 +230,39 @@ describe("Music", () => {
 describe("Look", () => {
   beforeEach(() => {
     window.bb4Island = bridge;
-    bridge.setLook.mockClear();
-    bridge.setShape.mockClear();
+    bridge.wallpaper.mockClear();
   });
 
-  it("switches between solid and glass, and cuts the window to the shape while glass", async () => {
+  it("switches between solid and glass; glass shows the wallpaper in the body and both ears", async () => {
     const user = userEvent.setup();
     render(<Island />);
     await open(user);
     expect(island()).toHaveAttribute("data-look", "solid");
+    expect(document.querySelectorAll(".backdrop")).toHaveLength(0);
+
     await user.click(screen.getByRole("button", { name: "Glass" }));
     await act(() => new Promise(r => setTimeout(r, 50)));
-    expect(bridge.setLook).toHaveBeenLastCalledWith("glass");
     expect(island()).toHaveAttribute("data-look", "glass");
-    expect(bridge.setShape).toHaveBeenCalled();
+    expect(bridge.wallpaper).toHaveBeenCalled();
+    const backdrops = document.querySelectorAll<HTMLElement>(".backdrop");
+    expect(backdrops).toHaveLength(3);
+    expect(backdrops[0].style.backgroundImage).toContain("data:image/jpeg");
     expect(screen.getByRole("button", { name: "Wallpaper" })).toHaveAttribute("aria-pressed", "true");
+
     await user.click(screen.getByRole("button", { name: "Solid" }));
-    await act(() => new Promise(r => setTimeout(r, 50)));
     expect(island()).toHaveAttribute("data-look", "solid");
+    expect(document.querySelectorAll(".backdrop")).toHaveLength(0);
   });
 
-  it("stays solid where Windows can't do glass, and says so", async () => {
+  it("keeps the glass dark when there is no wallpaper to show", async () => {
     const user = userEvent.setup();
-    bridge.setLook.mockImplementation(async (look: string) => look === "solid");
+    bridge.wallpaper.mockImplementation(async () => null);
     render(<Island />);
     await open(user);
     await user.click(screen.getByRole("button", { name: "Glass" }));
     await act(() => new Promise(r => setTimeout(r, 50)));
-    expect(island()).toHaveAttribute("data-look", "solid");
-    expect(screen.getByText("Glass needs Windows 11.")).toBeInTheDocument();
-    bridge.setLook.mockImplementation(async () => true);
+    expect(document.querySelector<HTMLElement>(".backdrop")!.style.backgroundImage).toBe("");
+    bridge.wallpaper.mockImplementation(async () => "data:image/jpeg;base64,AAAA");
     await user.click(screen.getByRole("button", { name: "Solid" }));
   });
 });

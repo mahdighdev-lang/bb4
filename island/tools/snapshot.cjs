@@ -6,6 +6,8 @@ const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 const out = (process.argv.find(a => a.startsWith('--out=')) || '--out=snapshots').slice(6);
 const music = process.argv.includes('--music');
+const glassLook = process.argv.includes('--glass'); // the glass look over a made-up wallpaper
+const demo = music || glassLook;
 require('node:fs').mkdirSync(out, { recursive: true });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -15,7 +17,7 @@ app.whenReady().then(async () => {
     webPreferences: {
       offscreen: true,
       backgroundThrottling: false,
-      ...(music ? { preload: path.join(__dirname, 'demo-preload.cjs'), sandbox: false } : {}),
+      ...(demo ? { preload: path.join(__dirname, 'demo-preload.cjs'), sandbox: false } : {}),
     },
   });
   await win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
@@ -26,7 +28,18 @@ app.whenReady().then(async () => {
     require('node:fs').writeFileSync(path.join(out, name + '.png'), img.toPNG());
   };
   const js = code => win.webContents.executeJavaScript(code);
+  await js(`localStorage.setItem('bb4-island-look', JSON.stringify({ look: '${glassLook ? 'glass' : 'solid'}', tint: 'wallpaper' }))`);
+  await win.webContents.reload();
+  await new Promise(r => win.webContents.once('did-finish-load', r));
+  await win.webContents.insertCSS('html { background: #7d93a8 !important; }');
+  if (glassLook) { // the made-up wallpaper behind the window too, as on a real desktop
+    const wall = await js('window.bb4Island.wallpaper()');
+    await win.webContents.insertCSS(`html { background: url(${wall}) center / 720px 420px !important; }`);
+  }
   await shot('1-rest');
+  // the curves where the island meets the top edge, 4x
+  const edge = await win.webContents.capturePage({ x: 250, y: 0, width: 60, height: 40 });
+  require('node:fs').writeFileSync(path.join(out, '1-edge-zoom.png'), edge.resize({ width: 240 }).toPNG());
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 360, y: 16 });
   await shot('2-peek');
   win.webContents.sendInputEvent({ type: 'mouseDown', x: 360, y: 30, button: 'left', clickCount: 1 });

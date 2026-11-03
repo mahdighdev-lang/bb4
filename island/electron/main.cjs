@@ -81,24 +81,12 @@ ipcMain.on('island:interactive', (event, on) => {
   else win.setIgnoreMouseEvents(true, { forward: true });
 });
 
-// The look (solid black or glass): the page picks it and reports the island's shape while glass,
-// so the window can be cut to that shape (glass.cjs).
-let glassOn = false;
-
-ipcMain.handle('island:look', (event, look) => {
-  if (!win || event.sender !== win.webContents) return false;
-  const shown = glass.setLook(win, look);
-  glassOn = look === 'glass' && shown;
-  return shown;
+// The glass look (glass.cjs): the wallpaper under the island's window, for the page to blur.
+ipcMain.handle('island:wallpaper', () => {
+  if (!win) return null;
+  const bounds = win.getBounds();
+  return glass.wallpaperBehind(bounds, screen.getDisplayMatching(bounds));
 });
-
-ipcMain.on('island:shape', (event, shape) => {
-  if (!win || !glassOn || event.sender !== win.webContents) return;
-  const scale = screen.getDisplayMatching(win.getBounds()).scaleFactor;
-  glass.follow(win, shape, WIDTH, scale);
-});
-
-ipcMain.handle('island:wallpaper', () => glass.wallpaperStrip());
 ipcMain.handle('island:accent', () => glass.accentColor());
 
 ipcMain.on('island:config', event => {

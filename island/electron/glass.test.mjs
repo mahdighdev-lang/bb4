@@ -1,27 +1,27 @@
 import { describe, expect, it } from "vitest";
 import glass from "./glass.cjs";
 
-const { outline } = glass;
+const { cropFor } = glass;
+const display = { width: 1920, height: 1080 };
+const islandWindow = { x: 600, y: 0, width: 720, height: 420 };
 
-describe("glass outline", () => {
-  it("is the body plus two ears, centred in the window", () => {
-    const o = outline({ width: 200, height: 34, radius: 17, y: 0, opacity: 1 }, 720, 1);
-    expect(o.body).toEqual({ x1: 260, y1: 0, x2: 460, y2: 34, r: 17 });
-    expect(o.ears[0]).toMatchObject({ x1: 246, x2: 260, y1: 0, y2: 14 });
-    expect(o.ears[1]).toMatchObject({ x1: 460, x2: 474 });
+describe("wallpaper behind the island", () => {
+  it("fill: an image the screen's shape maps one to one after scaling", () => {
+    expect(cropFor({ width: 3840, height: 2160 }, display, islandWindow, 10)).toEqual({ x: 1200, y: 0, width: 1440, height: 840 });
   });
 
-  it("is in real pixels on a scaled display", () => {
-    const o = outline({ width: 200, height: 34, radius: 17, y: 0, opacity: 1 }, 720, 1.5);
-    expect(o.body).toEqual({ x1: 390, y1: 0, x2: 690, y2: 51, r: 26 });
+  it("fill: a wider image is cut at the sides, centred", () => {
+    // 3000x1080 scaled 1:1, 540 px cut off each side
+    expect(cropFor({ width: 3000, height: 1080 }, display, islandWindow, 10)).toEqual({ x: 1140, y: 0, width: 720, height: 420 });
   });
 
-  it("slides up with the island and is gone once hidden", () => {
-    expect(outline({ width: 150, height: 30, radius: 15, y: -10, opacity: 0.5 }, 720, 1).body.y1).toBe(-10);
-    expect(outline({ width: 130, height: 26, radius: 13, y: -40, opacity: 0 }, 720, 1)).toBeNull();
+  it("stretch: each direction scaled on its own", () => {
+    expect(cropFor({ width: 960, height: 1080 }, display, islandWindow, 2)).toEqual({ x: 300, y: 0, width: 360, height: 420 });
   });
 
-  it("never rounds more than the shape allows", () => {
-    expect(outline({ width: 20, height: 10, radius: 40, y: 0, opacity: 1 }, 720, 1).body.r).toBe(10);
+  it("never reaches outside the image", () => {
+    const c = cropFor({ width: 800, height: 300 }, display, { x: 0, y: 0, width: 1920, height: 1080 }, 6);
+    expect(c.x + c.width).toBeLessThanOrEqual(800);
+    expect(c.y + c.height).toBeLessThanOrEqual(300);
   });
 });

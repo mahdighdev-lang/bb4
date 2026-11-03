@@ -33,11 +33,15 @@ const KEYS = ["width", "height", "radius", "y", "opacity"] as const;
 type Springs = Record<(typeof KEYS)[number], SpringState>;
 
 function apply(el: HTMLElement, s: Shape) {
+  // never let the spring's overshoot pull the island away from the top edge
+  const y = Math.min(0, s.y);
   el.style.width = `${s.width}px`;
   el.style.height = `${s.height}px`;
   el.style.setProperty("--radius", `${Math.max(0, s.radius)}px`);
-  // never let the spring's overshoot pull the island away from the top edge
-  el.style.transform = `translate(-50%, ${Math.min(0, s.y)}px)`;
+  // the glass backdrop uses these to stay pinned to the screen (styles.css .backdrop)
+  el.style.setProperty("--w", `${s.width}px`);
+  el.style.setProperty("--y", `${y}px`);
+  el.style.transform = `translate(-50%, ${y}px)`;
   el.style.opacity = String(Math.min(1, Math.max(0, s.opacity)));
 }
 
@@ -45,29 +49,15 @@ function reducedMotion(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** `onFrame`: told the shape drawn on every frame (the glass look cuts the window to it). */
-export function useMorph(ref: RefObject<HTMLElement | null>, target: Shape, onFrame?: (shape: Shape) => void): void {
+export function useMorph(ref: RefObject<HTMLElement | null>, target: Shape): void {
   const springs = useRef<Springs | null>(null);
   const frame = useRef(0);
-  const report = useRef(onFrame);
-  report.current = onFrame;
-
-  // a new listener (glass switched on) hears the current shape straight away
-  useLayoutEffect(() => {
-    const s = springs.current;
-    if (onFrame && s) {
-      onFrame({ width: s.width.value, height: s.height.value, radius: s.radius.value, y: s.y.value, opacity: s.opacity.value });
-    }
-  }, [onFrame]);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const at = (key: (typeof KEYS)[number]) => springs.current![key].value;
-    const draw = (s: Shape) => {
-      apply(el, s);
-      report.current?.(s);
-    };
+    const draw = (s: Shape) => apply(el, s);
 
     if (!springs.current || reducedMotion() || typeof requestAnimationFrame !== "function") {
       springs.current = Object.fromEntries(KEYS.map(k => [k, { value: target[k], velocity: 0 }])) as Springs;

@@ -35,4 +35,13 @@ contextBridge.exposeInMainWorld('bb4Island', {
   onMedia: () => () => {},
   mediaNow: async () => song,
   mediaControl: async () => true,
+  setLyrics: async on => on,
+  // a made-up sunset wallpaper for the glass look
+  wallpaper: async () => 'data:image/svg+xml;base64,' + Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="#9fb3c8"/><stop offset=".6" stop-color="#f3c6a8"/><stop offset="1" stop-color="#ffe9d2"/></linearGradient></defs>' +
+    '<rect width="720" height="420" fill="url(#s)"/><circle cx="360" cy="300" r="70" fill="#fff6e0"/>' +
+    '<path d="M0 330 L120 250 L220 320 L330 240 L470 330 L600 260 L720 320 V420 H0Z" fill="#2e3b33"/></svg>',
+  ).toString('base64'),
+  accentColor: async () => '#258292',
 });
