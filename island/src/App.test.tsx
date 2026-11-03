@@ -26,7 +26,7 @@ const bridge = {
   onCursor: vi.fn(() => () => {}),
   onFullScreen: (l: Listener<boolean>) => (fullScreenListeners.push(l), () => {}),
   onShortcut: (l: Listener<void>) => (shortcutListeners.push(l), () => {}),
-  config: () => ({ shortcut: "Control+Alt+B", keepHidden: false }),
+  config: () => ({ shortcut: "Control+Alt+A", keepHidden: false }),
   onMedia: (l: Listener<MediaUpdate>) => (mediaListeners.push(l), () => {}),
   mediaNow: async (): Promise<MediaUpdate> => ({ state: null, cover: null }),
   mediaControl: vi.fn(async () => true),
@@ -48,6 +48,7 @@ const bridge = {
 const mediaListeners: Listener<MediaUpdate>[] = [];
 
 let clipsNow: Clip[] = [];
+let pinsNow: { id: number; text: string; created_at: string }[] = [];
 const clipListeners: Listener<Clip[]>[] = [];
 
 // BB4's Home API as the island sees it
@@ -83,6 +84,18 @@ function homeApi(method: string, path: string, body?: unknown) {
   if (path === "/api/home/note") {
     if (method === "PUT") homeState.note = (body as { body: string }).body;
     return ok({ body: homeState.note, project_id: homeState.note ? 7 : null, updated_at: null });
+  }
+  if (path === "/api/home/pins") {
+    if (method === "POST") {
+      const text = (body as { text: string }).text;
+      if (!pinsNow.some(p => p.text === text)) pinsNow = [{ id: pinsNow.length + 1, text, created_at: "" }, ...pinsNow];
+    }
+    return ok([...pinsNow]);
+  }
+  if (path.startsWith("/api/home/pins/") && method === "DELETE") {
+    const id = Number(path.split("/").pop());
+    pinsNow = pinsNow.filter(p => p.id !== id);
+    return { ok: true, status: 204, data: null };
   }
   if (path === "/api/home/system") {
     return ok({ wifi: { connected: true, name: "Galaxy S21", signal: 93 }, bluetooth: true });
@@ -221,7 +234,7 @@ describe("Full screen and shortcut", () => {
     render(<Island />);
     await open(user);
     await user.click(screen.getByRole("button", { name: "Settings" }));
-    expect(screen.getByText("Ctrl+Alt+B")).toBeInTheDocument();
+    expect(screen.getByText("Ctrl+Alt+A")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Also over maximized windows" }));
     expect(bridge.setHideMaximized).toHaveBeenLastCalledWith(true);
     await user.click(screen.getByRole("button", { name: "Always" }));
@@ -407,6 +420,7 @@ describe("Focus, clipboard and note", () => {
     window.bb4Island = bridge;
     localStorage.removeItem("bb4-island-focus");
     clipsNow = [];
+    pinsNow = [];
     clipListeners.length = 0;
     homeState.note = "";
     vi.mocked(play).mockClear();
@@ -452,6 +466,20 @@ describe("Focus, clipboard and note", () => {
     expect(island()).toHaveAttribute("data-mode", "peek");
     expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("Time's up!");
     expect(played()).toContain("done");
+  });
+
+  it("pins a copied text, which then shows first and stays when the history is cleared", async () => {
+    const user = userEvent.setup();
+    clipsNow = [{ text: "keep me", at: Date.now() - 5000 }, { text: "throwaway", at: Date.now() - 9000 }];
+    render(<Island />);
+    await page(user, "Clipboard");
+    await user.click(screen.getAllByRole("button", { name: "Pin" })[0]);
+    await act(() => new Promise(r => setTimeout(r, 30)));
+    expect(screen.getByRole("list", { name: "Pinned texts" })).toHaveTextContent("keep me");
+    expect(screen.getByRole("list", { name: "Copied texts" })).not.toHaveTextContent("keep me");
+    await user.click(screen.getByRole("button", { name: "Unpin" }));
+    await act(() => new Promise(r => setTimeout(r, 30)));
+    expect(screen.queryByRole("list", { name: "Pinned texts" })).toBeNull();
   });
 
   it("lists copied texts, copies one again, and adds one to the note", async () => {

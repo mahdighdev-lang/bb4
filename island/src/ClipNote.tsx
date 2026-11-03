@@ -1,5 +1,6 @@
 // The Clipboard page (your last copied texts, in memory only) and the Note page (one quick note,
 // saved into BB4 as you type: backend/bb4/home/note.py).
+import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Clip, bridge } from "./bridge";
 
@@ -69,54 +70,126 @@ function ago(at: number, now: number): string {
   return `${Math.floor(s / 3600)} h ago`;
 }
 
+export interface Pin {
+  id: number;
+  text: string;
+  created_at: string;
+}
+
+export interface PinControl {
+  pins: Pin[];
+  pin(text: string): void;
+  unpin(id: number): void;
+}
+
+/** Pinned texts, kept in BB4 until unpinned (backend/bb4/home/pins.py). */
+export function usePins(): PinControl {
+  const [pins, setPins] = useState<Pin[]>([]);
+  const reload = useCallback(() => {
+    void bridge().api<Pin[]>("GET", "/api/home/pins").then(r => r.ok && r.data && setPins(r.data));
+  }, []);
+  useEffect(reload, [reload]);
+  return {
+    pins,
+    pin: text => void bridge().api("POST", "/api/home/pins", { text }).then(reload),
+    unpin: id => {
+      setPins(p => p.filter(x => x.id !== id));
+      void bridge().api("DELETE", `/api/home/pins/${id}`).then(reload);
+    },
+  };
+}
+
+const icons = {
+  note: <><path d="M5 4h10l4 4v12H5z" /><path d="M12 10v6M9 13h6" /></>,
+  pin: <><path d="M9 4h6l-1 6 3 3H7l3-3z" /><path d="M12 13v7" /></>,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+};
+const Icon = ({ name }: { name: keyof typeof icons }) => (
+  <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    {icons[name]}
+  </svg>
+);
+
+/** One text in the list: click to copy it again; then its buttons. */
+function Row({ text, when, pinned, copied, onCopy, children }: {
+  text: string;
+  when: string;
+  pinned?: boolean;
+  copied: boolean;
+  onCopy: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <li className={`clip${pinned ? " pinned" : ""}`}>
+      <button className="clip-text" title="Copy again" onClick={onCopy}>
+        <span className="ellipsis">{text.replace(/\s+/g, " ").trim()}</span>
+        <span className="muted small">{copied ? "Copied" : when}</span>
+      </button>
+      {children}
+    </li>
+  );
+}
+
 export function ClipboardPage({ clips, note }: { clips: Clip[]; note: NoteControl }) {
+  const pins = usePins();
   const [copied, setCopied] = useState<string | null>(null);
   const now = Date.now();
-  if (clips.length === 0) {
-    return (
-      <div className="clips empty-clips">
-        <h1>Clipboard</h1>
-        <p className="muted">
-          Copy some text and it shows up here, your last {10}. Kept in memory only, never saved; passwords from
-          password managers are skipped.
-        </p>
-      </div>
-    );
-  }
+  const copy = (text: string) => {
+    void bridge().copyClip(text);
+    setCopied(text);
+    setTimeout(() => setCopied(t => (t === text ? null : t)), 1200);
+  };
+  const pinnedTexts = new Set(pins.pins.map(p => p.text));
+  const recent = clips.filter(c => !pinnedTexts.has(c.text));
+
   return (
     <div className="clips">
       <div className="clips-head">
         <h1>Clipboard</h1>
-        <button className="mood" onClick={() => void bridge().forgetClip()}>Clear all</button>
+        {recent.length > 0 && <button className="mood" onClick={() => void bridge().forgetClip()}>Clear all</button>}
       </div>
-      <ul className="clip-list" aria-label="Copied texts">
-        {clips.map(c => (
-          <li key={c.text + c.at} className="clip">
-            <button
-              className="clip-text"
-              title="Copy again"
-              onClick={() => {
-                void bridge().copyClip(c.text);
-                setCopied(c.text);
-                setTimeout(() => setCopied(t => (t === c.text ? null : t)), 1200);
-              }}
-            >
-              <span className="ellipsis">{c.text.replace(/\s+/g, " ").trim()}</span>
-              <span className="muted small">{copied === c.text ? "Copied" : ago(c.at, now)}</span>
-            </button>
-            <button className="icon-button" aria-label="Add to note" title="Add to note" onClick={() => note.append(c.text)}>
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                <path d="M5 4h10l4 4v12H5z" /><path d="M12 10v6M9 13h6" />
-              </svg>
-            </button>
-            <button className="icon-button" aria-label="Forget this" title="Forget this" onClick={() => void bridge().forgetClip(c.text)}>
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <path d="M6 6l12 12M18 6 6 18" />
-              </svg>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="clip-scroll">
+        {pins.pins.length > 0 && (
+          <>
+            <h2 className="clip-section">Pinned</h2>
+            <ul className="clip-list" aria-label="Pinned texts">
+              {pins.pins.map(p => (
+                <Row key={p.id} text={p.text} when="pinned" pinned copied={copied === p.text} onCopy={() => copy(p.text)}>
+                  <button className="icon-button" aria-label="Add to note" title="Add to note" onClick={() => note.append(p.text)}>
+                    <Icon name="note" />
+                  </button>
+                  <button className="icon-button on" aria-label="Unpin" title="Unpin" onClick={() => pins.unpin(p.id)}>
+                    <Icon name="pin" />
+                  </button>
+                </Row>
+              ))}
+            </ul>
+          </>
+        )}
+        {pins.pins.length > 0 && recent.length > 0 && <h2 className="clip-section">Recent</h2>}
+        {recent.length > 0 ? (
+          <ul className="clip-list" aria-label="Copied texts">
+            {recent.map(c => (
+              <Row key={c.text + c.at} text={c.text} when={ago(c.at, now)} copied={copied === c.text} onCopy={() => copy(c.text)}>
+                <button className="icon-button" aria-label="Pin" title="Pin: keep it, also after a restart" onClick={() => pins.pin(c.text)}>
+                  <Icon name="pin" />
+                </button>
+                <button className="icon-button" aria-label="Add to note" title="Add to note" onClick={() => note.append(c.text)}>
+                  <Icon name="note" />
+                </button>
+                <button className="icon-button" aria-label="Forget this" title="Forget this" onClick={() => void bridge().forgetClip(c.text)}>
+                  <Icon name="close" />
+                </button>
+              </Row>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted small clip-empty">
+            Copy some text and it shows up here, your last 10, kept in memory only (passwords from password managers
+            are skipped). Pin one to keep it for good.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

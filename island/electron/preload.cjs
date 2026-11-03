@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('bb4Island', {
   onCursor: listener => subscribe('island:cursor', listener),
   /** true when an app goes full screen on the island's monitor, false when it leaves. */
   onFullScreen: listener => subscribe('island:fullscreen', listener),
-  /** The global shortcut (Ctrl+Alt+B unless changed) was pressed. */
+  /** The global shortcut (Ctrl+Alt+A unless changed) was pressed. */
   onShortcut: listener => subscribe('island:shortcut', () => listener()),
   /** { shortcut, keepHidden } from the settings. */
   config: () => ipcRenderer.sendSync('island:config'),

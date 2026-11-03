@@ -47,7 +47,7 @@ on `main`, so any session can resume from the first unticked part.
   island's monitor") through `koffi` (an FFI library, no C++ build tools
   needed). Only the island's own monitor counts.
 - When an app goes full screen, the island **slides up and hides**. It stays
-  hidden until the **shortcut** (default `Ctrl+Alt+B`, changeable) drops it
+  hidden until the **shortcut** (default `Ctrl+Alt+A`, changeable) drops it
   down.
 - **Auto-hide:** 2 s after the last mouse movement over it or the last key
   press, the island retracts again (spring up, fade, slight shrink). The
@@ -173,7 +173,7 @@ on `main`, so any session can resume from the first unticked part.
       input time, keys never read), so typing keeps them awake; a playing video
       or song too. Shaking the mouse fast left and right makes them dizzy.
 - [ ] **2. Full screen and shortcut:** full-screen check (koffi), hide/show,
-      `Ctrl+Alt+B` peek, 2 s auto-hide with pause-on-hover, changeable
+      `Ctrl+Alt+A` peek, 2 s auto-hide with pause-on-hover, changeable
       shortcut.
 - [ ] **3. Equalizer:** loopback capture, 6 log bands, rise/fall smoothing,
       volume adaptation, dots in silence, stops while hidden, fallback.

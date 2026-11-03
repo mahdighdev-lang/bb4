@@ -242,6 +242,26 @@ def test_a_note_deleted_elsewhere_is_started_again(api):
     assert c.put("/api/home/note", json={"body": "second"}).json()["body"] == "second"
 
 
+def test_pins_are_kept_until_unpinned_and_survive_a_restart(tmp_path):
+    def app():
+        return TestClient(create_app(tmp_path / "bb4.db", media_source=None), base_url="http://localhost")
+
+    with app() as c:
+        assert c.get("/api/home/pins").json() == []
+        first = c.post("/api/home/pins", json={"text": "my address"})
+        assert first.status_code == 201
+        c.post("/api/home/pins", json={"text": "a snippet"})
+        again = c.post("/api/home/pins", json={"text": "my address"}).json()
+        assert again["id"] == first.json()["id"]  # no duplicates
+        assert c.post("/api/home/pins", json={"text": ""}).status_code == 422
+    with app() as c:  # BB4 restarted: still there
+        listed = c.get("/api/home/pins").json()
+        assert sorted(p["text"] for p in listed) == ["a snippet", "my address"]
+        assert c.delete(f"/api/home/pins/{first.json()['id']}").status_code == 204
+        assert [p["text"] for p in c.get("/api/home/pins").json()] == ["a snippet"]
+        assert c.delete(f"/api/home/pins/{first.json()['id']}").status_code == 404
+
+
 def test_calendar_client_follows_webcal(tmp_path):
     seen = []
     client = CalendarClient(transport=httpx.MockTransport(lambda r: (seen.append(str(r.url)), httpx.Response(200, text=ICS))[1]))

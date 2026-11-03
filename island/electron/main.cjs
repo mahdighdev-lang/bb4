@@ -21,7 +21,7 @@ const arg = name => {
 const bb4Url = arg('bb4-url');
 // Settings, passed on by scripts\start-bb4.ps1 from .env (BB4_ISLAND_SHORTCUT, BB4_ISLAND_KEEP_HIDDEN)
 const config = {
-  shortcut: arg('shortcut') || 'Control+Alt+B',
+  shortcut: arg('shortcut') || 'Control+Alt+A',
   keepHidden: ['on', '1', 'true'].includes(arg('keep-hidden').toLowerCase()),
 };
 
@@ -85,11 +85,15 @@ ipcMain.on('island:interactive', (event, on) => {
 
 // BB4's own API for the page, through here (the page never talks to the network itself). Only
 // the paths the island needs; nothing else of BB4 can be reached from the island's page.
-const API_PATHS = [/^\/api\/home\/(settings|weather|calendar|system|note)$/];
+const API_PATHS = [
+  { path: /^\/api\/home\/(settings|weather|calendar|system|note)$/, methods: ['GET', 'PUT'] },
+  { path: /^\/api\/home\/pins$/, methods: ['GET', 'POST'] },
+  { path: /^\/api\/home\/pins\/\d+$/, methods: ['DELETE'] },
+];
 
 ipcMain.handle('island:api', async (event, method, apiPath, body) => {
   if (!bb4Url || !win || event.sender !== win.webContents) return { ok: false, status: 0 };
-  if (!['GET', 'PUT'].includes(method) || !API_PATHS.some(p => p.test(apiPath))) return { ok: false, status: 403 };
+  if (!API_PATHS.some(a => a.path.test(apiPath) && a.methods.includes(method))) return { ok: false, status: 403 };
   try {
     const res = await net.fetch(bb4Url + apiPath, {
       method,
@@ -97,7 +101,7 @@ ipcMain.handle('island:api', async (event, method, apiPath, body) => {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(20000),
     });
-    return { ok: res.ok, status: res.status, data: await res.json().catch(() => null) };
+    return { ok: res.ok, status: res.status, data: res.status === 204 ? null : await res.json().catch(() => null) };
   } catch {
     return { ok: false, status: 0 };
   }
@@ -166,24 +170,46 @@ function remember(text) {
   sendClips();
 }
 
-function watchClipboard() {
+// In this Electron, clipboard reads may answer with a promise rather than the value: always await.
+async function readClipboard() {
   const { clipboard } = require('electron');
-  lastClip = clipboard.readText();
-  setInterval(() => {
-    const text = clipboard.readText();
-    if (!text || text === lastClip) return;
-    lastClip = text;
-    if (PRIVATE_FORMATS.some(f => { try { return clipboard.has(f); } catch { return false; } })) return;
-    if (!text.trim()) return;
-    remember(text);
+  const text = await clipboard.readText();
+  return typeof text === 'string' ? text : '';
+}
+
+async function isPrivateCopy() {
+  const { clipboard } = require('electron');
+  for (const format of PRIVATE_FORMATS) {
+    try {
+      if ((await clipboard.has(format)) === true) return true;
+    } catch { /* format unknown here */ }
+  }
+  return false;
+}
+
+function watchClipboard() {
+  let busy = false;
+  void readClipboard().then(t => { lastClip = t; });
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const text = await readClipboard();
+      if (!text || text === lastClip) return;
+      lastClip = text;
+      if (!text.trim() || (await isPrivateCopy())) return;
+      remember(text);
+    } catch { /* the clipboard was busy; next second */ } finally {
+      busy = false;
+    }
   }, 1000);
 }
 
 ipcMain.handle('island:clips', () => clips);
-ipcMain.handle('island:clip-copy', (event, text) => {
+ipcMain.handle('island:clip-copy', async (event, text) => {
   if (!win || event.sender !== win.webContents || typeof text !== 'string') return false;
-  require('electron').clipboard.writeText(text);
   lastClip = text;
+  await require('electron').clipboard.writeText(text);
   remember(text);
   return true;
 });

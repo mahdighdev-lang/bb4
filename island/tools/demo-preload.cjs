@@ -31,7 +31,7 @@ contextBridge.exposeInMainWorld('bb4Island', {
   onCursor: () => () => {},
   onFullScreen: () => () => {},
   onShortcut: () => () => {},
-  config: () => ({ shortcut: 'Control+Alt+B', keepHidden: false }),
+  config: () => ({ shortcut: 'Control+Alt+A', keepHidden: false }),
   onMedia: () => () => {},
   mediaNow: async () => song,
   mediaControl: async () => true,

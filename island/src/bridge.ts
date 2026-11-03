@@ -32,7 +32,7 @@ export interface Usage {
 }
 
 export interface IslandConfig {
-  shortcut: string;    // Electron accelerator, e.g. "Control+Alt+B"
+  shortcut: string;    // Electron accelerator, e.g. "Control+Alt+A"
   keepHidden: boolean; // hide like in full screen all the time; only the shortcut shows the island
 }
 
@@ -52,7 +52,7 @@ export interface IslandBridge {
   /** The wallpaper under the island's window (data URL), for the glass look. */
   wallpaper(): Promise<string | null>;
   /** BB4's API, only the island's paths (electron/main.cjs). */
-  api<T = unknown>(method: "GET" | "PUT", path: string, body?: unknown): Promise<ApiResult<T>>;
+  api<T = unknown>(method: "GET" | "PUT" | "POST" | "DELETE", path: string, body?: unknown): Promise<ApiResult<T>>;
   usage(): Promise<Usage>;
   /** The part of the app in front under the island's window (for "App behind" glass). */
   appBehind(): Promise<AppBehind | null>;
@@ -80,7 +80,7 @@ const offline: IslandBridge = {
   onCursor: () => () => {},
   onFullScreen: () => () => {},
   onShortcut: () => () => {},
-  config: () => ({ shortcut: "Control+Alt+B", keepHidden: false }),
+  config: () => ({ shortcut: "Control+Alt+A", keepHidden: false }),
   onMedia: () => () => {},
   mediaNow: async () => ({ state: null, cover: null }),
   mediaControl: async () => false,
@@ -103,7 +103,7 @@ export function bridge(): IslandBridge {
   return window.bb4Island ?? offline;
 }
 
-/** "Control+Alt+B" → "Ctrl+Alt+B", for showing to people. */
+/** "Control+Alt+A" → "Ctrl+Alt+A", for showing to people. */
 export function shortcutLabel(accelerator: string): string {
   return accelerator.replace(/\b(Control|CommandOrControl|CmdOrCtrl)\b/g, "Ctrl");
 }

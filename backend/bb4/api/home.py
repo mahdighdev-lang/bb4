@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
 from bb4.api.deps import get_db
-from bb4.home import note, system
+from bb4.home import note, pins, system
 from bb4.home.calendar import CalendarError, now_utc, upcoming
 from bb4.home.weather import WeatherError
 from bb4.repositories import settings
@@ -106,6 +106,27 @@ def island_note(db: sqlite3.Connection = Depends(get_db)):
 @router.put("/home/note")
 def save_island_note(body: NoteIn, db: sqlite3.Connection = Depends(get_db)):
     return note.save(db, body.body)
+
+
+class PinIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=pins.MAX_CHARS)
+
+
+@router.get("/home/pins")
+def clipboard_pins(db: sqlite3.Connection = Depends(get_db)):
+    """Texts pinned on the island's Clipboard page, newest first. Kept until unpinned."""
+    return pins.list_all(db)
+
+
+@router.post("/home/pins", status_code=201)
+def pin_text(body: PinIn, db: sqlite3.Connection = Depends(get_db)):
+    return pins.add(db, body.text)
+
+
+@router.delete("/home/pins/{pin_id}", status_code=204)
+def unpin(pin_id: int, db: sqlite3.Connection = Depends(get_db)):
+    pins.remove(db, pin_id)
 
 
 @router.get("/home/system")

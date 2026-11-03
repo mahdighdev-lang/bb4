@@ -66,7 +66,8 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
 - **Focus:** a timer with scroll wheels and 5/15/25/50 min presets; it keeps running
   with the island closed (a ring and the time left on the pill) and peeks when time is up.
 - **Clipboard:** your last 10 copied texts, in memory only (never saved; copies that
-  password managers mark private are skipped). Click one to copy it again.
+  password managers mark private are skipped). Click one to copy it again. **Pin** a
+  text to keep it for good: pins are saved in BB4 and stay after a restart.
 - **Note:** one quick note, saved into BB4 as you type (an "Inbox" project), so BB4's
   search and chat find it.
 - **Look** (Settings): **Solid** black with soft gradients that take the
@@ -77,7 +78,7 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   and every 15 seconds, blurred, kept in memory only.
 - When an app is **full screen** on its monitor (a game, a video; or, if you choose
   in Settings → *Hide the island*, also a maximized window, or always), the island slides
-  away. **Ctrl+Alt+B** brings it down; press again to open it. It slides away again
+  away. **Ctrl+Alt+A** brings it down; press again to open it. It slides away again
   2 seconds after you leave it. Change the keys with `BB4_ISLAND_SHORTCUT`, or keep it
   hidden all the time with `BB4_ISLAND_KEEP_HIDDEN=on` (both in `.env`).
 

@@ -812,16 +812,43 @@ kbd {
   margin-bottom: 8px;
 }
 
-.clip-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.clip-scroll {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.22) transparent;
+}
+
+.clip-section {
+  margin: 6px 10px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.clip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clip-empty {
+  margin: 8px 10px;
+  max-width: 56ch;
+}
+
+.clip.pinned .clip-text .small {
+  color: hsl(var(--hue) 75% 72%);
+}
+
+.icon-button.on {
+  color: hsl(var(--hue) 85% 70%);
 }
 
 .clip {
