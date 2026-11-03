@@ -20,6 +20,7 @@ __pycache__/
 # Node
 node_modules/
 frontend/dist/
+island/dist/
 
 # Built launcher (rebuild with scripts\build-exe.ps1)
 /BB4.exe

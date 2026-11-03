@@ -1,0 +1,75 @@
+// The island's shape in each mode, and the hook that springs the shape from one to the next.
+// The hook writes straight to the element's style on each frame, so React does not re-render
+// sixty times a second.
+import { type RefObject, useLayoutEffect, useRef } from "react";
+import type { Mode } from "./state";
+import { type SpringState, settled, step } from "./spring";
+
+export interface Shape {
+  width: number;
+  height: number;
+  radius: number;
+  y: number;       // distance from the top of the screen
+  opacity: number;
+}
+
+export const SHAPES: Record<Mode, Shape> = {
+  hidden: { width: 200, height: 36, radius: 18, y: -48, opacity: 0 },
+  rest: { width: 200, height: 36, radius: 18, y: 8, opacity: 1 },
+  peek: { width: 360, height: 64, radius: 26, y: 8, opacity: 1 },
+  expanded: { width: 680, height: 360, radius: 34, y: 8, opacity: 1 },
+};
+
+const KEYS = ["width", "height", "radius", "y", "opacity"] as const;
+type Springs = Record<(typeof KEYS)[number], SpringState>;
+
+function apply(el: HTMLElement, s: Shape) {
+  el.style.width = `${s.width}px`;
+  el.style.height = `${s.height}px`;
+  el.style.borderRadius = `${s.radius}px`;
+  el.style.transform = `translate(-50%, ${s.y}px)`;
+  el.style.opacity = String(Math.min(1, Math.max(0, s.opacity)));
+}
+
+function reducedMotion(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function useMorph(ref: RefObject<HTMLElement | null>, target: Shape): void {
+  const springs = useRef<Springs | null>(null);
+  const frame = useRef(0);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const at = (key: (typeof KEYS)[number]) => springs.current![key].value;
+
+    if (!springs.current || reducedMotion() || typeof requestAnimationFrame !== "function") {
+      springs.current = Object.fromEntries(KEYS.map(k => [k, { value: target[k], velocity: 0 }])) as Springs;
+      apply(el, target);
+      return;
+    }
+
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      let done = true;
+      for (const key of KEYS) {
+        const next = step(springs.current![key], target[key], dt);
+        springs.current![key] = next;
+        if (!settled(next, target[key], key === "opacity" ? 0.005 : 0.1)) done = false;
+      }
+      if (done) {
+        for (const key of KEYS) springs.current![key] = { value: target[key], velocity: 0 };
+        apply(el, target);
+        return;
+      }
+      apply(el, { width: at("width"), height: at("height"), radius: at("radius"), y: at("y"), opacity: at("opacity") });
+      frame.current = requestAnimationFrame(tick);
+    };
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame.current);
+  }, [ref, target]);
+}

@@ -1,0 +1,231 @@
+/* The island is always dark, like a hardware notch, whatever the Windows theme. */
+:root {
+  --island: #0b0b0c;
+  --raised: #1c1c1e;
+  --hover: #2a2a2d;
+  --text: #f5f4ef;
+  --muted: #a3a19a;
+  --accent: #d97757;
+  --sans: ui-sans-serif, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  font: 13px/1.35 var(--sans);
+  color: var(--text);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The shape. useMorph (morph.ts) sets its size, corners, position and opacity on every frame. */
+.island {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  overflow: hidden;
+  background: var(--island);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.06), 0 10px 30px rgb(0 0 0 / 0.35);
+  contain: layout paint;
+  will-change: width, height, transform, opacity;
+}
+
+/* What's inside, drawn at the mode's final size and faded in as the shape arrives. */
+.content {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  box-sizing: border-box;
+  animation: content-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1) 70ms both;
+}
+
+@keyframes content-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Resting pill and peek */
+.content.rest,
+.content.peek,
+.content.hidden {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  text-align: left;
+}
+
+.content.rest {
+  justify-content: space-between;
+}
+
+.mark {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgb(217 119 87 / 0.7);
+}
+
+.content.peek .mark {
+  width: 28px;
+  height: 28px;
+  box-shadow: 0 0 18px rgb(217 119 87 / 0.5);
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.peek-text,
+.peek-time {
+  display: flex;
+  flex-direction: column;
+}
+
+.peek-text {
+  flex: 1;
+}
+
+.peek-time {
+  align-items: flex-end;
+}
+
+.title {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.sub {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Open island */
+.content.expanded {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 18px;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 17px;
+  color: var(--muted);
+  transition: background-color 160ms, color 160ms;
+}
+
+.tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+
+/* Only the chosen tab shows its name, so eight tabs fit in one row. */
+.tab-label {
+  display: none;
+}
+
+.tab[aria-selected="true"] .tab-label {
+  display: inline;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-left: auto;
+  border-radius: 50%;
+  color: var(--muted);
+}
+
+.close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.panel {
+  flex: 1;
+  margin-top: 12px;
+  padding: 20px 22px;
+  border-radius: 22px;
+  background: var(--raised);
+  animation: content-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.panel h1 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.panel p {
+  margin: 0 0 8px;
+  color: var(--muted);
+  max-width: 46ch;
+}
+
+.panel .soon {
+  color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content,
+  .panel {
+    animation: fade-in 150ms both;
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+}

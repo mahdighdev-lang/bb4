@@ -36,6 +36,7 @@ def _launch(port: int, tmp_path: Path) -> subprocess.Popen:
         **os.environ,
         "BB4_DB_PATH": str(tmp_path / "bb4.db"),
         "BB4_SKIP_OLLAMA": "1",  # never start Ollama as a test side effect
+        "BB4_ISLAND": "off",     # nor the island on the screen
     }
     return subprocess.Popen(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT),

@@ -40,6 +40,21 @@ python -m venv .venv
   network.
 - It is a launcher, not an installer: the project folder must stay where it is.
 
+## Island (in progress)
+
+BB4 also starts a small bar at the top of your screen, the **island**. Hover it to
+peek, click it to open its pages, and press **Esc** or click elsewhere to close it.
+Its empty parts let clicks through, it never takes focus until you click it, and it
+closes by itself when BB4 stops. The pages are filled in step by step; see
+`docs/plans/island.md`.
+
+- First start: `BB4.bat` / `BB4.exe` installs and builds it (needs Node 20+; Electron is
+  about 100 MB).
+- Turn it off: `BB4_ISLAND=off` in `.env`, or `BB4.bat -NoIsland`.
+- Develop it: `cd island`, `npm run dev`, then in a second terminal
+  `$env:BB4_ISLAND_DEV_URL='http://127.0.0.1:5174'; npm start`. Checks: `npm test`,
+  `npm run typecheck`, `npm run build`.
+
 ## Chat
 
 **Chat** is the first screen. Ask about your projects, notes and shared

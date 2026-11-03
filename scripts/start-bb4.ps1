@@ -7,10 +7,13 @@
   not running. Closing this window stops BB4.
 
   -NoBrowser   don't open the browser (used for testing)
+  -NoIsland    don't start the island (the bar at the top of the screen);
+               BB4_ISLAND=off in the environment or in .env does the same
   -Port        port to serve on (default 8000; always bound to 127.0.0.1)
 #>
 param(
     [switch]$NoBrowser,
+    [switch]$NoIsland,
     [int]$Port = 8000
 )
 
@@ -26,6 +29,22 @@ function Fail($msg) { Write-Host "[BB4] $msg" -ForegroundColor Red; exit 1 }
 function Test-Url($u, $seconds = 2) {
     try { Invoke-RestMethod $u -TimeoutSec $seconds | Out-Null; return $true } catch { return $false }
 }
+
+# A setting from the environment, else from .env (the backend reads .env itself; this script
+# only needs a few launcher settings from it).
+function Get-Setting($name) {
+    $value = [Environment]::GetEnvironmentVariable($name)
+    if ($value) { return $value }
+    $envFile = Join-Path $root '.env'
+    if (Test-Path $envFile) {
+        foreach ($line in Get-Content $envFile) {
+            if ($line -match "^\s*$name\s*=\s*(.*?)\s*$") { return $Matches[1].Trim('"', "'") }
+        }
+    }
+    return $null
+}
+
+$island = -not $NoIsland -and (Get-Setting 'BB4_ISLAND') -ne 'off'
 
 # 1. Already running? Just open it.
 if (Test-Url "$url/api/health") {
@@ -62,6 +81,31 @@ if (-not (Test-Path "$root\frontend\dist\index.html")) {
         } finally { Pop-Location }
     } else {
         Fail "The web UI isn't built and Node.js wasn't found. Install Node 20+ from nodejs.org and run this again."
+    }
+}
+
+# 3b. Island (optional: BB4 works without it)
+$electron = Join-Path $root 'island\node_modules\electron\dist\electron.exe'
+if ($island -and -not ((Test-Path $electron) -and (Test-Path "$root\island\dist\index.html"))) {
+    if (Get-Command npm -ErrorAction SilentlyContinue) {
+        Say "Setting up the island (first run only)..."
+        Push-Location "$root\island"
+        try {
+            & npm install --no-audit --no-fund
+            # npm says "up to date" without fetching Electron's program again if an earlier download failed
+            if ($LASTEXITCODE -eq 0 -and -not (Test-Path $electron)) {
+                Say "Downloading Electron for the island (about 100 MB)..."
+                & node node_modules\electron\install.js
+            }
+            if ($LASTEXITCODE -eq 0) { & npm run build }
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $electron)) {
+                Warn "Setting up the island failed. BB4 still works; run this again to retry."
+                $island = $false
+            }
+        } finally { Pop-Location }
+    } else {
+        Warn "Node.js wasn't found, so the island can't be set up. Everything else works."
+        $island = $false
     }
 }
 
@@ -103,6 +147,21 @@ if (-not $up) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
 
 Say "Ready: $url"
 if (-not $NoBrowser) { Start-Process $url }
+
+# The island closes itself if BB4 stops, also when this window is closed without the cleanup below.
+$islandProcess = $null
+if ($island) {
+    try {
+        $islandProcess = Start-Process -FilePath $electron -ArgumentList "`"$root\island`"", "--bb4-url=$url" -PassThru
+        Say "Island started (hide it for good with BB4_ISLAND=off in .env)."
+    } catch {
+        Warn "The island could not start: $($_.Exception.Message) BB4 itself keeps running."
+    }
+}
+
 try { Wait-Process -Id $server.Id } finally {
     if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+    if ($islandProcess -and -not $islandProcess.HasExited) {
+        Stop-Process -Id $islandProcess.Id -Force -ErrorAction SilentlyContinue
+    }
 }
