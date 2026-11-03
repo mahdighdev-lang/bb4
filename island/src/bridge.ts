@@ -52,6 +52,8 @@ export interface IslandBridge {
   /** The part of the app in front under the island's window (for "App behind" glass). */
   appBehind(): Promise<AppBehind | null>;
   onFrontChanged(listener: () => void): () => void;
+  /** You used the keyboard or mouse (at most once a second). */
+  onInput(listener: () => void): () => void;
   setHideMaximized(on: boolean): void;
   accentColor(): Promise<string | null>;
 }
@@ -78,6 +80,7 @@ const offline: IslandBridge = {
   usage: async () => ({ cpu: null, memory: 0, memoryTotal: 0 }),
   appBehind: async () => null,
   onFrontChanged: () => () => {},
+  onInput: () => () => {},
   setHideMaximized() {},
   accentColor: async () => null,
 };

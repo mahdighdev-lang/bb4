@@ -74,6 +74,10 @@ export const SOUNDS = {
     { at: 0.21, from: 700, to: 420, dur: 0.36, wobble: 60 },
   ],
   sleepy: [{ at: 0, from: 700, to: 300, dur: 0.6, gain: 0.08, wobble: 15 }], // a yawn
+  dizzy: [ // a wobbling slide down, then a woozy little loop back up
+    { at: 0, from: 1500, to: 600, dur: 0.38, wobble: 140, gain: 0.12 },
+    { at: 0.4, from: 600, to: 900, dur: 0.22, wobble: 90, gain: 0.1 },
+  ],
   wake: [
     { at: 0, from: 500, to: 1800, dur: 0.1 },
     { at: 0.12, from: 1600, to: 2000, dur: 0.06 },

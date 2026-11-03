@@ -3,7 +3,10 @@
 // masked shape, so a squint glows as a squint.
 import { useEffect, useId, useRef, useState } from "react";
 import { bridge } from "./bridge";
-import { type Mood, IDLE_FLOURISHES, POKES_TO_ANGER, POKE_WINDOW_MS, decideMood, lookAt, nextBlink } from "./mood";
+import {
+  BUSY_FLOURISHES, IDLE_FLOURISHES, type Mood, POKES_TO_ANGER, POKE_WINDOW_MS, SHAKE_WINDOW_MS,
+  decideMood, isShaking, lookAt, nextBlink,
+} from "./mood";
 import { play } from "./sound";
 import type { Mode } from "./state";
 
@@ -15,12 +18,16 @@ export interface EyesControl {
   poke(): void;
 }
 
-/** The eyes' feelings, shared by every place the eyes are drawn. */
-export function useEyes(mode: Mode): EyesControl {
+const DIZZY_MS = 2600;
+
+/** The eyes' feelings, shared by every place the eyes are drawn. `watching`: a song or video is
+ *  playing (you're there even when you don't touch anything). */
+export function useEyes(mode: Mode, watching = false): EyesControl {
   const [now, setNow] = useState(() => Date.now());
   const lastMoveAt = useRef(Date.now());
   const pokes = useRef<number[]>([]);
   const [override, setOverride] = useState<{ mood: Mood; until: number }>();
+  const swings = useRef<{ x: number; t: number }[]>([]);
 
   // Re-decide a few times a second; cheap, and it lets timed moods end by themselves.
   useEffect(() => {
@@ -28,19 +35,33 @@ export function useEyes(mode: Mode): EyesControl {
     return () => clearInterval(t);
   }, []);
 
-  useEffect(() => bridge().onCursor(() => { lastMoveAt.current = Date.now(); }), []);
-
   const show = (mood: Mood, ms: number, say = false) => {
     setOverride({ mood, until: Date.now() + ms });
     if (say) play(mood);
   };
+
+  // Any keyboard or mouse input means you're there; shaking the mouse makes them dizzy.
+  useEffect(() => bridge().onInput(() => { lastMoveAt.current = Date.now(); }), []);
+  useEffect(() => bridge().onCursor(cursor => {
+    const t = Date.now();
+    lastMoveAt.current = t;
+    swings.current = [...swings.current.filter(s => t - s.t <= SHAKE_WINDOW_MS), { x: cursor.x, t }];
+    if (isShaking(swings.current, t)) {
+      swings.current = [];
+      setOverride(current => {
+        if (current?.mood === "dizzy" && t < current.until) return current; // already spinning
+        play("dizzy");
+        return { mood: "dizzy", until: t + DIZZY_MS };
+      });
+    }
+  }), []);
 
   // Opening the island is a small surprise.
   useEffect(() => {
     if (mode === "expanded") show("surprised", 450);
   }, [mode]);
 
-  const input = { now, mode, lastMoveAt: lastMoveAt.current, pokes: pokes.current };
+  const input = { now, mode, lastMoveAt: lastMoveAt.current, pokes: pokes.current, watching };
   const mood = decideMood({ ...input, override });
 
   // Dozing off yawns; waking up from a real doze is a surprise (not leaving "Sleepy" in the picker).
@@ -56,15 +77,20 @@ export function useEyes(mode: Mode): EyesControl {
     wasAsleep.current = asleep;
   }, [natural]);
 
-  // Now and then a little expression by itself.
+  // Now and then a little expression by itself: cheerful and more often while you're busy
+  // (typing, moving the mouse, watching or listening), otherwise anything, now and then.
+  const watchingRef = useRef(watching);
+  watchingRef.current = watching;
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const later = () => {
+      const busy = () => watchingRef.current || Date.now() - lastMoveAt.current < 10_000;
       timer = setTimeout(() => {
-        const pick = IDLE_FLOURISHES[Math.floor(Math.random() * IDLE_FLOURISHES.length)];
+        const choices = busy() ? BUSY_FLOURISHES : IDLE_FLOURISHES;
+        const pick = choices[Math.floor(Math.random() * choices.length)];
         setOverride(current => (current && Date.now() < current.until ? current : { mood: pick, until: Date.now() + 1800 }));
         later();
-      }, 25_000 + Math.random() * 25_000);
+      }, busy() ? 9_000 + Math.random() * 9_000 : 25_000 + Math.random() * 25_000);
     };
     later();
     return () => clearTimeout(timer);

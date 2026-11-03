@@ -12,6 +12,7 @@ export const MOODS = [
   "angry",
   "sad",
   "sleepy",
+  "dizzy",
 ] as const;
 export type Mood = (typeof MOODS)[number];
 
@@ -25,9 +26,10 @@ export const MOOD_LABELS: Record<Mood, string> = {
   angry: "Angry",
   sad: "Sad",
   sleepy: "Sleepy",
+  dizzy: "Dizzy",
 };
 
-export const SLEEP_AFTER_MS = 45_000;  // no mouse movement anywhere for this long: the eyes doze off
+export const SLEEP_AFTER_MS = 45_000;  // no keyboard or mouse for this long: the eyes doze off
 export const POKE_WINDOW_MS = 3_000;   // this many pokes inside this window makes them angry
 export const POKES_TO_ANGER = 4;
 export const STARTLE_MS = 600;         // one poke: a short surprise
@@ -35,19 +37,53 @@ export const STARTLE_MS = 600;         // one poke: a short surprise
 export interface MoodInput {
   now: number;
   mode: Mode;
-  lastMoveAt: number;                          // last time the cursor moved, anywhere on screen
+  lastMoveAt: number;                          // last keyboard or mouse input, anywhere
   pokes: readonly number[];                    // times the eyes were clicked
   override?: { mood: Mood; until: number };    // a mood set on purpose (a reaction, the mood picker)
+  watching?: boolean;                          // a song or video is playing: you're there, just still
 }
 
-export function decideMood({ now, mode, lastMoveAt, pokes, override }: MoodInput): Mood {
+export function decideMood({ now, mode, lastMoveAt, pokes, override, watching = false }: MoodInput): Mood {
   const recent = pokes.filter(t => now - t < POKE_WINDOW_MS);
   if (recent.length >= POKES_TO_ANGER) return "angry";
   if (override && now < override.until) return override.mood;
   if (recent.some(t => now - t < STARTLE_MS)) return "surprised";
   if (mode === "peek") return "happy";
-  if (mode === "rest" && now - lastMoveAt > SLEEP_AFTER_MS) return "sleepy";
+  if (mode === "rest" && !watching && now - lastMoveAt > SLEEP_AFTER_MS) return "sleepy";
   return "neutral";
+}
+
+/** While you're busy (working, watching), the little moods the eyes show by themselves are
+ *  the cheerful ones, and come more often. */
+export const BUSY_FLOURISHES: readonly Mood[] = ["happy", "curious", "happy", "curious", "love"];
+
+export const SHAKE_WINDOW_MS = 1200;
+const SHAKE_STROKE_PX = 120;   // each swing at least this long
+const SHAKE_TURNS = 4;         // and this many changes of direction
+
+/**
+ * Is the mouse being shaken left and right? `samples`: recent cursor positions (x, time),
+ * oldest first. Counts full-length swings that turn back within SHAKE_WINDOW_MS.
+ */
+export function isShaking(samples: readonly { x: number; t: number }[], now: number): boolean {
+  const recent = samples.filter(s => now - s.t <= SHAKE_WINDOW_MS);
+  let turns = 0, direction = 0, start = recent[0]?.x ?? 0, extreme = start;
+  for (const { x } of recent.slice(1)) {
+    const d = Math.sign(x - extreme);
+    if (d === 0) continue;
+    if (direction === 0 || d === direction) {
+      direction = d;
+      extreme = x;
+      continue;
+    }
+    // turning back: count it if the swing that just ended was long enough
+    if (Math.abs(extreme - start) >= SHAKE_STROKE_PX) turns++;
+    start = extreme;
+    extreme = x;
+    direction = d;
+  }
+  if (Math.abs(extreme - start) >= SHAKE_STROKE_PX) turns++; // the last swing
+  return turns >= SHAKE_TURNS;
 }
 
 /** Waits a natural, uneven time between blinks; now and then it blinks twice. */

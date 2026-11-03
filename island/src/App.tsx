@@ -170,9 +170,9 @@ export function Island() {
   const [state, dispatch] = useReducer(reduce, initialState);
   const shapeRef = useRef<HTMLDivElement>(null);
   const now = useClock();
-  const eyes = useEyes(state.mode);
   const audio = useAudioLevels(state.mode !== "hidden");
   const media = useMedia();
+  const eyes = useEyes(state.mode, Boolean(media.state?.playing) || audio.playing);
   const coverColor = useCoverColor(media.state ? media.cover : null); // tints the gradients
   const look = useLook();
   const glass = useGlass(look.look === "glass", look.tint);

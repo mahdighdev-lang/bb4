@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('bb4Island', {
   appBehind: () => ipcRenderer.invoke('island:app-behind'),
   /** Another app came to the front. */
   onFrontChanged: listener => subscribe('island:front-changed', () => listener()),
+  /** You used the keyboard or mouse (sent at most once a second; never which keys). */
+  onInput: listener => subscribe('island:input', () => listener()),
   /** Settings → "Hide the island": also over maximized windows. */
   setHideMaximized: on => ipcRenderer.send('island:hide-maximized', Boolean(on)),
   /** Windows' accent colour ("#rrggbb"), or null. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOOK_X, LOOK_Y, type MoodInput, SLEEP_AFTER_MS, decideMood, lookAt, nextBlink } from "./mood";
+import { LOOK_X, LOOK_Y, type MoodInput, SLEEP_AFTER_MS, decideMood, isShaking, lookAt, nextBlink } from "./mood";
 
 const T = 1_000_000;
 const base: MoodInput = { now: T, mode: "rest", lastMoveAt: T - 1000, pokes: [] };
@@ -29,6 +29,38 @@ describe("moods", () => {
     expect(decideMood({ ...base, override })).toBe("love");
     expect(decideMood({ ...base, override, now: T + 600 })).toBe("neutral");
     expect(decideMood({ ...base, override, pokes: [T - 40, T - 30, T - 20, T - 10] })).toBe("angry");
+  });
+});
+
+describe("busy and dizzy", () => {
+  it("stays awake while something plays, even without input", () => {
+    const idle = { ...base, lastMoveAt: T - SLEEP_AFTER_MS - 1 };
+    expect(decideMood({ ...idle, watching: true })).toBe("neutral");
+    expect(decideMood(idle)).toBe("sleepy");
+  });
+
+  const shake = (swing: number, turns: number, stepMs: number) => {
+    const samples = [];
+    let x = 500, t = T - turns * stepMs * 4;
+    for (let i = 0; i <= turns; i++) {
+      const dir = i % 2 ? -1 : 1;
+      for (let k = 0; k < 4; k++) {
+        x += (dir * swing) / 4;
+        t += stepMs;
+        samples.push({ x, t });
+      }
+    }
+    return samples;
+  };
+
+  it("knows a fast left-right shake", () => {
+    expect(isShaking(shake(300, 5, 40), T)).toBe(true);
+  });
+
+  it("ignores small wiggles, slow back-and-forth and ordinary moves", () => {
+    expect(isShaking(shake(60, 6, 40), T)).toBe(false);   // too small
+    expect(isShaking(shake(300, 5, 200), T)).toBe(false); // too slow: most of it is older than the window
+    expect(isShaking([{ x: 0, t: T - 300 }, { x: 900, t: T - 100 }], T)).toBe(false); // one long move
   });
 });
 

@@ -148,6 +148,16 @@ ipcMain.on('island:focus', (event, on) => {
   else if (win.isFocused()) win.blur();
 });
 
+// Tells the page whenever you used the keyboard or mouse (at most once a second), so the eyes
+// know you're there while you type too (input.cjs).
+function watchInput() {
+  const input = require('./input.cjs');
+  setInterval(() => {
+    const idle = input.idleMs();
+    if (win && idle !== null && idle < 1100) win.webContents.send('island:input');
+  }, 1000);
+}
+
 // The eyes follow the cursor over the whole screen, not only over this window, so ask Windows
 // where it is 20 times a second and tell the page when it moved.
 function watchCursor() {
@@ -365,6 +375,7 @@ if (!app.requestSingleInstanceLock()) {
     screen.on('display-removed', () => win && place());
     watchBackend();
     watchCursor();
+    watchInput();
     watchFullScreen();
     watchMedia();
     registerShortcut();

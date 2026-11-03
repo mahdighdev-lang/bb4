@@ -36,6 +36,7 @@ const bridge = {
   usage: async () => ({ cpu: 0.23, memory: 0.61, memoryTotal: 16e9 }),
   appBehind: vi.fn(async () => null),
   onFrontChanged: () => () => {},
+  onInput: () => () => {},
   setHideMaximized: vi.fn(),
   accentColor: async () => null,
 };
@@ -546,6 +547,17 @@ describe("Eyes", () => {
     await open(user);
     for (let i = 0; i < 4; i++) await user.click(eyes());
     expect(eyes()).toHaveAttribute("data-mood", "angry");
+  });
+
+  it("get dizzy when the mouse is shaken left and right", () => {
+    vi.mocked(play).mockClear();
+    render(<Island />);
+    const listeners = bridge.onCursor.mock.calls.map(call => (call as unknown as [(p: { x: number; y: number }) => void])[0]);
+    act(() => {
+      for (let i = 0; i < 24; i++) listeners.forEach(l => l({ x: i % 6 < 3 ? 100 + (i % 3) * 120 : 340 - (i % 3) * 120, y: 300 }));
+    });
+    expect(eyes()).toHaveAttribute("data-mood", "dizzy");
+    expect(played()).toContain("dizzy");
   });
 
   it("follow the cursor", () => {

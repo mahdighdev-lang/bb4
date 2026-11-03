@@ -56,7 +56,7 @@ app.whenReady().then(async () => {
   await js(`document.getElementById('settings-button').click()`);
   await shot('5-settings');
   if (music) return app.quit(); // the moods look the same with music
-  for (const mood of ['Happy', 'Love', 'Angry', 'Sad', 'Sleepy', 'Suspicious', 'Surprised', 'Curious']) {
+  for (const mood of ['Happy', 'Love', 'Angry', 'Sad', 'Sleepy', 'Suspicious', 'Surprised', 'Curious', 'Dizzy']) {
     await js(`[...document.querySelectorAll('.mood')].find(b => b.textContent === '${mood}').click()`);
     await wait(500);
     const r = await js(`(() => { const b = document.querySelector('.header .eyes').getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; })()`);
