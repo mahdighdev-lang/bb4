@@ -29,8 +29,39 @@ export function shapeFor(mode: Mode, wide = false): Shape {
   return wide && mode === "rest" ? WIDE_REST : SHAPES[mode];
 }
 
+/** How far the inward curves reach beside the body, where the island meets the top edge. */
+export const EAR = 14;
+
+const n = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * The whole notch as one outline: the inward curve on the left, down the body, round the two
+ * bottom corners, up, and the inward curve on the right. One shape, so there is no join between
+ * the curves and the body to show as a line, and the browser smooths every curve. Coordinates
+ * start at the left curve, which begins EAR px left of the body.
+ */
+export function notchPath(width: number, height: number, radius: number): string {
+  const W = width + 2 * EAR;
+  const r = Math.max(0, Math.min(radius, width / 2, height - EAR));
+  const e = Math.min(EAR, height);
+  return [
+    "M 0 0",
+    `L ${n(W)} 0`,
+    `A ${e} ${e} 0 0 0 ${n(W - EAR)} ${e}`,            // right curve, bending in
+    `L ${n(W - EAR)} ${n(height - r)}`,
+    `A ${n(r)} ${n(r)} 0 0 1 ${n(W - EAR - r)} ${n(height)}`, // bottom-right corner
+    `L ${n(EAR + r)} ${n(height)}`,
+    `A ${n(r)} ${n(r)} 0 0 1 ${EAR} ${n(height - r)}`,      // bottom-left corner
+    `L ${EAR} ${e}`,
+    `A ${e} ${e} 0 0 0 0 0`,                          // left curve, bending in
+    "Z",
+  ].join(" ");
+}
+
 const KEYS = ["width", "height", "radius", "y", "opacity"] as const;
 type Springs = Record<(typeof KEYS)[number], SpringState>;
+
+const WINDOW_WIDTH = 720; // electron/main.cjs; the island is centred in it
 
 function apply(el: HTMLElement, s: Shape) {
   // never let the spring's overshoot pull the island away from the top edge
@@ -38,11 +69,24 @@ function apply(el: HTMLElement, s: Shape) {
   el.style.width = `${s.width}px`;
   el.style.height = `${s.height}px`;
   el.style.setProperty("--radius", `${Math.max(0, s.radius)}px`);
-  // the glass backdrop uses these to stay pinned to the screen (styles.css .backdrop)
-  el.style.setProperty("--w", `${s.width}px`);
-  el.style.setProperty("--y", `${y}px`);
   el.style.transform = `translate(-50%, ${y}px)`;
   el.style.opacity = String(Math.min(1, Math.max(0, s.opacity)));
+
+  // the visible shape (Shell.tsx): its outline, and the glass wallpaper pinned to the screen
+  const shell = el.querySelector<SVGSVGElement>("svg.shell");
+  if (!shell) return;
+  const W = n(s.width + 2 * EAR), H = n(s.height);
+  shell.setAttribute("width", String(W));
+  shell.setAttribute("height", String(H));
+  shell.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const d = notchPath(s.width, s.height, s.radius);
+  shell.querySelectorAll("[data-notch]").forEach(p => p.setAttribute("d", d));
+  const wallpaper = shell.querySelector("[data-backdrop]");
+  if (wallpaper) {
+    // the shell's left edge sits at (window centre - width/2 - EAR) in the window
+    wallpaper.setAttribute("x", String(n(s.width / 2 + EAR - WINDOW_WIDTH / 2)));
+    wallpaper.setAttribute("y", String(n(-y)));
+  }
 }
 
 function reducedMotion(): boolean {
@@ -52,12 +96,22 @@ function reducedMotion(): boolean {
 export function useMorph(ref: RefObject<HTMLElement | null>, target: Shape): void {
   const springs = useRef<Springs | null>(null);
   const frame = useRef(0);
+  const drawn = useRef<Shape | null>(null);
+
+  // React may have just made new shape elements (glass switched on, a wallpaper arrived): give
+  // them the current outline straight away instead of waiting for the next movement
+  useLayoutEffect(() => {
+    if (ref.current && drawn.current) apply(ref.current, drawn.current);
+  });
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const at = (key: (typeof KEYS)[number]) => springs.current![key].value;
-    const draw = (s: Shape) => apply(el, s);
+    const draw = (s: Shape) => {
+      drawn.current = s;
+      apply(el, s);
+    };
 
     if (!springs.current || reducedMotion() || typeof requestAnimationFrame !== "function") {
       springs.current = Object.fromEntries(KEYS.map(k => [k, { value: target[k], velocity: 0 }])) as Springs;

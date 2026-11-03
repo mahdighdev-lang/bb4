@@ -43,27 +43,38 @@ export function useLook(): Look {
   return look;
 }
 
-/** The main colour of the top middle of an image (where the island sits), or null. */
-function colourOf(src: string): Promise<Rgb | null> {
+function load(src: string): Promise<HTMLImageElement | null> {
   return new Promise(resolve => {
     const img = new Image();
-    img.onload = () => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 32;
-        canvas.height = 16;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return resolve(null);
-        // the island's middle 400 px and top 120 px of the window-sized picture
-        ctx.drawImage(img, img.width / 2 - 200, 0, 400, 120, 0, 0, 32, 16);
-        resolve(mainColor(ctx.getImageData(0, 0, 32, 16).data));
-      } catch {
-        resolve(null);
-      }
-    };
+    img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+/** The main colour of the top middle of the window-sized picture (where the island sits), or null. */
+function colourOf(img: HTMLImageElement): Rgb | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = 32;
+  canvas.height = 16;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(img, img.width / 2 - 200, 0, 400, 120, 0, 0, 32, 16);
+  return mainColor(ctx.getImageData(0, 0, 32, 16).data);
+}
+
+/** The picture blurred once, here, rather than on every frame while the island moves. Drawn a
+ *  little larger so the blur's soft rim stays outside; this far blurred, the shift is invisible. */
+function blurred(img: HTMLImageElement): string | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = img.width;
+  canvas.height = img.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.filter = "blur(18px) saturate(1.45)";
+  const grow = 1.2, ox = img.width * 0.5, oy = img.height * 0.3;
+  ctx.drawImage(img, ox - ox * grow, oy - oy * grow, img.width * grow, img.height * grow);
+  return canvas.toDataURL("image/jpeg", 0.85);
 }
 
 const fromHex = (hex: string): Rgb => ({
@@ -72,28 +83,35 @@ const fromHex = (hex: string): Rgb => ({
 
 export interface Glass {
   backdrop: string | null; // the wallpaper under the window (data URL)
+  blurred: boolean;        // false: the plain picture, for a moment (the page blurs it meanwhile)
   tint: Rgb | null;
 }
 
 /** While glass: the wallpaper under the island (re-read every 10 minutes, for slideshows) and
  *  the tint: the wallpaper's colour there, Windows' accent colour, or none. */
 export function useGlass(on: boolean, tint: GlassTint): Glass {
-  const [glass, setGlass] = useState<Glass>({ backdrop: null, tint: null });
+  const [glass, setGlass] = useState<Glass>({ backdrop: null, blurred: false, tint: null });
   useEffect(() => {
     if (!on) return;
     let live = true;
     const read = async () => {
-      const backdrop = await bridge().wallpaper();
+      const raw = await bridge().wallpaper();
       if (!live) return;
-      setGlass(g => ({ ...g, backdrop })); // show the wallpaper at once; the tint follows
-      let colour: Rgb | null = null;
+      setGlass(g => ({ ...g, backdrop: raw, blurred: false })); // at once; blur and tint follow
+      const img = raw ? await load(raw) : null;
+      let backdrop = raw, done = false, colour: Rgb | null = null;
+      try {
+        const soft = img ? blurred(img) : null;
+        if (soft) [backdrop, done] = [soft, true];
+        if (tint === "wallpaper" && img) colour = colourOf(img);
+      } catch {
+        /* no canvas: the plain picture (blurred by the page), no tint */
+      }
       if (tint === "accent") {
         const hex = await bridge().accentColor();
         colour = hex ? fromHex(hex) : null;
-      } else if (tint === "wallpaper" && backdrop) {
-        colour = await colourOf(backdrop);
       }
-      if (live) setGlass({ backdrop, tint: colour ? gentle(colour) : null });
+      if (live) setGlass({ backdrop, blurred: done, tint: colour ? gentle(colour) : null });
     };
     void read();
     const t = setInterval(() => void read(), 10 * 60_000);
@@ -102,5 +120,5 @@ export function useGlass(on: boolean, tint: GlassTint): Glass {
       clearInterval(t);
     };
   }, [on, tint]);
-  return on ? glass : { backdrop: null, tint: null };
+  return on ? glass : { backdrop: null, blurred: false, tint: null };
 }

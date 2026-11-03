@@ -233,25 +233,28 @@ describe("Look", () => {
     bridge.wallpaper.mockClear();
   });
 
-  it("switches between solid and glass; glass shows the wallpaper in the body and both ears", async () => {
+  it("switches between solid and glass; glass shows the wallpaper through the whole notch", async () => {
     const user = userEvent.setup();
     render(<Island />);
     await open(user);
     expect(island()).toHaveAttribute("data-look", "solid");
-    expect(document.querySelectorAll(".backdrop")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-backdrop]")).toHaveLength(0);
 
     await user.click(screen.getByRole("button", { name: "Glass" }));
     await act(() => new Promise(r => setTimeout(r, 50)));
     expect(island()).toHaveAttribute("data-look", "glass");
     expect(bridge.wallpaper).toHaveBeenCalled();
-    const backdrops = document.querySelectorAll<HTMLElement>(".backdrop");
-    expect(backdrops).toHaveLength(3);
-    expect(backdrops[0].style.backgroundImage).toContain("data:image/jpeg");
+    const backdrops = document.querySelectorAll(".shell [data-backdrop]");
+    expect(backdrops).toHaveLength(1); // one shape, one backdrop: no join to show
+    expect(backdrops[0].getAttribute("href")).toContain("data:image/jpeg");
+    // and it already has the notch's outline, without waiting for the island to move
+    expect(document.querySelector(".shell [data-notch]")!.getAttribute("d")).toMatch(/^M 0 0/);
     expect(screen.getByRole("button", { name: "Wallpaper" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: "Solid" }));
     expect(island()).toHaveAttribute("data-look", "solid");
-    expect(document.querySelectorAll(".backdrop")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-backdrop]")).toHaveLength(0);
+    expect(document.querySelector(".shell [data-notch]")!.getAttribute("d")).toMatch(/^M 0 0/);
   });
 
   it("keeps the glass dark when there is no wallpaper to show", async () => {
@@ -261,7 +264,7 @@ describe("Look", () => {
     await open(user);
     await user.click(screen.getByRole("button", { name: "Glass" }));
     await act(() => new Promise(r => setTimeout(r, 50)));
-    expect(document.querySelector<HTMLElement>(".backdrop")!.style.backgroundImage).toBe("");
+    expect(document.querySelector("[data-backdrop]")).toBeNull();
     bridge.wallpaper.mockImplementation(async () => "data:image/jpeg;base64,AAAA");
     await user.click(screen.getByRole("button", { name: "Solid" }));
   });

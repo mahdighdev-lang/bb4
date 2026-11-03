@@ -38,7 +38,6 @@ body {
 
 .island {
   --tint: hsl(var(--hue) 55% 42%);
-  --edge: #0d0d0f; /* the colour along the top edge: the body's first rows and the ears share it */
   position: absolute;
   top: 0;
   left: 50%;
@@ -47,80 +46,38 @@ body {
   transition: --tint 900ms ease;
 }
 
+/* What you see of the island: one SVG shape (Shell.tsx) covering the body and the inward curves
+   into the top edge, which reach 14 px beyond the body on each side. SVG, so its curves are
+   always smooth; morph.ts sizes it and draws its outline every frame. */
+.shell {
+  position: absolute;
+  top: 0;
+  left: -14px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* The content's frame: clips it to the body and draws a fine light rim along the bottom only. */
 .body {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  /* the same colour as the ears where it meets the screen's edge (no seam), deepening downwards,
-     with a hint of the tint low down and a fine light rim along the bottom only */
-  background:
-    radial-gradient(120% 90% at 50% 120%, color-mix(in srgb, var(--tint) 16%, transparent), transparent 70%),
-    linear-gradient(180deg, var(--edge), var(--edge) 12px, var(--island) 55%, #050506);
   box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.07);
   border-radius: 0 0 var(--radius) var(--radius);
   contain: layout paint;
 }
 
 /* ---------- Glass look (look.ts, electron/glass.cjs) ----------
-   Mica-style: .backdrop is the wallpaper under the island's window, pinned to its place on the
-   screen (--w and --y come from morph.ts) while the shape springs, blurred and darkened enough for
-   white text. The ears carry their own copy, so the glass runs through the curves without a seam.
-   --glass is the tint (the wallpaper's colour there, or the accent colour). */
+   Mica-style: the shell shows the wallpaper under the island's window (blurred once, look.ts),
+   pinned to its place on the screen while the shape springs (morph.ts), darkened enough for white
+   text. --glass is the tint (the wallpaper's colour there, or the accent colour). */
 .island[data-look="glass"] {
   --raised: rgb(255 255 255 / 0.07);
   --hover: rgb(255 255 255 / 0.12);
 }
 
 .island[data-look="glass"] .body {
-  background: #1a1a1e; /* until the wallpaper arrives */
   box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.14);
-}
-
-.backdrop {
-  position: absolute;
-  top: calc(-1 * var(--y, 0px));
-  left: calc(var(--w, 0px) / 2 - 360px); /* the window is 720 px wide, the island centred in it */
-  width: 720px;
-  height: 420px;
-  background: #1a1a1e center / 720px 420px no-repeat;
-  filter: blur(18px) saturate(1.45);
-  /* a little larger, so the blur's soft rim stays off screen; this far blurred, the shift is invisible */
-  transform: scale(1.2);
-  transform-origin: 50% 30%;
-  pointer-events: none;
-}
-
-.backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--glass, #26262b) 28%, rgb(16 16 20 / 0.42)),
-    rgb(8 8 10 / 0.6) 60%
-  );
-}
-
-/* the ears show the same backdrop, shifted to where they sit */
-.ear.left .backdrop {
-  left: calc(var(--w, 0px) / 2 - 360px + 14px);
-}
-
-.ear.right .backdrop {
-  left: calc(-360px - var(--w, 0px) / 2);
-}
-
-.island[data-look="glass"] .ear {
-  overflow: hidden;
-  background: none;
-}
-
-.island[data-look="glass"] .ear.left {
-  mask: radial-gradient(circle at 0 100%, transparent 13.25px, #000 14px);
-}
-
-.island[data-look="glass"] .ear.right {
-  mask: radial-gradient(circle at 100% 100%, transparent 13.25px, #000 14px);
 }
 
 .island[data-look="glass"] .panel,
@@ -137,26 +94,6 @@ body {
 
 .island[data-look="glass"] .controls .play {
   background: rgb(255 255 255 / 0.92);
-}
-
-/* Inward curves where the island meets the top edge, so it flows out of the screen. */
-.ear {
-  position: absolute;
-  top: 0;
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
-}
-
-/* a soft 0.75 px edge on the curve, so it is smooth rather than stepped */
-.ear.left {
-  left: -14px;
-  background: radial-gradient(circle at 0 100%, transparent 13.25px, var(--edge) 14px);
-}
-
-.ear.right {
-  right: -14px;
-  background: radial-gradient(circle at 100% 100%, transparent 13.25px, var(--edge) 14px);
 }
 
 /* What's inside, drawn at the mode's final size and faded in as the shape arrives. */

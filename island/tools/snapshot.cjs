@@ -37,9 +37,12 @@ app.whenReady().then(async () => {
     await win.webContents.insertCSS(`html { background: url(${wall}) center / 720px 420px !important; }`);
   }
   await shot('1-rest');
-  // the curves where the island meets the top edge, 4x
-  const edge = await win.webContents.capturePage({ x: 250, y: 0, width: 60, height: 40 });
-  require('node:fs').writeFileSync(path.join(out, '1-edge-zoom.png'), edge.resize({ width: 240 }).toPNG());
+  // the curves where the island meets the top edge, both sides, 6x
+  const box = await js(`(() => { const b = document.querySelector('.shell').getBoundingClientRect(); return { l: b.left, r: b.right }; })()`);
+  for (const [side, x] of [['left', Math.floor(box.l) - 6], ['right', Math.ceil(box.r) - 34]]) {
+    const edge = await win.webContents.capturePage({ x, y: 0, width: 40, height: 40 });
+    require('node:fs').writeFileSync(path.join(out, `1-edge-${side}.png`), edge.resize({ width: 240, quality: 'good' }).toPNG());
+  }
   win.webContents.sendInputEvent({ type: 'mouseMove', x: 360, y: 16 });
   await shot('2-peek');
   win.webContents.sendInputEvent({ type: 'mouseDown', x: 360, y: 30, button: 'left', clickCount: 1 });

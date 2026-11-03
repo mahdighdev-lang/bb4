@@ -10,6 +10,7 @@ import { onSoundSettings, play, setSoundSettings, soundForTransition, soundSetti
 import { PillLyric } from "./Lyrics";
 import { type Media, syncedLines, useMedia } from "./media";
 import { Cover, MusicPage } from "./Music";
+import { Shell } from "./Shell";
 import { type IslandState, TABS, initialState, reduce, shouldAutoHide } from "./state";
 import { TAB_INFO } from "./tabs";
 import { css, useCoverColor } from "./tint";
@@ -222,10 +223,6 @@ export function Island() {
   const look = useLook();
   const glass = useGlass(look.look === "glass", look.tint);
   useMorph(shapeRef, shapeFor(state.mode, Boolean(media.state?.playing && syncedLines(media))));
-  // glass: the wallpaper under the window, pinned to the screen while the shape moves
-  const backdrop = look.look === "glass" && (
-    <span className="backdrop" style={glass.backdrop ? { backgroundImage: `url(${glass.backdrop})` } : undefined} />
-  );
 
   const expanded = state.mode === "expanded";
   useEffect(() => {
@@ -327,11 +324,9 @@ export function Island() {
         ...(glass.tint ? { "--glass": css(glass.tint) } : {}),
       } as CSSProperties}
     >
-      {/* the curves where the island meets the top edge of the screen, like a notch */}
-      <span className="ear left" aria-hidden="true">{backdrop}</span>
-      <span className="ear right" aria-hidden="true">{backdrop}</span>
+      {/* what you see of the island: one shape, body and the curves into the top edge (morph.ts) */}
+      <Shell glass={look.look === "glass"} backdrop={glass.backdrop} blurred={glass.blurred} />
       <div className="body">
-        {backdrop}
         <Content
           key={state.mode}
           state={state}
