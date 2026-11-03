@@ -1,16 +1,18 @@
-﻿import { useEffect, useReducer, useRef, useState } from "react";
+﻿import { type CSSProperties, useEffect, useReducer, useRef, useState } from "react";
 import { type AudioLevels, useAudioLevels } from "./audio";
 import { bridge } from "./bridge";
 import { Equalizer } from "./Equalizer";
 import { type EyesControl, Eyes, useEyes } from "./Eyes";
 import { MOODS, MOOD_LABELS } from "./mood";
-import { shapeFor, useMorph } from "./morph";
+import { type GlassTint, setLook, useGlassTint, useLook } from "./look";
+import { type Shape, shapeFor, useMorph } from "./morph";
 import { onSoundSettings, play, setSoundSettings, soundForTransition, soundSettings } from "./sound";
 import { PillLyric } from "./Lyrics";
 import { type Media, syncedLines, useMedia } from "./media";
 import { Cover, MusicPage } from "./Music";
 import { type IslandState, TABS, initialState, reduce, shouldAutoHide } from "./state";
 import { TAB_INFO } from "./tabs";
+import { css, useCoverColor } from "./tint";
 
 function useClock(): Date {
   const [now, setNow] = useState(() => new Date());
@@ -74,12 +76,36 @@ function SoundControls() {
   );
 }
 
-function Content({ state, now, eyes, audio, media, onOpen, onTab, onClose }: {
+const TINTS: [GlassTint, string][] = [["wallpaper", "Wallpaper"], ["accent", "Windows accent"], ["none", "Neutral"]];
+
+function LookControls({ look }: { look: ReturnType<typeof useLook> }) {
+  return (
+    <div className="sounds" role="group" aria-label="Look">
+      <span className="preview-label first">Look:</span>
+      <button className="mood" aria-pressed={look.look === "solid"} onClick={() => setLook({ look: "solid" })}>Solid</button>
+      <button className="mood" aria-pressed={look.look === "glass"} onClick={() => setLook({ look: "glass" })}>Glass</button>
+      {look.look === "glass" && !look.glass && <span className="preview-label">Glass needs Windows 11.</span>}
+      {look.glass && (
+        <>
+          <span className="preview-label">Tint:</span>
+          {TINTS.map(([tint, label]) => (
+            <button key={tint} className="mood" aria-pressed={look.tint === tint} onClick={() => setLook({ tint })}>
+              {label}
+            </button>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Content({ state, now, eyes, audio, media, look, onOpen, onTab, onClose }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
   audio: AudioLevels;
   media: Media;
+  look: ReturnType<typeof useLook>;
   onOpen: () => void;
   onTab: (tab: IslandState["tab"]) => void;
   onClose: () => void;
@@ -132,6 +158,7 @@ function Content({ state, now, eyes, audio, media, onOpen, onTab, onClose }: {
                 <>
                   <MoodPicker eyes={eyes} />
                   <SoundControls />
+                  <LookControls look={look} />
                 </>
               )}
             </>
@@ -185,6 +212,8 @@ function Content({ state, now, eyes, audio, media, onOpen, onTab, onClose }: {
   );
 }
 
+const reportShape = (shape: Shape) => bridge().setShape(shape);
+
 export function Island() {
   const [state, dispatch] = useReducer(reduce, initialState);
   const shapeRef = useRef<HTMLDivElement>(null);
@@ -192,7 +221,14 @@ export function Island() {
   const eyes = useEyes(state.mode);
   const audio = useAudioLevels(state.mode !== "hidden");
   const media = useMedia();
-  useMorph(shapeRef, shapeFor(state.mode, Boolean(media.state?.playing && syncedLines(media))));
+  const coverColor = useCoverColor(media.state ? media.cover : null); // tints the gradients
+  const look = useLook();
+  const glassTint = useGlassTint(look.glass, look.tint);
+  useMorph(
+    shapeRef,
+    shapeFor(state.mode, Boolean(media.state?.playing && syncedLines(media))),
+    look.glass ? reportShape : undefined,
+  );
 
   const expanded = state.mode === "expanded";
   useEffect(() => {
@@ -284,7 +320,16 @@ export function Island() {
   }, []);
 
   return (
-    <div ref={shapeRef} className="island" data-mode={state.mode}>
+    <div
+      ref={shapeRef}
+      className="island"
+      data-mode={state.mode}
+      data-look={look.glass ? "glass" : "solid"}
+      style={{
+        ...(coverColor ? { "--tint": css(coverColor) } : {}),
+        ...(glassTint ? { "--glass": css(glassTint) } : {}),
+      } as CSSProperties}
+    >
       {/* the curves where the island meets the top edge of the screen, like a notch */}
       <span className="ear left" aria-hidden="true" />
       <span className="ear right" aria-hidden="true" />
@@ -296,6 +341,7 @@ export function Island() {
           eyes={eyes}
           audio={audio}
           media={media}
+          look={look}
           // with a song showing, clicking the island opens straight on Music
           onOpen={() => dispatch(media.state ? { type: "selectTab", tab: "music" } : { type: "click" })}
           onTab={tab => {

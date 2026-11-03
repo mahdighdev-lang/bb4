@@ -59,6 +59,10 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   shows small on the island, and three lines on the Music page. They come from
   [LRCLIB](https://lrclib.net) (free, no account); only the song's title, artist,
   album and length are sent, once per song, and kept in the local database.
+- **Look** (on its Home page): **Solid** black with soft gradients that take the
+  album cover's colour, or **Glass**: Windows' own blur behind the island, like the
+  Start menu, tinted by your wallpaper, your Windows accent colour, or neutral
+  (Windows 11).
 - When an app is **full screen** on its monitor (a game, a video), the island slides
   away. **Ctrl+Alt+B** brings it down; press again to open it. It slides away again
   2 seconds after you leave it. Change the keys with `BB4_ISLAND_SHORTCUT`, or keep it

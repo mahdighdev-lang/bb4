@@ -30,6 +30,10 @@ const bridge = {
   mediaNow: async (): Promise<MediaUpdate> => ({ state: null, cover: null }),
   mediaControl: vi.fn(async () => true),
   setLyrics: vi.fn(async (on: boolean) => on),
+  setLook: vi.fn(async (_look: string) => true),
+  setShape: vi.fn(),
+  wallpaper: async () => null,
+  accentColor: async () => null,
 };
 const mediaListeners: Listener<MediaUpdate>[] = [];
 const song = (changes: Partial<MediaState> = {}): MediaState => ({
@@ -222,6 +226,43 @@ describe("Music", () => {
     playSong(song());
     playSong(null);
     expect(screen.queryByRole("img", { name: /Cover of/ })).toBeNull();
+  });
+});
+
+describe("Look", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    bridge.setLook.mockClear();
+    bridge.setShape.mockClear();
+  });
+
+  it("switches between solid and glass, and cuts the window to the shape while glass", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    expect(island()).toHaveAttribute("data-look", "solid");
+    await user.click(screen.getByRole("button", { name: "Glass" }));
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    expect(bridge.setLook).toHaveBeenLastCalledWith("glass");
+    expect(island()).toHaveAttribute("data-look", "glass");
+    expect(bridge.setShape).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Wallpaper" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Solid" }));
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    expect(island()).toHaveAttribute("data-look", "solid");
+  });
+
+  it("stays solid where Windows can't do glass, and says so", async () => {
+    const user = userEvent.setup();
+    bridge.setLook.mockImplementation(async (look: string) => look === "solid");
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Glass" }));
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    expect(island()).toHaveAttribute("data-look", "solid");
+    expect(screen.getByText("Glass needs Windows 11.")).toBeInTheDocument();
+    bridge.setLook.mockImplementation(async () => true);
+    await user.click(screen.getByRole("button", { name: "Solid" }));
   });
 });
 

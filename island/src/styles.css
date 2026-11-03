@@ -28,21 +28,76 @@ body {
 
 /* The shape. useMorph (morph.ts) sets its size, bottom corners (--radius), position and opacity
    on every frame. Its flat top is joined to the screen's edge, like a notch. */
+/* --tint: the colour the gradients lean towards: the album cover's (App.tsx sets it) or else the
+   eyes' slowly changing colour. Registered so a new song's colour fades in. */
+@property --tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #3a3a40;
+}
+
 .island {
+  --tint: hsl(var(--hue) 55% 42%);
   position: absolute;
   top: 0;
   left: 50%;
   filter: drop-shadow(0 6px 14px rgb(0 0 0 / 0.35));
   will-change: width, height, transform, opacity;
+  transition: --tint 900ms ease;
 }
 
 .body {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: var(--island);
+  /* a faint sheen: lighter at the top edge, deepest at the bottom, a hint of the tint low down */
+  background:
+    radial-gradient(120% 90% at 50% 120%, color-mix(in srgb, var(--tint) 16%, transparent), transparent 70%),
+    linear-gradient(180deg, #151517, var(--island) 55%, #050506);
+  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.07);
   border-radius: 0 0 var(--radius) var(--radius);
   contain: layout paint;
+}
+
+/* ---------- Glass look (look.ts, electron/glass.cjs) ----------
+   Windows blurs what's behind the island; these layers only tint and light it. --glass is the
+   wallpaper's (or accent) colour when known. Surfaces become see-through versions of themselves. */
+.island[data-look="glass"] {
+  --glass-top: color-mix(in srgb, var(--glass, #303036) 26%, rgb(20 20 24 / 0.42));
+  --raised: rgb(255 255 255 / 0.07);
+  --hover: rgb(255 255 255 / 0.12);
+  filter: none; /* the window is cut to the island's shape, a shadow would be cut off */
+}
+
+.island[data-look="glass"] .body {
+  background:
+    radial-gradient(120% 90% at 50% 120%, color-mix(in srgb, var(--tint) 22%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--glass-top), rgb(10 10 12 / 0.55));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09), inset 0 -1px 0 rgb(255 255 255 / 0.12);
+}
+
+.island[data-look="glass"] .ear.left {
+  background: radial-gradient(circle at 0 100%, transparent 13.5px, var(--glass-top) 14px);
+}
+
+.island[data-look="glass"] .ear.right {
+  background: radial-gradient(circle at 100% 100%, transparent 13.5px, var(--glass-top) 14px);
+}
+
+.island[data-look="glass"] .panel,
+.island[data-look="glass"] .panel:has(.music:not(.empty-music)) {
+  background:
+    radial-gradient(80% 130% at 10% 110%, color-mix(in srgb, var(--tint) 40%, transparent), transparent 70%),
+    linear-gradient(170deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.03));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+
+.island[data-look="glass"] .mood:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+
+.island[data-look="glass"] .controls .play {
+  background: rgb(255 255 255 / 0.92);
 }
 
 /* Inward curves where the island meets the top edge, so it flows out of the screen. */
@@ -218,7 +273,11 @@ button {
   margin-top: 12px;
   padding: 20px 22px;
   border-radius: 22px;
-  background: var(--raised);
+  /* dark at the top, warming into the tint at the bottom, like light from below */
+  background:
+    radial-gradient(90% 120% at 15% 115%, color-mix(in srgb, var(--tint) 42%, transparent), transparent 65%),
+    linear-gradient(170deg, #202023, var(--raised) 50%, color-mix(in srgb, var(--tint) 22%, var(--raised)));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.05);
   animation: content-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -290,6 +349,10 @@ button {
   accent-color: var(--accent);
 }
 
+.preview-label.first {
+  margin-left: 0;
+}
+
 .preview-label {
   margin-left: 6px;
   color: var(--muted);
@@ -334,6 +397,26 @@ button {
   height: 100%;
 }
 
+/* the Music page leans fully into the cover's colour */
+.panel:has(.music:not(.empty-music)) {
+  background:
+    radial-gradient(70% 140% at 0% 100%, color-mix(in srgb, var(--tint) 70%, transparent), transparent 70%),
+    radial-gradient(60% 90% at 100% 0%, color-mix(in srgb, var(--tint) 18%, transparent), transparent 70%),
+    linear-gradient(165deg, #1d1d20, color-mix(in srgb, var(--tint) 30%, #141416));
+}
+
+.music .cover {
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--tint) 45%, rgb(0 0 0 / 0.6));
+}
+
+.music .lyric {
+  color: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+.music .lyric.now {
+  color: var(--text);
+}
+
 .music .track {
   display: flex;
   flex-direction: column;
@@ -373,7 +456,7 @@ button {
   position: relative;
   height: 5px;
   border-radius: 3px;
-  background: #34343a;
+  background: rgb(255 255 255 / 0.16);
   cursor: pointer;
 }
 
@@ -388,7 +471,7 @@ button {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: inherit;
-  background: hsl(var(--hue) 92% 66%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tint) 60%, #fff), #fff);
   transition: width 500ms linear;
 }
 

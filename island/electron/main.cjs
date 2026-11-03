@@ -7,6 +7,7 @@
 const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, net, screen, session } = require('electron');
 const path = require('node:path');
 const fullscreen = require('./fullscreen.cjs');
+const glass = require('./glass.cjs');
 
 const WIDTH = 720;   // the expanded island plus room for the spring's overshoot
 const HEIGHT = 420;
@@ -79,6 +80,26 @@ ipcMain.on('island:interactive', (event, on) => {
   if (on) win.setIgnoreMouseEvents(false);
   else win.setIgnoreMouseEvents(true, { forward: true });
 });
+
+// The look (solid black or glass): the page picks it and reports the island's shape while glass,
+// so the window can be cut to that shape (glass.cjs).
+let glassOn = false;
+
+ipcMain.handle('island:look', (event, look) => {
+  if (!win || event.sender !== win.webContents) return false;
+  const shown = glass.setLook(win, look);
+  glassOn = look === 'glass' && shown;
+  return shown;
+});
+
+ipcMain.on('island:shape', (event, shape) => {
+  if (!win || !glassOn || event.sender !== win.webContents) return;
+  const scale = screen.getDisplayMatching(win.getBounds()).scaleFactor;
+  glass.follow(win, shape, WIDTH, scale);
+});
+
+ipcMain.handle('island:wallpaper', () => glass.wallpaperStrip());
+ipcMain.handle('island:accent', () => glass.accentColor());
 
 ipcMain.on('island:config', event => {
   event.returnValue = config;

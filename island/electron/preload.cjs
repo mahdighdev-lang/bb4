@@ -22,6 +22,14 @@ contextBridge.exposeInMainWorld('bb4Island', {
   mediaControl: (action, positionMs) => ipcRenderer.invoke('island:media-control', action, positionMs),
   /** Turns song lyrics on or off (on: BB4 sends each song's name to lrclib.net). Resolves to the new state. */
   setLyrics: enabled => ipcRenderer.invoke('island:lyrics-switch', enabled),
+  /** 'solid' or 'glass'. Resolves to false if glass can't be shown on this PC. */
+  setLook: look => ipcRenderer.invoke('island:look', look),
+  /** While glass: the island's shape on this frame, so the window can be cut to it. */
+  setShape: shape => ipcRenderer.send('island:shape', shape),
+  /** A small picture of the wallpaper where the island sits (data URL), or null. */
+  wallpaper: () => ipcRenderer.invoke('island:wallpaper'),
+  /** Windows' accent colour ("#rrggbb"), or null. */
+  accentColor: () => ipcRenderer.invoke('island:accent'),
 });
 
 function subscribe(channel, listener) {

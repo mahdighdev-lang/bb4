@@ -24,6 +24,10 @@ export interface IslandBridge {
   mediaNow(): Promise<MediaUpdate>;
   mediaControl(action: MediaAction, positionMs?: number): Promise<boolean>;
   setLyrics(enabled: boolean): Promise<boolean>;
+  setLook(look: "solid" | "glass"): Promise<boolean>;
+  setShape(shape: { width: number; height: number; radius: number; y: number; opacity: number }): void;
+  wallpaper(): Promise<string | null>;
+  accentColor(): Promise<string | null>;
 }
 
 declare global {
@@ -43,6 +47,10 @@ const offline: IslandBridge = {
   mediaNow: async () => ({ state: null, cover: null }),
   mediaControl: async () => false,
   setLyrics: async () => false,
+  setLook: async look => look === "solid",
+  setShape() {},
+  wallpaper: async () => null,
+  accentColor: async () => null,
 };
 
 export function bridge(): IslandBridge {
