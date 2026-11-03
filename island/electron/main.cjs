@@ -9,7 +9,9 @@ const path = require('node:path');
 const fullscreen = require('./fullscreen.cjs');
 const glass = require('./glass.cjs');
 
-const WIDTH = 720;   // the expanded island plus room for the spring's overshoot
+// The open island with its curves (708 px) plus room for its shadow to fade out on both sides;
+// any less and the window's edge cuts the shadow off in a straight line. src/morph.ts WINDOW too.
+const WIDTH = 800;
 const HEIGHT = 420;
 const devUrl = process.env.BB4_ISLAND_DEV_URL; // e.g. http://127.0.0.1:5174 while running `npm run dev`
 const arg = name => {
@@ -79,6 +81,43 @@ ipcMain.on('island:interactive', (event, on) => {
   if (!win || event.sender !== win.webContents) return;
   if (on) win.setIgnoreMouseEvents(false);
   else win.setIgnoreMouseEvents(true, { forward: true });
+});
+
+// BB4's own API for the page, through here (the page never talks to the network itself). Only
+// the paths the island needs; nothing else of BB4 can be reached from the island's page.
+const API_PATHS = [/^\/api\/home\/(settings|weather|calendar|system)$/];
+
+ipcMain.handle('island:api', async (event, method, apiPath, body) => {
+  if (!bb4Url || !win || event.sender !== win.webContents) return { ok: false, status: 0 };
+  if (!['GET', 'PUT'].includes(method) || !API_PATHS.some(p => p.test(apiPath))) return { ok: false, status: 403 };
+  try {
+    const res = await net.fetch(bb4Url + apiPath, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
+    });
+    return { ok: res.ok, status: res.status, data: await res.json().catch(() => null) };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+});
+
+// CPU and memory use for the Home page, from Node's view of Windows. CPU is the share of time
+// the cores were busy since the page last asked.
+let lastCpu = null;
+function cpuTimes() {
+  return require('node:os').cpus().reduce((t, c) => {
+    const all = Object.values(c.times).reduce((a, b) => a + b, 0);
+    return { busy: t.busy + all - c.times.idle, all: t.all + all };
+  }, { busy: 0, all: 0 });
+}
+ipcMain.handle('island:usage', () => {
+  const os = require('node:os');
+  const now = cpuTimes();
+  const cpu = lastCpu && now.all > lastCpu.all ? (now.busy - lastCpu.busy) / (now.all - lastCpu.all) : null;
+  lastCpu = now;
+  return { cpu, memory: 1 - os.freemem() / os.totalmem(), memoryTotal: os.totalmem() };
 });
 
 // The glass look (glass.cjs): the wallpaper under the island's window, for the page to blur.

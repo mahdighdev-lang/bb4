@@ -1,4 +1,4 @@
-﻿// Listens to what the PC plays and keeps the equalizer's meter up to date (see levels.ts).
+// Listens to what the PC plays and keeps the equalizer's meter up to date (see levels.ts).
 // Electron hands over the system's "loopback" audio (main.cjs); in a plain browser or in tests
 // there is none, and the island shows the clock instead.
 import { type RefObject, useEffect, useRef, useState } from "react";

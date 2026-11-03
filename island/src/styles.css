@@ -336,6 +336,269 @@ button {
   font-size: 12px;
 }
 
+/* ---------- Home (Home.tsx) and Settings (Settings.tsx) ---------- */
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 12px;
+}
+
+.ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+.big-time {
+  font-size: 34px;
+  font-weight: 650;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.weather {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.link {
+  color: hsl(var(--hue) 80% 72%);
+  text-align: left;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.music-card {
+  justify-content: space-between;
+}
+
+.music-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  min-width: 0;
+}
+
+.music-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title-line {
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.round-play {
+  display: grid;
+  place-items: center;
+  align-self: flex-end;
+  width: 34px;
+  height: 34px;
+  margin-top: -34px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--island);
+}
+
+.pc-card {
+  gap: 7px;
+  font-size: 12px;
+}
+
+.pc-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.pc-line svg {
+  flex: none;
+}
+
+.meter {
+  display: grid;
+  grid-template-columns: 52px 1fr 34px;
+  align-items: center;
+  gap: 8px;
+}
+
+.meter-label,
+.meter-value {
+  color: var(--muted);
+}
+
+.meter-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter-track {
+  height: 5px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.12);
+  overflow: hidden;
+}
+
+.meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: hsl(var(--hue) 85% 66%);
+  transition: width 600ms ease;
+}
+
+.events {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.04);
+}
+
+.event {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.event .when {
+  color: hsl(var(--hue) 80% 72%);
+  font-size: 11px;
+}
+
+.panel.scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.22) transparent;
+}
+
+.settings h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.settings h2 {
+  margin: 16px 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.settings .moods {
+  margin-top: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 8px;
+  margin-bottom: 10px;
+}
+
+.field label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.field label span {
+  flex: none;
+  width: 118px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.field input:focus {
+  box-shadow: inset 0 0 0 1px hsl(var(--hue) 80% 66%);
+}
+
+.field .help {
+  grid-column: 1 / -1;
+  padding-left: 128px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.field .help.error {
+  color: #ff8a80;
+}
+
+.settings-button {
+  margin-left: auto;
+}
+
+.settings-button + .close {
+  margin-left: 0;
+}
+
+.settings-button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+
 /* ---------- Music (Music.tsx) ---------- */
 .pill-end {
   display: flex;

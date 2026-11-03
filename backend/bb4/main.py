@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bb4.api import assistant, chat, folders, items, lyrics, media, projects, search, voice, web
+from bb4.api import assistant, chat, folders, home, items, lyrics, media, projects, search, voice, web
 from bb4.config import REPO_ROOT, get_db_path
 from bb4.db import connect, migrate
 from bb4.llm import (
@@ -57,6 +57,8 @@ def create_app(
     media_source=True,
     media_poll_seconds: float = 1.0,
     lyrics_client=None,
+    weather_client=None,
+    calendar_client=None,
 ) -> FastAPI:
     """`embedder`: True builds the configured local embedding model (if any),
     None/False turns semantic search off, or pass an Embedder (tests).
@@ -133,6 +135,18 @@ def create_app(
 
         lyrics_client = LrclibClient()
     app.state.lyrics_client = lyrics_client
+    # The island's Home page (weather, calendar), with answers kept 15 minutes.
+    if weather_client is None:
+        from bb4.home.weather import OpenMeteoClient
+
+        weather_client = OpenMeteoClient()
+    if calendar_client is None:
+        from bb4.home.calendar import CalendarClient
+
+        calendar_client = CalendarClient()
+    app.state.weather_client = weather_client
+    app.state.calendar_client = calendar_client
+    app.state.home_cache = {}
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
     @app.exception_handler(NotFoundError)
@@ -171,7 +185,7 @@ def create_app(
     def health():
         return {"status": "ok"}
 
-    for module in (projects, items, search, folders, assistant, chat, voice, web, media, lyrics):
+    for module in (projects, items, search, folders, assistant, chat, voice, web, media, lyrics, home):
         app.include_router(module.router, prefix="/api")
 
     # Serve the built UI (npm run build) so one process runs everything.

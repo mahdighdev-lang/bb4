@@ -25,12 +25,16 @@ tts = [
     "kokoro-onnx>=0.4",
     "piper-tts>=1.2",
 ]
-# What's playing on this PC, for the island (Windows only): pip install -e ".[media]"
+# What the island shows (Windows only for the winrt parts): pip install -e ".[media]"
+# What's playing, Bluetooth, and the calendar on its Home page.
 media = [
     "winrt-runtime>=3; sys_platform == 'win32'",
     "winrt-Windows.Media.Control>=3; sys_platform == 'win32'",
     "winrt-Windows.Foundation>=3; sys_platform == 'win32'",
     "winrt-Windows.Storage.Streams>=3; sys_platform == 'win32'",
+    "winrt-Windows.Devices.Radios>=3; sys_platform == 'win32'",
+    "icalendar>=6",
+    "recurring-ical-events>=3",
 ]
 voice = [
     "faster-whisper>=1.0",

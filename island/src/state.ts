@@ -4,7 +4,8 @@
 export type Mode = "hidden" | "rest" | "peek" | "expanded";
 
 export const TABS = ["home", "music", "agents", "chat", "focus", "tray", "clipboard", "note"] as const;
-export type Tab = (typeof TABS)[number];
+/** The pages in the tab bar, plus Settings (opened with the gear). */
+export type Tab = (typeof TABS)[number] | "settings";
 
 export interface IslandState {
   mode: Mode;

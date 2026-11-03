@@ -24,6 +24,10 @@ contextBridge.exposeInMainWorld('bb4Island', {
   setLyrics: enabled => ipcRenderer.invoke('island:lyrics-switch', enabled),
   /** The wallpaper under the island's window (a JPEG data URL the window's size), or null. */
   wallpaper: () => ipcRenderer.invoke('island:wallpaper'),
+  /** BB4's API (GET or PUT, only the island's paths): resolves to { ok, status, data }. */
+  api: (method, path, body) => ipcRenderer.invoke('island:api', method, path, body),
+  /** { cpu: 0..1 or null the first time, memory: 0..1, memoryTotal: bytes }. */
+  usage: () => ipcRenderer.invoke('island:usage'),
   /** Windows' accent colour ("#rrggbb"), or null. */
   accentColor: () => ipcRenderer.invoke('island:accent'),
 });

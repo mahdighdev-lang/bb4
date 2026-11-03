@@ -1,4 +1,4 @@
-﻿// Two glowing eyes. Their shape comes from eyelids inside an SVG mask: each mood slides and
+// Two glowing eyes. Their shape comes from eyelids inside an SVG mask: each mood slides and
 // tilts the lids (see styles.css), which CSS animates with a springy curve. The glow follows the
 // masked shape, so a squint glows as a squint.
 import { useEffect, useId, useRef, useState } from "react";

@@ -1,4 +1,4 @@
-﻿import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Island } from "./App";
@@ -31,9 +31,48 @@ const bridge = {
   mediaControl: vi.fn(async () => true),
   setLyrics: vi.fn(async (on: boolean) => on),
   wallpaper: vi.fn(async (): Promise<string | null> => "data:image/jpeg;base64,AAAA"),
+  api: vi.fn(async (method: string, path: string, body?: unknown): Promise<{ ok: boolean; status: number; data?: any }> =>
+    homeApi(method, path, body)),
+  usage: async () => ({ cpu: 0.23, memory: 0.61, memoryTotal: 16e9 }),
   accentColor: async () => null,
 };
 const mediaListeners: Listener<MediaUpdate>[] = [];
+
+// BB4's Home API as the island sees it
+const homeState = { weather_city: "", calendar_url: "" };
+function homeApi(method: string, path: string, body?: unknown) {
+  const ok = (data: unknown) => ({ ok: true, status: 200, data });
+  const settings = () => ({
+    weather_city: homeState.weather_city,
+    calendar_set: Boolean(homeState.calendar_url),
+    calendar_host: homeState.calendar_url ? "calendar.example.com" : null,
+  });
+  if (path === "/api/home/settings") {
+    if (method === "PUT") {
+      const b = body as Partial<typeof homeState>;
+      if (b.calendar_url && !/^(https|webcal):\/\//.test(b.calendar_url)) {
+        return { ok: false, status: 422, data: { detail: "calendar address must start with https:// or webcal://" } };
+      }
+      Object.assign(homeState, b);
+    }
+    return ok(settings());
+  }
+  if (path === "/api/home/weather") {
+    return ok(homeState.weather_city
+      ? { enabled: true, weather: { place: "Tehran, Iran", temperature: 18.4, summary: "Partly cloudy", icon: "partly", is_day: true, high: 21, low: 9.5 } }
+      : { enabled: false, weather: null });
+  }
+  if (path === "/api/home/calendar") {
+    const soon = new Date(Date.now() + 3600_000).toISOString();
+    return ok(homeState.calendar_url
+      ? { enabled: true, events: [{ title: "Dentist", start: soon, end: null, all_day: false, location: "Main St 4" }] }
+      : { enabled: false, events: [] });
+  }
+  if (path === "/api/home/system") {
+    return ok({ wifi: { connected: true, name: "Galaxy S21", signal: 93 }, bluetooth: true });
+  }
+  return { ok: false, status: 403 };
+}
 const song = (changes: Partial<MediaState> = {}): MediaState => ({
   app: "Spotify!Spotify", app_name: "Spotify", title: "One More Time", artist: "Daft Punk", album: "Discovery",
   playing: true, position_ms: 60_000, duration_ms: 320_000, measured_at: Date.now() / 1000,
@@ -94,7 +133,7 @@ describe("Island", () => {
     expect(bridge.setFocused).toHaveBeenLastCalledWith(true);
     expect(screen.getAllByRole("tab")).toHaveLength(8);
     expect(screen.getByRole("tab", { name: "Home" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tabpanel")).toHaveTextContent("Home");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("CPU");
   });
 
   it("switches pages", async () => {
@@ -240,6 +279,7 @@ describe("Look", () => {
     expect(island()).toHaveAttribute("data-look", "solid");
     expect(document.querySelectorAll("[data-backdrop]")).toHaveLength(0);
 
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Glass" }));
     await act(() => new Promise(r => setTimeout(r, 50)));
     expect(island()).toHaveAttribute("data-look", "glass");
@@ -262,11 +302,67 @@ describe("Look", () => {
     bridge.wallpaper.mockImplementation(async () => null);
     render(<Island />);
     await open(user);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Glass" }));
     await act(() => new Promise(r => setTimeout(r, 50)));
     expect(document.querySelector("[data-backdrop]")).toBeNull();
     bridge.wallpaper.mockImplementation(async () => "data:image/jpeg;base64,AAAA");
     await user.click(screen.getByRole("button", { name: "Solid" }));
+  });
+});
+
+describe("Home", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    mediaListeners.length = 0;
+    Object.assign(homeState, { weather_city: "", calendar_url: "" });
+  });
+
+  it("shows the time, this PC, and asks for a city before any weather", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    const panel = screen.getByRole("tabpanel");
+    expect(panel).toHaveTextContent("Galaxy S21 · 93%");
+    expect(panel).toHaveTextContent("Bluetooth on");
+    expect(screen.getByRole("meter", { name: "CPU" })).toHaveAttribute("aria-valuenow", "23");
+    expect(screen.getByRole("meter", { name: "Memory" })).toHaveAttribute("aria-valuenow", "61");
+    expect(screen.queryByRole("region", { name: "Next events" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add your city for the weather" }));
+    expect(screen.getByRole("heading", { name: "Settings" })).toBeInTheDocument();
+  });
+
+  it("shows weather and events once set in Settings", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.type(screen.getByLabelText("Weather city"), "Tehran{Enter}");
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Calendar address"), "ftp://nope{Enter}");
+    expect(await screen.findByText(/must start with https/)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Calendar address"));
+    await user.type(screen.getByLabelText("Calendar address"), "webcal://calendar.example.com/secret.ics{Enter}");
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    expect(screen.getByLabelText("Calendar address")).toHaveAttribute("placeholder", expect.stringContaining("calendar.example.com"));
+
+    await user.click(screen.getByRole("tab", { name: "Home" }));
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    const panel = screen.getByRole("tabpanel");
+    expect(panel).toHaveTextContent("18° Partly cloudy");
+    expect(panel).toHaveTextContent("Tehran, Iran · 21° / 10°");
+    expect(screen.getByRole("region", { name: "Next events" })).toHaveTextContent("Dentist");
+  });
+
+  it("plays and pauses from the music card", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Home" }));
+    playSong(song());
+    await user.click(screen.getByRole("button", { name: "Pause" }));
+    expect(bridge.mediaControl).toHaveBeenLastCalledWith("toggle", undefined);
   });
 });
 
@@ -385,6 +481,7 @@ describe("Sounds", () => {
     const user = userEvent.setup();
     render(<Island />);
     await open(user);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     vi.mocked(play).mockClear();
     await user.click(screen.getByRole("button", { name: "Love" }));
     await user.click(screen.getByRole("button", { name: "Work done" }));
@@ -412,6 +509,7 @@ describe("Eyes", () => {
     const user = userEvent.setup();
     render(<Island />);
     await open(user);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("button", { name: "Angry" }));
     expect(eyes()).toHaveAttribute("data-mood", "angry");
     await user.click(screen.getByRole("button", { name: "Love" }));

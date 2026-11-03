@@ -1,0 +1,102 @@
+"""The island's Home page: weather, your next events, Wi-Fi and Bluetooth. Weather and calendar
+are off until you set a city or a calendar address; answers are kept for 15 minutes."""
+
+import dataclasses
+import sqlite3
+import time
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, ConfigDict, Field
+
+from bb4.api.deps import get_db
+from bb4.home import system
+from bb4.home.calendar import CalendarError, now_utc, upcoming
+from bb4.home.weather import WeatherError
+from bb4.repositories import settings
+
+router = APIRouter(tags=["home"])
+
+KEEP_SECONDS = 15 * 60
+
+
+class HomeSettingsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    weather_city: str | None = Field(default=None, max_length=80)     # "" turns weather off
+    calendar_url: str | None = Field(default=None, max_length=2000)   # "" turns the calendar off
+
+
+def _cached(request: Request, key: tuple, make):
+    """`make()`'s answer, kept for KEEP_SECONDS per key (errors are not kept)."""
+    store = request.app.state.home_cache
+    hit = store.get(key)
+    if hit and time.monotonic() - hit[0] < KEEP_SECONDS:
+        return hit[1]
+    value = make()
+    store[key] = (time.monotonic(), value)
+    return value
+
+
+def _settings(db: sqlite3.Connection) -> dict:
+    url = settings.get(db, "calendar_url") or ""
+    return {
+        "weather_city": settings.get(db, "weather_city") or "",
+        "calendar_set": bool(url),
+        "calendar_host": urlsplit(url.replace("webcal://", "https://", 1)).hostname if url else None,
+    }
+
+
+@router.get("/home/settings")
+def home_settings(db: sqlite3.Connection = Depends(get_db)):
+    """The weather city, and whether a calendar is set (its address is never sent back)."""
+    return _settings(db)
+
+
+@router.put("/home/settings")
+def set_home_settings(body: HomeSettingsIn, request: Request, db: sqlite3.Connection = Depends(get_db)):
+    if body.weather_city is not None:
+        settings.set_value(db, "weather_city", body.weather_city)
+    if body.calendar_url is not None:
+        settings.set_value(db, "calendar_url", body.calendar_url)
+    request.app.state.home_cache.clear()
+    return _settings(db)
+
+
+@router.get("/home/weather")
+def home_weather(request: Request, db: sqlite3.Connection = Depends(get_db)):
+    """`enabled` false: no city set, nothing was sent."""
+    city = settings.get(db, "weather_city") or ""
+    if not city:
+        return {"enabled": False, "weather": None}
+    client = request.app.state.weather_client
+    try:
+        weather = _cached(request, ("weather", city.lower()), lambda: client.now(client.find(city)))
+    except WeatherError as exc:
+        return {"enabled": True, "weather": None, "error": str(exc)}
+    return {"enabled": True, "weather": dataclasses.asdict(weather)}
+
+
+@router.get("/home/calendar")
+def home_calendar(request: Request, db: sqlite3.Connection = Depends(get_db)):
+    """Your next three events this week. `enabled` false: no calendar set."""
+    url = settings.get(db, "calendar_url") or ""
+    if not url:
+        return {"enabled": False, "events": []}
+    client = request.app.state.calendar_client
+    try:
+        ics = _cached(request, ("calendar", url), lambda: client.fetch(url))
+        events = upcoming(ics, now_utc())
+    except CalendarError as exc:
+        return {"enabled": True, "events": [], "error": str(exc)}
+    return {"enabled": True, "events": [dataclasses.asdict(e) for e in events]}
+
+
+@router.get("/home/system")
+async def home_system():
+    """Wi-Fi (`null` without an adapter) and whether Bluetooth is on (`null` if unknown)."""
+    wifi = await run_in_threadpool(system.wifi)
+    return {
+        "wifi": dataclasses.asdict(wifi) if wifi else None,
+        "bluetooth": await system.bluetooth_on(),
+    }

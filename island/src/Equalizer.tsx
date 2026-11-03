@@ -1,4 +1,4 @@
-﻿// Six bars that dance to whatever the PC plays. Heights are written straight to the bars' style
+// Six bars that dance to whatever the PC plays. Heights are written straight to the bars' style
 // every frame (no React re-render); in silence they settle into six dots.
 import { type RefObject, useEffect, useRef } from "react";
 import { BANDS, type Meter } from "./levels";

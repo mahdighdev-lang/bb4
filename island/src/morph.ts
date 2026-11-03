@@ -61,7 +61,8 @@ export function notchPath(width: number, height: number, radius: number): string
 const KEYS = ["width", "height", "radius", "y", "opacity"] as const;
 type Springs = Record<(typeof KEYS)[number], SpringState>;
 
-const WINDOW_WIDTH = 720; // electron/main.cjs; the island is centred in it
+/** The island's window (electron/main.cjs); the island is centred in it. */
+export const WINDOW = { width: 800, height: 420 };
 
 function apply(el: HTMLElement, s: Shape) {
   // never let the spring's overshoot pull the island away from the top edge
@@ -84,7 +85,7 @@ function apply(el: HTMLElement, s: Shape) {
   const wallpaper = shell.querySelector("[data-backdrop]");
   if (wallpaper) {
     // the shell's left edge sits at (window centre - width/2 - EAR) in the window
-    wallpaper.setAttribute("x", String(n(s.width / 2 + EAR - WINDOW_WIDTH / 2)));
+    wallpaper.setAttribute("x", String(n(s.width / 2 + EAR - WINDOW.width / 2)));
     wallpaper.setAttribute("y", String(n(-y)));
   }
 }

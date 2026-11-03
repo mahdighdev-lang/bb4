@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { LOOK_X, LOOK_Y, type MoodInput, SLEEP_AFTER_MS, decideMood, lookAt, nextBlink } from "./mood";
 
 const T = 1_000_000;

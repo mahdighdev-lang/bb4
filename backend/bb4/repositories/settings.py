@@ -27,7 +27,26 @@ _KEYS = {
     else _validate_model(v),
     # "on" / "off": look up song lyrics for the island (sends the song's name to lrclib.net).
     "lyrics": lambda v: _validate_switch(v),
+    # The island's weather: a city name ("" = off). Sent to open-meteo.com to find it.
+    "weather_city": lambda v: _validate_city(v),
+    # The island's next events: a calendar's private iCal address ("" = off). Like the rest of
+    # your data it stays in this local database; the API never sends it back out.
+    "calendar_url": lambda v: _validate_calendar_url(v),
 }
+
+
+def _validate_city(value: str) -> str:
+    value = re.sub(r"\s+", " ", value or "").strip()
+    if len(value) > 80 or re.search(r"[<>{}\[\]\\/@#$%^*=|~`\"]", value):
+        raise ValidationError("city must be a place name, up to 80 characters")
+    return value
+
+
+def _validate_calendar_url(value: str) -> str:
+    value = (value or "").strip()
+    if value and (len(value) > 2000 or not re.match(r"^(https|webcal)://[^\s]+$", value, re.IGNORECASE)):
+        raise ValidationError("calendar address must start with https:// or webcal://")
+    return value
 
 
 def _validate_switch(value: str) -> str:

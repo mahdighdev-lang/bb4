@@ -59,7 +59,11 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   shows small on the island, and three lines on the Music page. They come from
   [LRCLIB](https://lrclib.net) (free, no account); only the song's title, artist,
   album and length are sent, once per song, and kept in the local database.
-- **Look** (on its Home page): **Solid** black with soft gradients that take the
+- **Home:** the time, weather, what's playing, battery, CPU, memory, Wi-Fi,
+  Bluetooth and your next three events this week. Weather (Open-Meteo, free, no
+  key) and events (your calendar's secret iCal address, read-only, kept on this PC)
+  are off until you set them under **Settings** (the gear in the open island).
+- **Look** (Settings): **Solid** black with soft gradients that take the
   album cover's colour, or **Glass** (Mica-style, like Windows 11's own apps): your
   wallpaper where the island sits, blurred and darkened, tinted by the wallpaper,
   your Windows accent colour, or neutral. It shows the wallpaper, not the windows
@@ -324,6 +328,8 @@ database is created/migrated; an existing database is snapshotted to
 | POST | `/api/media/control` | `{action: play\|pause\|toggle\|next\|previous\|seek, position_ms?}` |
 | GET | `/api/lyrics?title=&artist=&album=&duration_ms=` | a song's lyrics (`kind`: synced, plain, instrumental, none, off, error) |
 | GET/PUT | `/api/lyrics/settings` | lyrics on/off (`{enabled}`; off by default) |
+| GET/PUT | `/api/home/settings` | weather city and calendar address (the address is never sent back) |
+| GET | `/api/home/weather`, `/api/home/calendar`, `/api/home/system` | weather, next events, Wi-Fi and Bluetooth |
 
 Errors: 404 not found, 409 conflict/busy, 413/415/422 bad audio, 422 invalid
 input, 502/503/504 model or speech-engine problems (`{"detail": "..."}`).

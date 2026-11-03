@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BANDS, SILENT_AFTER, bandLevels, isPlaying, newMeter, stepMeter } from "./levels";
 
 const RATE = 48000;

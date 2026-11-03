@@ -66,6 +66,12 @@ export const TAB_INFO: Record<Tab, TabInfo> = {
     blurb: "Your last copied texts, kept in memory only.",
     icon: svg(<><rect x="6" y="5" width="12" height="16" rx="2" /><path d="M9 3h6v4H9z" /></>),
   },
+  settings: {
+    label: "Settings",
+    part: 6,
+    blurb: "Weather city, calendar, look, sounds and moods.",
+    icon: svg(<><circle cx="12" cy="12" r="3" /><path d="M12 2.5v3M12 18.5v3M4.2 6.5l2.6 1.5M17.2 16l2.6 1.5M4.2 17.5 6.8 16M17.2 8l2.6-1.5" /></>),
+  },
   note: {
     label: "Note",
     part: 7,

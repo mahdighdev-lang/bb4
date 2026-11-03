@@ -1,12 +1,14 @@
-﻿import { type CSSProperties, useEffect, useReducer, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useReducer, useRef, useState } from "react";
 import { type AudioLevels, useAudioLevels } from "./audio";
 import { bridge } from "./bridge";
 import { Equalizer } from "./Equalizer";
 import { type EyesControl, Eyes, useEyes } from "./Eyes";
-import { MOODS, MOOD_LABELS } from "./mood";
-import { type GlassTint, setLook, useGlass, useLook } from "./look";
+import { type HomeData, useHome } from "./homeData";
+import { HomePage } from "./Home";
+import { type Look, useGlass, useLook } from "./look";
 import { shapeFor, useMorph } from "./morph";
-import { onSoundSettings, play, setSoundSettings, soundForTransition, soundSettings } from "./sound";
+import { SettingsPage } from "./Settings";
+import { play, soundForTransition } from "./sound";
 import { PillLyric } from "./Lyrics";
 import { type Media, syncedLines, useMedia } from "./media";
 import { Cover, MusicPage } from "./Music";
@@ -37,75 +39,14 @@ function useClock(): Date {
 const time = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const date = (d: Date) => d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 
-function MoodPicker({ eyes }: { eyes: EyesControl }) {
-  return (
-    <div className="moods" role="group" aria-label="Try the eyes' moods">
-      {MOODS.map(mood => (
-        <button key={mood} className="mood" aria-pressed={eyes.mood === mood} onClick={() => eyes.show(mood, 4000, true)}>
-          {MOOD_LABELS[mood]}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function SoundControls() {
-  const [s, setS] = useState(soundSettings);
-  useEffect(() => onSoundSettings(setS), []);
-  return (
-    <div className="sounds" role="group" aria-label="Sounds">
-      <button className="mood" aria-pressed={s.on} onClick={() => setSoundSettings({ on: !s.on })}>
-        {s.on ? "Sounds on" : "Sounds off"}
-      </button>
-      <label className="volume">
-        <span>Volume</span>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={Math.round(s.volume * 100)}
-          disabled={!s.on}
-          onChange={e => setSoundSettings({ volume: Number(e.target.value) / 100 })}
-          onPointerUp={() => play("tick")}
-        />
-      </label>
-      <span className="preview-label">Hear:</span>
-      <button className="mood" disabled={!s.on} onClick={() => play("done")}>Work done</button>
-      <button className="mood" disabled={!s.on} onClick={() => play("attention")}>Needs you</button>
-      <button className="mood" disabled={!s.on} onClick={() => play("error")}>Error</button>
-    </div>
-  );
-}
-
-const TINTS: [GlassTint, string][] = [["wallpaper", "Wallpaper"], ["accent", "Windows accent"], ["none", "Neutral"]];
-
-function LookControls({ look }: { look: ReturnType<typeof useLook> }) {
-  return (
-    <div className="sounds" role="group" aria-label="Look">
-      <span className="preview-label first">Look:</span>
-      <button className="mood" aria-pressed={look.look === "solid"} onClick={() => setLook({ look: "solid" })}>Solid</button>
-      <button className="mood" aria-pressed={look.look === "glass"} onClick={() => setLook({ look: "glass" })}>Glass</button>
-      {look.look === "glass" && (
-        <>
-          <span className="preview-label">Tint:</span>
-          {TINTS.map(([tint, label]) => (
-            <button key={tint} className="mood" aria-pressed={look.tint === tint} onClick={() => setLook({ tint })}>
-              {label}
-            </button>
-          ))}
-        </>
-      )}
-    </div>
-  );
-}
-
-function Content({ state, now, eyes, audio, media, look, onOpen, onTab, onClose }: {
+function Content({ state, now, eyes, audio, media, look, home, onOpen, onTab, onClose }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
   audio: AudioLevels;
   media: Media;
-  look: ReturnType<typeof useLook>;
+  look: Look;
+  home: HomeData;
   onOpen: () => void;
   onTab: (tab: IslandState["tab"]) => void;
   onClose: () => void;
@@ -140,27 +81,40 @@ function Content({ state, now, eyes, audio, media, look, onOpen, onTab, onClose 
             ))}
           </div>
           {audio.playing && <Equalizer meter={audio.meter} />}
+          <button
+            id="settings-button"
+            className="close settings-button"
+            aria-label="Settings"
+            aria-pressed={state.tab === "settings"}
+            title="Settings"
+            onClick={() => onTab("settings")}
+          >
+            {TAB_INFO.settings.icon}
+          </button>
           <button className="close" aria-label="Close the island" title="Close (Esc)" onClick={onClose}>
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
           </button>
         </div>
-        <section id="island-panel" role="tabpanel" aria-labelledby={`tab-${state.tab}`} className="panel" key={state.tab}>
+        <section
+          id="island-panel"
+          role="tabpanel"
+          aria-labelledby={state.tab === "settings" ? "settings-button" : `tab-${state.tab}`}
+          className={`panel${state.tab === "settings" ? " scroll" : ""}`}
+          key={state.tab}
+        >
           {state.tab === "music" ? (
             <MusicPage media={media} />
+          ) : state.tab === "home" ? (
+            <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")} />
+          ) : state.tab === "settings" ? (
+            <SettingsPage home={home} look={look} eyes={eyes} />
           ) : (
             <>
               <h1>{info.label}</h1>
               <p>{info.blurb}</p>
               <p className="soon">Coming in part {info.part} of the island plan.</p>
-              {state.tab === "home" && (
-                <>
-                  <MoodPicker eyes={eyes} />
-                  <SoundControls />
-                  <LookControls look={look} />
-                </>
-              )}
             </>
           )}
         </section>
@@ -222,9 +176,10 @@ export function Island() {
   const coverColor = useCoverColor(media.state ? media.cover : null); // tints the gradients
   const look = useLook();
   const glass = useGlass(look.look === "glass", look.tint);
+  const expanded = state.mode === "expanded";
+  const home = useHome(expanded && state.tab === "home");
   useMorph(shapeRef, shapeFor(state.mode, Boolean(media.state?.playing && syncedLines(media))));
 
-  const expanded = state.mode === "expanded";
   useEffect(() => {
     bridge().setFocused(expanded);
   }, [expanded]);
@@ -335,6 +290,7 @@ export function Island() {
           audio={audio}
           media={media}
           look={look}
+          home={home}
           // with a song showing, clicking the island opens straight on Music
           onOpen={() => dispatch(media.state ? { type: "selectTab", tab: "music" } : { type: "click" })}
           onTab={tab => {

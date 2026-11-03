@@ -111,7 +111,7 @@ if ($island -and -not ((Test-Path $electron) -and (Test-Path "$root\island\dist\
 
 # The island's music view reads Windows' media controls through small Python packages.
 if ($island) {
-    & $py -c "import winrt.windows.media.control" 2>$null
+    & $py -c "import winrt.windows.media.control, winrt.windows.devices.radios, recurring_ical_events" 2>$null
     if ($LASTEXITCODE -ne 0) {
         Say "Adding what the island needs to see what's playing (first run only)..."
         & $py -m pip install --quiet -e "$root\backend[media]"

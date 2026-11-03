@@ -3,6 +3,7 @@
 // as one shape so there is no join between the curves and the body. morph.ts sets its outline and
 // size on every frame (the [data-notch] paths, the [data-backdrop] image).
 import { useId } from "react";
+import { WINDOW } from "./morph";
 
 export function Shell({ glass, backdrop, blurred }: { glass: boolean; backdrop: string | null; blurred: boolean }) {
   const id = useId().replace(/:/g, "");
@@ -37,8 +38,8 @@ export function Shell({ glass, backdrop, blurred }: { glass: boolean; backdrop: 
             <image
               data-backdrop
               href={backdrop}
-              width="720"
-              height="420"
+              width={WINDOW.width}
+              height={WINDOW.height}
               preserveAspectRatio="none"
               style={blurred ? undefined : { filter: "blur(18px)" }}
             />

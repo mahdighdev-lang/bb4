@@ -38,10 +38,25 @@ contextBridge.exposeInMainWorld('bb4Island', {
   setLyrics: async on => on,
   // a made-up sunset wallpaper for the glass look
   wallpaper: async () => 'data:image/svg+xml;base64,' + Buffer.from(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1">' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="420"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1">' +
     '<stop offset="0" stop-color="#9fb3c8"/><stop offset=".6" stop-color="#f3c6a8"/><stop offset="1" stop-color="#ffe9d2"/></linearGradient></defs>' +
-    '<rect width="720" height="420" fill="url(#s)"/><circle cx="360" cy="300" r="70" fill="#fff6e0"/>' +
-    '<path d="M0 330 L120 250 L220 320 L330 240 L470 330 L600 260 L720 320 V420 H0Z" fill="#2e3b33"/></svg>',
+    '<rect width="800" height="420" fill="url(#s)"/><circle cx="400" cy="300" r="70" fill="#fff6e0"/>' +
+    '<path d="M0 330 L120 250 L220 320 L330 240 L470 330 L600 260 L800 330 V420 H0Z" fill="#2e3b33"/></svg>',
   ).toString('base64'),
   accentColor: async () => '#258292',
+  // made-up Home data
+  usage: async () => ({ cpu: 0.27, memory: 0.58, memoryTotal: 16e9 }),
+  api: async (method, path) => {
+    const data = {
+      '/api/home/settings': { weather_city: 'Tehran', calendar_set: true, calendar_host: 'calendar.google.com' },
+      '/api/home/weather': { enabled: true, weather: { place: 'Tehran, Iran', temperature: 18.4, summary: 'Partly cloudy', icon: 'partly', is_day: true, high: 21, low: 10 } },
+      '/api/home/calendar': { enabled: true, events: [
+        { title: 'Standup', start: new Date(Date.now() + 2 * 3600e3).toISOString(), end: null, all_day: false, location: '' },
+        { title: 'Dentist', start: new Date(Date.now() + 26 * 3600e3).toISOString(), end: null, all_day: false, location: 'Main St 4' },
+        { title: 'Holiday', start: new Date(Date.now() + 50 * 3600e3).toISOString(), end: null, all_day: true, location: '' },
+      ] },
+      '/api/home/system': { wifi: { connected: true, name: 'Galaxy S21', signal: 93 }, bluetooth: true },
+    }[path];
+    return data ? { ok: true, status: 200, data } : { ok: false, status: 403 };
+  },
 });

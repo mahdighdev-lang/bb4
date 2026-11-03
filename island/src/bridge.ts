@@ -6,6 +6,18 @@ export interface Point {
   y: number;
 }
 
+export interface ApiResult<T> {
+  ok: boolean;
+  status: number; // 0: BB4 not reachable
+  data?: T | null;
+}
+
+export interface Usage {
+  cpu: number | null; // 0..1; null the first time (nothing to compare with yet)
+  memory: number;     // 0..1
+  memoryTotal: number; // bytes
+}
+
 export interface IslandConfig {
   shortcut: string;    // Electron accelerator, e.g. "Control+Alt+B"
   keepHidden: boolean; // hide like in full screen all the time; only the shortcut shows the island
@@ -26,6 +38,9 @@ export interface IslandBridge {
   setLyrics(enabled: boolean): Promise<boolean>;
   /** The wallpaper under the island's window (data URL), for the glass look. */
   wallpaper(): Promise<string | null>;
+  /** BB4's API, only the island's paths (electron/main.cjs). */
+  api<T = unknown>(method: "GET" | "PUT", path: string, body?: unknown): Promise<ApiResult<T>>;
+  usage(): Promise<Usage>;
   accentColor(): Promise<string | null>;
 }
 
@@ -47,6 +62,8 @@ const offline: IslandBridge = {
   mediaControl: async () => false,
   setLyrics: async () => false,
   wallpaper: async () => null,
+  api: async () => ({ ok: false, status: 0 }),
+  usage: async () => ({ cpu: null, memory: 0, memoryTotal: 0 }),
   accentColor: async () => null,
 };
 

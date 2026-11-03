@@ -13,7 +13,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
-    width: 720, height: 420, show: false, transparent: true, frame: false,
+    width: 800, height: 420, show: false, transparent: true, frame: false,
     webPreferences: {
       offscreen: true,
       backgroundThrottling: false,
@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
   await win.webContents.insertCSS('html { background: #7d93a8 !important; }');
   if (glassLook) { // the made-up wallpaper behind the window too, as on a real desktop
     const wall = await js('window.bb4Island.wallpaper()');
-    await win.webContents.insertCSS(`html { background: url(${wall}) center / 720px 420px !important; }`);
+    await win.webContents.insertCSS(`html { background: url(${wall}) center / 800px 420px !important; }`);
   }
   await shot('1-rest');
   // the curves where the island meets the top edge, both sides, 6x
@@ -48,6 +48,13 @@ app.whenReady().then(async () => {
   win.webContents.sendInputEvent({ type: 'mouseDown', x: 360, y: 30, button: 'left', clickCount: 1 });
   win.webContents.sendInputEvent({ type: 'mouseUp', x: 360, y: 30, button: 'left', clickCount: 1 });
   await shot('3-expanded');
+  const tab = name => js(`document.querySelector('[role=tab][title="${name}"]').click()`);
+  if (demo) { // the other pages with made-up data
+    await tab('Home');
+    await shot('4-home');
+  }
+  await js(`document.getElementById('settings-button').click()`);
+  await shot('5-settings');
   if (music) return app.quit(); // the moods look the same with music
   for (const mood of ['Happy', 'Love', 'Angry', 'Sad', 'Sleepy', 'Suspicious', 'Surprised', 'Curious']) {
     await js(`[...document.querySelectorAll('.mood')].find(b => b.textContent === '${mood}').click()`);
