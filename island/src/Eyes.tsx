@@ -3,13 +3,15 @@
 // masked shape, so a squint glows as a squint.
 import { useEffect, useId, useRef, useState } from "react";
 import { bridge } from "./bridge";
-import { type Mood, IDLE_FLOURISHES, decideMood, lookAt, nextBlink } from "./mood";
+import { type Mood, IDLE_FLOURISHES, POKES_TO_ANGER, POKE_WINDOW_MS, decideMood, lookAt, nextBlink } from "./mood";
+import { play } from "./sound";
 import type { Mode } from "./state";
 
 export interface EyesControl {
   mood: Mood;
-  /** Shows a mood for a while, e.g. from the mood picker or a reaction elsewhere in the island. */
-  show(mood: Mood, ms: number): void;
+  /** Shows a mood for a while, e.g. from the mood picker or a reaction elsewhere in the island.
+   *  `say`: also make the mood's sound. */
+  show(mood: Mood, ms: number, say?: boolean): void;
   poke(): void;
 }
 
@@ -28,7 +30,10 @@ export function useEyes(mode: Mode): EyesControl {
 
   useEffect(() => bridge().onCursor(() => { lastMoveAt.current = Date.now(); }), []);
 
-  const show = (mood: Mood, ms: number) => setOverride({ mood, until: Date.now() + ms });
+  const show = (mood: Mood, ms: number, say = false) => {
+    setOverride({ mood, until: Date.now() + ms });
+    if (say) play(mood);
+  };
 
   // Opening the island is a small surprise.
   useEffect(() => {
@@ -38,12 +43,17 @@ export function useEyes(mode: Mode): EyesControl {
   const input = { now, mode, lastMoveAt: lastMoveAt.current, pokes: pokes.current };
   const mood = decideMood({ ...input, override });
 
-  // Waking up from a real doze is a surprise too (not leaving "Sleepy" in the mood picker).
+  // Dozing off yawns; waking up from a real doze is a surprise (not leaving "Sleepy" in the picker).
   const natural = decideMood(input);
   const wasAsleep = useRef(natural === "sleepy");
   useEffect(() => {
-    if (wasAsleep.current && natural !== "sleepy") show("surprised", 700);
-    wasAsleep.current = natural === "sleepy";
+    const asleep = natural === "sleepy";
+    if (asleep && !wasAsleep.current) play("sleepy");
+    if (wasAsleep.current && !asleep) {
+      show("surprised", 700);
+      play("wake");
+    }
+    wasAsleep.current = asleep;
   }, [natural]);
 
   // Now and then a little expression by itself.
@@ -66,6 +76,8 @@ export function useEyes(mode: Mode): EyesControl {
     poke() {
       const t = Date.now();
       pokes.current = [...pokes.current.filter(p => t - p < 10_000), t];
+      const recent = pokes.current.filter(p => t - p < POKE_WINDOW_MS).length;
+      play(recent === POKES_TO_ANGER ? "angry" : "poke"); // the poke that tips it over growls
       setNow(t);
     },
   };

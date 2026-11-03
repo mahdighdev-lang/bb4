@@ -3,6 +3,7 @@ import { bridge } from "./bridge";
 import { type EyesControl, Eyes, useEyes } from "./Eyes";
 import { MOODS, MOOD_LABELS } from "./mood";
 import { SHAPES, useMorph } from "./morph";
+import { onSoundSettings, play, setSoundSettings, soundForTransition, soundSettings } from "./sound";
 import { type IslandState, TABS, initialState, reduce, shouldAutoHide } from "./state";
 import { TAB_INFO } from "./tabs";
 
@@ -32,10 +33,38 @@ function MoodPicker({ eyes }: { eyes: EyesControl }) {
   return (
     <div className="moods" role="group" aria-label="Try the eyes' moods">
       {MOODS.map(mood => (
-        <button key={mood} className="mood" aria-pressed={eyes.mood === mood} onClick={() => eyes.show(mood, 4000)}>
+        <button key={mood} className="mood" aria-pressed={eyes.mood === mood} onClick={() => eyes.show(mood, 4000, true)}>
           {MOOD_LABELS[mood]}
         </button>
       ))}
+    </div>
+  );
+}
+
+function SoundControls() {
+  const [s, setS] = useState(soundSettings);
+  useEffect(() => onSoundSettings(setS), []);
+  return (
+    <div className="sounds" role="group" aria-label="Sounds">
+      <button className="mood" aria-pressed={s.on} onClick={() => setSoundSettings({ on: !s.on })}>
+        {s.on ? "Sounds on" : "Sounds off"}
+      </button>
+      <label className="volume">
+        <span>Volume</span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={Math.round(s.volume * 100)}
+          disabled={!s.on}
+          onChange={e => setSoundSettings({ volume: Number(e.target.value) / 100 })}
+          onPointerUp={() => play("tick")}
+        />
+      </label>
+      <span className="preview-label">Hear:</span>
+      <button className="mood" disabled={!s.on} onClick={() => play("done")}>Work done</button>
+      <button className="mood" disabled={!s.on} onClick={() => play("attention")}>Needs you</button>
+      <button className="mood" disabled={!s.on} onClick={() => play("error")}>Error</button>
     </div>
   );
 }
@@ -85,7 +114,12 @@ function Content({ state, now, eyes, onOpen, onTab, onClose }: {
           <h1>{info.label}</h1>
           <p>{info.blurb}</p>
           <p className="soon">Coming in part {info.part} of the island plan.</p>
-          {state.tab === "home" && <MoodPicker eyes={eyes} />}
+          {state.tab === "home" && (
+            <>
+              <MoodPicker eyes={eyes} />
+              <SoundControls />
+            </>
+          )}
         </section>
       </div>
     );
@@ -159,6 +193,14 @@ export function Island() {
     };
   }, []);
 
+  // A chirp for every change of shape: up when it opens, down when it closes.
+  const previousMode = useRef(state.mode);
+  useEffect(() => {
+    const sound = soundForTransition(previousMode.current, state.mode);
+    previousMode.current = state.mode;
+    if (sound) play(sound);
+  }, [state.mode]);
+
   useEffect(() => {
     lastActivity.current = Date.now(); // a new mode starts the auto-hide countdown afresh
     if (state.mode !== "hidden") return;
@@ -219,7 +261,10 @@ export function Island() {
           now={now}
           eyes={eyes}
           onOpen={() => dispatch({ type: "click" })}
-          onTab={tab => dispatch({ type: "selectTab", tab })}
+          onTab={tab => {
+            if (tab !== state.tab) play("tick");
+            dispatch({ type: "selectTab", tab });
+          }}
           onClose={() => dispatch({ type: "escape" })}
         />
       </div>

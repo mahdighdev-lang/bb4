@@ -2,6 +2,10 @@
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Island } from "./App";
+import { play } from "./sound";
+
+vi.mock("./sound", async original => ({ ...(await original<typeof import("./sound")>()), play: vi.fn() }));
+const played = () => vi.mocked(play).mock.calls.map(call => call[0]);
 
 type Listener<T> = (value: T) => void;
 const fullScreenListeners: Listener<boolean>[] = [];
@@ -133,6 +137,56 @@ describe("Full screen and shortcut", () => {
     await user.hover(island());
     await act(() => new Promise(r => setTimeout(r, 2400)));
     expect(island()).toHaveAttribute("data-mode", "peek");
+  });
+});
+
+describe("Sounds", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    fullScreenListeners.length = 0;
+    shortcutListeners.length = 0;
+    vi.mocked(play).mockClear();
+  });
+
+  it("chirp up on hover, down on leaving, and for opening, tabs and closing", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await user.hover(island());
+    await user.unhover(island());
+    expect(played()).toEqual(["open", "close"]);
+
+    vi.mocked(play).mockClear();
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Music" }));
+    await user.keyboard("{Escape}");
+    expect(played()).toEqual(["open", "expand", "tick", "collapse"]);
+  });
+
+  it("whoosh away in full screen and back on the shortcut", () => {
+    render(<Island />);
+    act(() => fullScreenListeners.forEach(l => l(true)));
+    act(() => shortcutListeners.forEach(l => l()));
+    expect(played()).toEqual(["hide", "reveal"]);
+  });
+
+  it("boop when poked, and growl on the poke that makes the eyes angry", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    vi.mocked(play).mockClear();
+    const eyes = screen.getByRole("img", { name: /BB4's eyes/ });
+    for (let i = 0; i < 4; i++) await user.click(eyes);
+    expect(played()).toEqual(["poke", "poke", "poke", "angry"]);
+  });
+
+  it("the mood picker says each mood out loud", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    vi.mocked(play).mockClear();
+    await user.click(screen.getByRole("button", { name: "Love" }));
+    await user.click(screen.getByRole("button", { name: "Work done" }));
+    expect(played()).toEqual(["love", "done"]);
   });
 });
 

@@ -262,6 +262,40 @@ button {
   color: #1f1e1d;
 }
 
+.mood:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sounds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #2c2c30;
+}
+
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.volume input {
+  width: 110px;
+  accent-color: var(--accent);
+}
+
+.preview-label {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* ---------- Eyes (Eyes.tsx) ----------
    Each eye is a rounded capsule inside an SVG mask; the mask's two lids (a rectangle above, an
    ellipse below) slide and tilt per mood. Lengths in the rules below are in the SVG's own units. */

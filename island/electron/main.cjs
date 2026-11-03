@@ -52,6 +52,7 @@ function create() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      autoplayPolicy: 'no-user-gesture-required', // its chirps play on hover, before any click
     },
   });
 
