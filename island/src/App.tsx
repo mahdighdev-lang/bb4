@@ -3,7 +3,7 @@ import { bridge } from "./bridge";
 import { type EyesControl, Eyes, useEyes } from "./Eyes";
 import { MOODS, MOOD_LABELS } from "./mood";
 import { SHAPES, useMorph } from "./morph";
-import { type IslandState, TABS, initialState, reduce } from "./state";
+import { type IslandState, TABS, initialState, reduce, shouldAutoHide } from "./state";
 import { TAB_INFO } from "./tabs";
 
 function useClock(): Date {
@@ -135,6 +135,7 @@ export function Island() {
   // events: the content is swapped under the pointer when the mode changes, and while the window
   // is click-through Electron only forwards moves.
   const inside = useRef(false);
+  const lastActivity = useRef(Date.now()); // for the auto-hide
   useEffect(() => {
     const set = (now: boolean) => {
       if (now === inside.current) return;
@@ -142,7 +143,11 @@ export function Island() {
       bridge().setInteractive(now);
       dispatch({ type: now ? "pointerEnter" : "pointerLeave" });
     };
-    const onMove = (e: PointerEvent) => set(Boolean(shapeRef.current?.contains(e.target as Node)));
+    const onMove = (e: PointerEvent) => {
+      const over = Boolean(shapeRef.current?.contains(e.target as Node));
+      if (over) lastActivity.current = Date.now();
+      set(over);
+    };
     const onLeaveWindow = () => set(false);
     document.addEventListener("pointerover", onMove);
     document.addEventListener("pointermove", onMove);
@@ -155,14 +160,43 @@ export function Island() {
   }, []);
 
   useEffect(() => {
+    lastActivity.current = Date.now(); // a new mode starts the auto-hide countdown afresh
     if (state.mode !== "hidden") return;
     inside.current = false;
     bridge().setInteractive(false);
   }, [state.mode]);
 
+  // Full screen and "keep hidden" conceal the island; the shortcut calls it back.
+  useEffect(() => {
+    const keepHidden = bridge().config().keepHidden;
+    if (keepHidden) dispatch({ type: "conceal" });
+    const offFull = bridge().onFullScreen(on => {
+      if (on) dispatch({ type: "conceal" });
+      else if (!keepHidden) dispatch({ type: "reveal" });
+    });
+    const offShortcut = bridge().onShortcut(() => dispatch({ type: "shortcut" }));
+    return () => {
+      offFull();
+      offShortcut();
+    };
+  }, []);
+
+  // ...and once you leave it alone for 2 s, it slides away again.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (shouldAutoHide(stateRef.current, inside.current, Date.now() - lastActivity.current)) {
+        dispatch({ type: "autoHide" });
+      }
+    }, 150);
+    return () => clearInterval(t);
+  }, []);
+
   useEffect(() => {
     const onBlur = () => dispatch({ type: "blur" });
     const onKey = (e: KeyboardEvent) => {
+      lastActivity.current = Date.now();
       if (e.key === "Escape") dispatch({ type: "escape" });
     };
     window.addEventListener("blur", onBlur);

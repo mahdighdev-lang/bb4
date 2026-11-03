@@ -7,9 +7,17 @@ contextBridge.exposeInMainWorld('bb4Island', {
   /** true when the island opens (so it can take keys like Escape), false when it closes. */
   setFocused: on => ipcRenderer.send('island:focus', Boolean(on)),
   /** The cursor anywhere on screen, relative to the window (for the eyes). Returns an unsubscribe. */
-  onCursor: listener => {
-    const handler = (_event, point) => listener(point);
-    ipcRenderer.on('island:cursor', handler);
-    return () => ipcRenderer.removeListener('island:cursor', handler);
-  },
+  onCursor: listener => subscribe('island:cursor', listener),
+  /** true when an app goes full screen on the island's monitor, false when it leaves. */
+  onFullScreen: listener => subscribe('island:fullscreen', listener),
+  /** The global shortcut (Ctrl+Alt+B unless changed) was pressed. */
+  onShortcut: listener => subscribe('island:shortcut', () => listener()),
+  /** { shortcut, keepHidden } from the settings. */
+  config: () => ipcRenderer.sendSync('island:config'),
 });
+
+function subscribe(channel, listener) {
+  const handler = (_event, value) => listener(value);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}

@@ -48,6 +48,13 @@ Its empty parts let clicks through, it never takes focus until you click it, and
 closes by itself when BB4 stops. The pages are filled in step by step; see
 `docs/plans/island.md`.
 
+- Its two eyes blink, follow your mouse and show moods (try them on its Home page;
+  poke them a few times and they get angry).
+- When an app is **full screen** on its monitor (a game, a video), the island slides
+  away. **Ctrl+Alt+B** brings it down; press again to open it. It slides away again
+  2 seconds after you leave it. Change the keys with `BB4_ISLAND_SHORTCUT`, or keep it
+  hidden all the time with `BB4_ISLAND_KEEP_HIDDEN=on` (both in `.env`).
+
 - First start: `BB4.bat` / `BB4.exe` installs and builds it (needs Node 20+; Electron is
   about 100 MB).
 - Turn it off: `BB4_ISLAND=off` in `.env`, or `BB4.bat -NoIsland`.

@@ -14,7 +14,8 @@ export interface Shape {
 }
 
 export const SHAPES: Record<Mode, Shape> = {
-  hidden: { width: 190, height: 34, radius: 17, y: -46, opacity: 0 },
+  // slides up into the screen's edge while it shrinks and fades
+  hidden: { width: 130, height: 26, radius: 13, y: -40, opacity: 0 },
   rest: { width: 190, height: 34, radius: 17, y: 0, opacity: 1 },
   peek: { width: 360, height: 70, radius: 28, y: 0, opacity: 1 },
   expanded: { width: 680, height: 370, radius: 36, y: 0, opacity: 1 },

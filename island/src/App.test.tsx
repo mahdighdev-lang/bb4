@@ -3,7 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Island } from "./App";
 
-const bridge = { setInteractive: vi.fn(), setFocused: vi.fn(), onCursor: vi.fn(() => () => {}) };
+type Listener<T> = (value: T) => void;
+const fullScreenListeners: Listener<boolean>[] = [];
+const shortcutListeners: Listener<void>[] = [];
+const bridge = {
+  setInteractive: vi.fn(),
+  setFocused: vi.fn(),
+  onCursor: vi.fn(() => () => {}),
+  onFullScreen: (l: Listener<boolean>) => (fullScreenListeners.push(l), () => {}),
+  onShortcut: (l: Listener<void>) => (shortcutListeners.push(l), () => {}),
+  config: () => ({ shortcut: "Control+Alt+B", keepHidden: false }),
+};
 
 function island() {
   return document.querySelector<HTMLElement>(".island")!;
@@ -88,6 +98,41 @@ describe("Island", () => {
     await open(user);
     await act(() => new Promise(r => setTimeout(r, 1200)));
     expect(island().style.width).toBe("680px");
+  });
+});
+
+describe("Full screen and shortcut", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    fullScreenListeners.length = 0;
+    shortcutListeners.length = 0;
+  });
+
+  it("hides in full screen, drops down on the shortcut, and hides again 2 s later", async () => {
+    render(<Island />);
+    act(() => fullScreenListeners.forEach(l => l(true)));
+    expect(island()).toHaveAttribute("data-mode", "hidden");
+
+    act(() => shortcutListeners.forEach(l => l()));
+    expect(island()).toHaveAttribute("data-mode", "peek");
+
+    await act(() => new Promise(r => setTimeout(r, 1500)));
+    expect(island()).toHaveAttribute("data-mode", "peek");
+    await act(() => new Promise(r => setTimeout(r, 800)));
+    expect(island()).toHaveAttribute("data-mode", "hidden");
+
+    act(() => fullScreenListeners.forEach(l => l(false)));
+    expect(island()).toHaveAttribute("data-mode", "rest");
+  });
+
+  it("stays while the pointer is on it", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    act(() => fullScreenListeners.forEach(l => l(true)));
+    act(() => shortcutListeners.forEach(l => l()));
+    await user.hover(island());
+    await act(() => new Promise(r => setTimeout(r, 2400)));
+    expect(island()).toHaveAttribute("data-mode", "peek");
   });
 });
 

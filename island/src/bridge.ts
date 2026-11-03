@@ -5,11 +5,20 @@ export interface Point {
   y: number;
 }
 
+export interface IslandConfig {
+  shortcut: string;    // Electron accelerator, e.g. "Control+Alt+B"
+  keepHidden: boolean; // hide like in full screen all the time; only the shortcut shows the island
+}
+
 export interface IslandBridge {
   setInteractive(on: boolean): void;
   setFocused(on: boolean): void;
   /** The cursor anywhere on screen, relative to the island's window. Returns an unsubscribe. */
   onCursor(listener: (cursor: Point) => void): () => void;
+  /** An app went full screen on the island's monitor (true) or left it (false). */
+  onFullScreen(listener: (on: boolean) => void): () => void;
+  onShortcut(listener: () => void): () => void;
+  config(): IslandConfig;
 }
 
 declare global {
@@ -22,8 +31,16 @@ const offline: IslandBridge = {
   setInteractive() {},
   setFocused() {},
   onCursor: () => () => {},
+  onFullScreen: () => () => {},
+  onShortcut: () => () => {},
+  config: () => ({ shortcut: "Control+Alt+B", keepHidden: false }),
 };
 
 export function bridge(): IslandBridge {
   return window.bb4Island ?? offline;
+}
+
+/** "Control+Alt+B" → "Ctrl+Alt+B", for showing to people. */
+export function shortcutLabel(accelerator: string): string {
+  return accelerator.replace(/\b(Control|CommandOrControl|CmdOrCtrl)\b/g, "Ctrl");
 }

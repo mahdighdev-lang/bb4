@@ -4,13 +4,23 @@
 // The window is created once at the island's largest size and never resized: only the shape
 // drawn inside it changes, so Windows never has to repaint a resizing window mid-animation.
 // Its empty, transparent parts let clicks through to whatever is underneath.
-const { app, BrowserWindow, ipcMain, net, screen } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, net, screen } = require('electron');
 const path = require('node:path');
+const fullscreen = require('./fullscreen.cjs');
 
 const WIDTH = 720;   // the expanded island plus room for the spring's overshoot
 const HEIGHT = 420;
 const devUrl = process.env.BB4_ISLAND_DEV_URL; // e.g. http://127.0.0.1:5174 while running `npm run dev`
-const bb4Url = (process.argv.find(a => a.startsWith('--bb4-url=')) || '').slice('--bb4-url='.length);
+const arg = name => {
+  const found = process.argv.find(a => a.startsWith(`--${name}=`));
+  return found ? found.slice(name.length + 3) : '';
+};
+const bb4Url = arg('bb4-url');
+// Settings, passed on by scripts\start-bb4.ps1 from .env (BB4_ISLAND_SHORTCUT, BB4_ISLAND_KEEP_HIDDEN)
+const config = {
+  shortcut: arg('shortcut') || 'Control+Alt+B',
+  keepHidden: ['on', '1', 'true'].includes(arg('keep-hidden').toLowerCase()),
+};
 
 let win = null;
 
@@ -69,6 +79,10 @@ ipcMain.on('island:interactive', (event, on) => {
   else win.setIgnoreMouseEvents(true, { forward: true });
 });
 
+ipcMain.on('island:config', event => {
+  event.returnValue = config;
+});
+
 ipcMain.on('island:focus', (event, on) => {
   if (!win || event.sender !== win.webContents) return;
   if (on) win.focus();
@@ -87,6 +101,31 @@ function watchCursor() {
     const bounds = win.getBounds();
     win.webContents.send('island:cursor', { x: point.x - bounds.x, y: point.y - bounds.y });
   }, 50);
+}
+
+// Twice a second: is something full screen on the island's monitor? Tell the page when it changes.
+function watchFullScreen() {
+  let last = false;
+  setInterval(() => {
+    if (!win) return;
+    const display = screen.getDisplayMatching(win.getBounds());
+    const physical = screen.dipToScreenRect(win, display.bounds);
+    const monitor = { left: physical.x, top: physical.y, right: physical.x + physical.width, bottom: physical.y + physical.height };
+    const own = Number(win.getNativeWindowHandle().readBigUInt64LE(0));
+    const now = fullscreen.probe(own, monitor);
+    if (now === null || now === last) return;
+    last = now;
+    win.webContents.send('island:fullscreen', now);
+  }, 500);
+}
+
+function registerShortcut() {
+  try {
+    const ok = globalShortcut.register(config.shortcut, () => win && win.webContents.send('island:shortcut'));
+    if (!ok) console.warn(`[BB4 Island] ${config.shortcut} is already used by another app; set BB4_ISLAND_SHORTCUT in .env`);
+  } catch (error) {
+    console.warn(`[BB4 Island] "${config.shortcut}" is not a valid shortcut:`, error.message);
+  }
 }
 
 // Started by scripts\start-bb4.ps1. If BB4 goes away (its window was closed), the island follows
@@ -115,6 +154,9 @@ if (!app.requestSingleInstanceLock()) {
     screen.on('display-removed', () => win && place());
     watchBackend();
     watchCursor();
+    watchFullScreen();
+    registerShortcut();
   });
+  app.on('will-quit', () => globalShortcut.unregisterAll());
   app.on('window-all-closed', () => app.quit());
 }

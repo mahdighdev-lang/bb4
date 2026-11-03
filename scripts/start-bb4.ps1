@@ -152,7 +152,12 @@ if (-not $NoBrowser) { Start-Process $url }
 $islandProcess = $null
 if ($island) {
     try {
-        $islandProcess = Start-Process -FilePath $electron -ArgumentList "`"$root\island`"", "--bb4-url=$url" -PassThru
+        $islandArgs = @("`"$root\island`"", "--bb4-url=$url")
+        $shortcut = Get-Setting 'BB4_ISLAND_SHORTCUT'
+        if ($shortcut) { $islandArgs += "--shortcut=$shortcut" }
+        $keepHidden = Get-Setting 'BB4_ISLAND_KEEP_HIDDEN'
+        if ($keepHidden) { $islandArgs += "--keep-hidden=$keepHidden" }
+        $islandProcess = Start-Process -FilePath $electron -ArgumentList $islandArgs -PassThru
         Say "Island started (hide it for good with BB4_ISLAND=off in .env)."
     } catch {
         Warn "The island could not start: $($_.Exception.Message) BB4 itself keeps running."
