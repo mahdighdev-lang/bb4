@@ -12,6 +12,11 @@ export interface ApiResult<T> {
   data?: T | null;
 }
 
+export interface Clip {
+  text: string;
+  at: number; // when it was copied (ms since 1970)
+}
+
 export interface AppBehind {
   image: string; // data URL
   x: number;     // where it sits in the island's window, CSS px
@@ -54,6 +59,11 @@ export interface IslandBridge {
   onFrontChanged(listener: () => void): () => void;
   /** You used the keyboard or mouse (at most once a second). */
   onInput(listener: () => void): () => void;
+  /** The last copied texts, newest first, in memory only (electron/main.cjs). */
+  clips(): Promise<Clip[]>;
+  onClips(listener: (clips: Clip[]) => void): () => void;
+  copyClip(text: string): Promise<boolean>;
+  forgetClip(text?: string): Promise<Clip[]>;
   setHideMaximized(on: boolean): void;
   accentColor(): Promise<string | null>;
 }
@@ -81,6 +91,10 @@ const offline: IslandBridge = {
   appBehind: async () => null,
   onFrontChanged: () => () => {},
   onInput: () => () => {},
+  clips: async () => [],
+  onClips: () => () => {},
+  copyClip: async () => false,
+  forgetClip: async () => [],
   setHideMaximized() {},
   accentColor: async () => null,
 };

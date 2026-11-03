@@ -25,6 +25,8 @@ export type IslandEvent =
   | { type: "reveal" }
   | { type: "shortcut" }
   | { type: "autoHide" }
+  | { type: "nudge" }   // something to tell (a timer ended): peek for a moment
+  | { type: "settle" }  // ...and go back to the pill (or hiding)
   | { type: "selectTab"; tab: Tab };
 
 export const initialState: IslandState = { mode: "rest", tab: "home", concealed: false };
@@ -48,6 +50,10 @@ export function reduce(state: IslandState, event: IslandEvent): IslandState {
       return to(state.mode === "expanded" ? away : "expanded");
     case "autoHide":
       return state.concealed ? to("hidden") : state;
+    case "nudge":
+      return state.mode === "hidden" || state.mode === "rest" ? to("peek") : state;
+    case "settle":
+      return state.mode === "peek" ? to(away) : state;
   }
 
   if (state.mode === "hidden") return state;

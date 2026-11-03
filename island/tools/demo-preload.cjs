@@ -44,6 +44,18 @@ contextBridge.exposeInMainWorld('bb4Island', {
     '<path d="M0 330 L120 250 L220 320 L330 240 L470 330 L600 260 L800 330 V420 H0Z" fill="#2e3b33"/></svg>',
   ).toString('base64'),
   accentColor: async () => '#258292',
+  onInput: () => () => {},
+  onFrontChanged: () => () => {},
+  setHideMaximized() {},
+  appBehind: async () => null,
+  clips: async () => [
+    { text: 'https://lrclib.net/docs', at: Date.now() - 20e3 },
+    { text: 'npm run build && npx electron tools/snapshot.cjs', at: Date.now() - 4 * 60e3 },
+    { text: 'Remember: the island note is saved in the Inbox project.', at: Date.now() - 50 * 60e3 },
+  ],
+  onClips: () => () => {},
+  copyClip: async () => true,
+  forgetClip: async () => [],
   // made-up Home data
   usage: async () => ({ cpu: 0.27, memory: 0.58, memoryTotal: 16e9 }),
   api: async (method, path) => {
@@ -56,6 +68,7 @@ contextBridge.exposeInMainWorld('bb4Island', {
         { title: 'Holiday', start: new Date(Date.now() + 50 * 3600e3).toISOString(), end: null, all_day: true, location: '' },
       ] },
       '/api/home/system': { wifi: { connected: true, name: 'Galaxy S21', signal: 93 }, bluetooth: true },
+      '/api/home/note': { body: 'Call the dentist back\nIdeas: BB dances to happy songs', project_id: 7, updated_at: null },
     }[path];
     return data ? { ok: true, status: 200, data } : { ok: false, status: 403 };
   },

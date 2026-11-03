@@ -32,7 +32,16 @@ _KEYS = {
     # The island's next events: a calendar's private iCal address ("" = off). Like the rest of
     # your data it stays in this local database; the API never sends it back out.
     "calendar_url": lambda v: _validate_calendar_url(v),
+    # The id of the island's quick note (bb4.home.note); "" = none yet.
+    "island_note_id": lambda v: _validate_id(v),
 }
+
+
+def _validate_id(value: str) -> str:
+    value = (value or "").strip()
+    if value and not value.isdigit():
+        raise ValidationError("must be a number")
+    return value
 
 
 def _validate_city(value: str) -> str:

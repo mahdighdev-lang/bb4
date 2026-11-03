@@ -85,7 +85,7 @@ ipcMain.on('island:interactive', (event, on) => {
 
 // BB4's own API for the page, through here (the page never talks to the network itself). Only
 // the paths the island needs; nothing else of BB4 can be reached from the island's page.
-const API_PATHS = [/^\/api\/home\/(settings|weather|calendar|system)$/];
+const API_PATHS = [/^\/api\/home\/(settings|weather|calendar|system|note)$/];
 
 ipcMain.handle('island:api', async (event, method, apiPath, body) => {
   if (!bb4Url || !win || event.sender !== win.webContents) return { ok: false, status: 0 };
@@ -146,6 +146,52 @@ ipcMain.on('island:focus', (event, on) => {
   if (!win || event.sender !== win.webContents) return;
   if (on) win.focus();
   else if (win.isFocused()) win.blur();
+});
+
+// Clipboard history for the island's Clipboard page: the last texts you copied, in memory only
+// (never written to disk, gone when the island closes). Copies that password managers mark as
+// private (Windows' clipboard-history opt-out formats) are never kept.
+const CLIPS = 10;
+const CLIP_MAX = 10_000;  // characters kept of one copy
+const PRIVATE_FORMATS = ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'Clipboard Viewer Ignore'];
+let clips = [];           // { text, at }, newest first
+let lastClip = '';
+
+function sendClips() {
+  if (win) win.webContents.send('island:clips', clips);
+}
+
+function remember(text) {
+  clips = [{ text: text.slice(0, CLIP_MAX), at: Date.now() }, ...clips.filter(c => c.text !== text)].slice(0, CLIPS);
+  sendClips();
+}
+
+function watchClipboard() {
+  const { clipboard } = require('electron');
+  lastClip = clipboard.readText();
+  setInterval(() => {
+    const text = clipboard.readText();
+    if (!text || text === lastClip) return;
+    lastClip = text;
+    if (PRIVATE_FORMATS.some(f => { try { return clipboard.has(f); } catch { return false; } })) return;
+    if (!text.trim()) return;
+    remember(text);
+  }, 1000);
+}
+
+ipcMain.handle('island:clips', () => clips);
+ipcMain.handle('island:clip-copy', (event, text) => {
+  if (!win || event.sender !== win.webContents || typeof text !== 'string') return false;
+  require('electron').clipboard.writeText(text);
+  lastClip = text;
+  remember(text);
+  return true;
+});
+ipcMain.handle('island:clip-forget', (event, text) => {
+  if (!win || event.sender !== win.webContents) return clips;
+  clips = text === undefined ? [] : clips.filter(c => c.text !== text);
+  sendClips();
+  return clips;
 });
 
 // Tells the page whenever you used the keyboard or mouse (at most once a second), so the eyes
@@ -376,6 +422,7 @@ if (!app.requestSingleInstanceLock()) {
     watchBackend();
     watchCursor();
     watchInput();
+    watchClipboard();
     watchFullScreen();
     watchMedia();
     registerShortcut();

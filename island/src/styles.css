@@ -619,6 +619,278 @@ kbd {
   color: var(--text);
 }
 
+/* ---------- Focus (FocusPage.tsx) ---------- */
+.focus {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+}
+
+.focus-main {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  flex: 1;
+}
+
+.pill-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.08);
+  font-weight: 600;
+  transition: background-color 150ms, transform 120ms;
+}
+
+.pill-button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.pill-button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.pill-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pill-button.primary {
+  background: var(--text);
+  color: var(--island);
+}
+
+.picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 170px;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.05);
+  overflow: hidden;
+  /* the wheels' neighbours fade out towards the top and bottom */
+  mask: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+}
+
+.wheel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  outline: none;
+}
+
+.wheel:focus-visible .wheel-item.d0 {
+  color: hsl(var(--hue) 85% 70%);
+}
+
+.wheel-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  height: 34px;
+  font-variant-numeric: tabular-nums;
+  transition: transform 160ms, opacity 160ms;
+}
+
+.wheel-item b {
+  font-weight: 650;
+}
+
+.wheel-item.d0 {
+  height: 46px;
+  align-items: center;
+  font-size: 24px;
+}
+
+.wheel-item.d0 span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.wheel-item.d1 {
+  opacity: 0.45;
+  font-size: 15px;
+}
+
+.wheel-item.d2 {
+  opacity: 0.18;
+  font-size: 13px;
+}
+
+.countdown {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 170px;
+}
+
+.countdown svg {
+  position: absolute;
+  width: 170px;
+  height: 170px;
+  rotate: -90deg;
+}
+
+.ring-track,
+.ring-fill {
+  fill: none;
+  stroke-width: 7;
+}
+
+.ring-track {
+  stroke: rgb(255 255 255 / 0.1);
+}
+
+.ring-fill {
+  stroke: hsl(var(--hue) 85% 66%);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 250ms linear;
+}
+
+.countdown-time {
+  font-size: 34px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.presets {
+  display: flex;
+  gap: 6px;
+}
+
+.pill-focus {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.pill-focus svg {
+  rotate: -90deg;
+}
+
+.pill-focus .ring-track,
+.pill-focus .ring-fill {
+  stroke-width: 2.6;
+}
+
+/* ---------- Clipboard and Note (ClipNote.tsx) ---------- */
+.clips,
+.note-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.clips h1,
+.empty-clips h1 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.empty-clips p {
+  margin-top: 8px;
+  max-width: 52ch;
+}
+
+.clips-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.clip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.22) transparent;
+}
+
+.clip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 12px;
+  transition: background-color 120ms;
+}
+
+.clip:hover {
+  background: rgb(255 255 255 / 0.06);
+}
+
+.clip-text {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.clip-text .ellipsis {
+  flex: 1;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--muted);
+}
+
+.icon-button:hover {
+  background: rgb(255 255 255 / 0.1);
+  color: var(--text);
+}
+
+.note-page {
+  gap: 8px;
+}
+
+.note-page textarea {
+  flex: 1;
+  resize: none;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  color: var(--text);
+  font: 14px/1.5 var(--sans);
+  outline: none;
+  user-select: text;
+}
+
+.note-page textarea:focus {
+  box-shadow: inset 0 0 0 1px hsl(var(--hue) 80% 66%);
+}
+
+.error-text {
+  color: #ff8a80;
+}
+
 /* ---------- Music (Music.tsx) ---------- */
 .pill-end {
   display: flex;

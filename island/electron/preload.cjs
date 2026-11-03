@@ -32,6 +32,13 @@ contextBridge.exposeInMainWorld('bb4Island', {
   appBehind: () => ipcRenderer.invoke('island:app-behind'),
   /** Another app came to the front. */
   onFrontChanged: listener => subscribe('island:front-changed', () => listener()),
+  /** The last texts you copied ([{ text, at }], newest first), kept in memory only. */
+  clips: () => ipcRenderer.invoke('island:clips'),
+  onClips: listener => subscribe('island:clips', listener),
+  /** Puts a text on the clipboard again (it moves to the top). */
+  copyClip: text => ipcRenderer.invoke('island:clip-copy', text),
+  /** Forgets one text, or all of them without an argument. */
+  forgetClip: text => ipcRenderer.invoke('island:clip-forget', text),
   /** You used the keyboard or mouse (sent at most once a second; never which keys). */
   onInput: listener => subscribe('island:input', () => listener()),
   /** Settings → "Hide the island": also over maximized windows. */

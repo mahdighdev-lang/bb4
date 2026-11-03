@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
 from bb4.api.deps import get_db
-from bb4.home import system
+from bb4.home import note, system
 from bb4.home.calendar import CalendarError, now_utc, upcoming
 from bb4.home.weather import WeatherError
 from bb4.repositories import settings
@@ -90,6 +90,22 @@ def home_calendar(request: Request, db: sqlite3.Connection = Depends(get_db)):
     except CalendarError as exc:
         return {"enabled": True, "events": [], "error": str(exc)}
     return {"enabled": True, "events": [dataclasses.asdict(e) for e in events]}
+
+
+class NoteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: str = Field(max_length=20_000)  # "" deletes the note
+
+
+@router.get("/home/note")
+def island_note(db: sqlite3.Connection = Depends(get_db)):
+    """The island's quick note (a note in the "Inbox" project)."""
+    return note.read(db)
+
+
+@router.put("/home/note")
+def save_island_note(body: NoteIn, db: sqlite3.Connection = Depends(get_db)):
+    return note.save(db, body.body)
 
 
 @router.get("/home/system")

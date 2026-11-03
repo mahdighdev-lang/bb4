@@ -215,6 +215,33 @@ def test_system_reports_wifi_and_bluetooth_shapes(api):
     assert body["bluetooth"] in (True, False, None)
 
 
+def test_the_island_note_is_a_real_note_in_the_inbox(api):
+    c, _, _ = api
+    assert c.get("/api/home/note").json() == {"body": "", "project_id": None, "updated_at": None}
+    saved = c.put("/api/home/note", json={"body": "buy milk"}).json()
+    assert saved["body"] == "buy milk"
+    inbox = c.get(f"/api/projects/{saved['project_id']}").json()
+    assert inbox["name"] == "Inbox"
+    assert [n["body"] for n in c.get(f"/api/projects/{saved['project_id']}/notes").json()] == ["buy milk"]
+    # editing changes the same note; the Inbox is reused
+    again = c.put("/api/home/note", json={"body": "buy milk and eggs"}).json()
+    assert again["project_id"] == saved["project_id"]
+    assert len(c.get(f"/api/projects/{saved['project_id']}/notes").json()) == 1
+    # clearing deletes it; the next note starts fresh in the same Inbox
+    assert c.put("/api/home/note", json={"body": "  "}).json()["body"] == ""
+    assert c.get(f"/api/projects/{saved['project_id']}/notes").json() == []
+    assert c.put("/api/home/note", json={"body": "new"}).json()["project_id"] == saved["project_id"]
+
+
+def test_a_note_deleted_elsewhere_is_started_again(api):
+    c, _, _ = api
+    saved = c.put("/api/home/note", json={"body": "first"}).json()
+    note_id = c.get(f"/api/projects/{saved['project_id']}/notes").json()[0]["id"]
+    c.delete(f"/api/notes/{note_id}")
+    assert c.get("/api/home/note").json()["body"] == ""
+    assert c.put("/api/home/note", json={"body": "second"}).json()["body"] == "second"
+
+
 def test_calendar_client_follows_webcal(tmp_path):
     seen = []
     client = CalendarClient(transport=httpx.MockTransport(lambda r: (seen.append(str(r.url)), httpx.Response(200, text=ICS))[1]))

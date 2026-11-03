@@ -72,6 +72,17 @@ describe("full screen, shortcut and auto-hide", () => {
     expect(reduce(open, { type: "blur" }).mode).toBe("hidden");
   });
 
+  it("peeks for a moment to tell something, then settles back", () => {
+    const nudged = reduce(initialState, { type: "nudge" });
+    expect(nudged.mode).toBe("peek");
+    expect(reduce(nudged, { type: "settle" }).mode).toBe("rest");
+    const hiddenNudged = reduce(concealed, { type: "nudge" });
+    expect(hiddenNudged.mode).toBe("peek");
+    expect(reduce(hiddenNudged, { type: "settle" }).mode).toBe("hidden");
+    const open = reduce(initialState, { type: "click" });
+    expect(reduce(open, { type: "nudge" })).toBe(open); // an open island is left alone
+  });
+
   it("the shortcut opens and closes a normal island too", () => {
     const open = reduce(initialState, { type: "shortcut" });
     expect(open.mode).toBe("expanded");

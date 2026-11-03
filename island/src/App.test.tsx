@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Island } from "./App";
 import type { MediaState, MediaUpdate } from "./media";
+import type { Clip } from "./bridge";
 import { play } from "./sound";
 
 vi.mock("./sound", async original => ({ ...(await original<typeof import("./sound")>()), play: vi.fn() }));
@@ -37,13 +38,20 @@ const bridge = {
   appBehind: vi.fn(async () => null),
   onFrontChanged: () => () => {},
   onInput: () => () => {},
+  clips: async () => clipsNow,
+  onClips: (l: Listener<Clip[]>) => (clipListeners.push(l), () => {}),
+  copyClip: vi.fn(async (_text: string) => true),
+  forgetClip: vi.fn(async (_text?: string) => clipsNow),
   setHideMaximized: vi.fn(),
   accentColor: async () => null,
 };
 const mediaListeners: Listener<MediaUpdate>[] = [];
 
+let clipsNow: Clip[] = [];
+const clipListeners: Listener<Clip[]>[] = [];
+
 // BB4's Home API as the island sees it
-const homeState = { weather_city: "", calendar_url: "" };
+const homeState = { weather_city: "", calendar_url: "", note: "" };
 function homeApi(method: string, path: string, body?: unknown) {
   const ok = (data: unknown) => ({ ok: true, status: 200, data });
   const settings = () => ({
@@ -71,6 +79,10 @@ function homeApi(method: string, path: string, body?: unknown) {
     return ok(homeState.calendar_url
       ? { enabled: true, events: [{ title: "Dentist", start: soon, end: null, all_day: false, location: "Main St 4" }] }
       : { enabled: false, events: [] });
+  }
+  if (path === "/api/home/note") {
+    if (method === "PUT") homeState.note = (body as { body: string }).body;
+    return ok({ body: homeState.note, project_id: homeState.note ? 7 : null, updated_at: null });
   }
   if (path === "/api/home/system") {
     return ok({ wifi: { connected: true, name: "Galaxy S21", signal: 93 }, bluetooth: true });
@@ -387,6 +399,90 @@ describe("Home", () => {
     playSong(song());
     await user.click(screen.getByRole("button", { name: "Pause" }));
     expect(bridge.mediaControl).toHaveBeenLastCalledWith("toggle", undefined);
+  });
+});
+
+describe("Focus, clipboard and note", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    localStorage.removeItem("bb4-island-focus");
+    clipsNow = [];
+    clipListeners.length = 0;
+    homeState.note = "";
+    vi.mocked(play).mockClear();
+  });
+
+  const page = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await open(user);
+    await user.click(screen.getByRole("tab", { name }));
+  };
+
+  it("sets a time with the wheels or a preset, and says when it will be done", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await page(user, "Focus");
+    const minutes = screen.getByRole("spinbutton", { name: "Minutes" });
+    expect(minutes).toHaveAttribute("aria-valuenow", "25");
+    minutes.focus();
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(minutes).toHaveAttribute("aria-valuenow", "27");
+    await user.click(screen.getByRole("button", { name: "50 min" }));
+    expect(screen.getByRole("spinbutton", { name: "Minutes" })).toHaveAttribute("aria-valuenow", "50");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(/Done at/);
+  });
+
+  it("runs, pauses and shows the countdown on the pill", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await page(user, "Focus");
+    await user.click(screen.getByRole("button", { name: "5 min" }));
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(screen.getByRole("timer", { name: "Time left" })).toHaveTextContent(/^[45]:\d\d$/);
+    await user.click(screen.getByRole("button", { name: "Pause" }));
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent(/[45]:\d\d/);
+  });
+
+  it("peeks with the news, cheers and chatters when time is up", async () => {
+    const past = Date.now() - 1000;
+    localStorage.setItem("bb4-island-focus", JSON.stringify({ phase: "running", durationMs: 60_000, endsAt: past, leftMs: 60_000 }));
+    render(<Island />);
+    await act(() => new Promise(r => setTimeout(r, 400)));
+    expect(island()).toHaveAttribute("data-mode", "peek");
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("Time's up!");
+    expect(played()).toContain("done");
+  });
+
+  it("lists copied texts, copies one again, and adds one to the note", async () => {
+    const user = userEvent.setup();
+    clipsNow = [{ text: "hello world", at: Date.now() - 5000 }, { text: "second", at: Date.now() - 120_000 }];
+    render(<Island />);
+    await page(user, "Clipboard");
+    const list = screen.getByRole("list", { name: "Copied texts" });
+    expect(list).toHaveTextContent("hello world");
+    expect(list).toHaveTextContent("2 min ago");
+    await user.click(screen.getByText("second"));
+    expect(bridge.copyClip).toHaveBeenLastCalledWith("second");
+    expect(list).toHaveTextContent("Copied");
+    await user.click(screen.getAllByRole("button", { name: "Add to note" })[0]);
+    await act(() => new Promise(r => setTimeout(r, 800)));
+    expect(homeState.note).toBe("hello world");
+  });
+
+  it("saves the note into BB4 as you type", async () => {
+    const user = userEvent.setup();
+    homeState.note = "old line";
+    render(<Island />);
+    await page(user, "Note");
+    const box = screen.getByRole("textbox", { name: "Quick note" });
+    await act(() => new Promise(r => setTimeout(r, 30)));
+    expect(box).toHaveValue("old line");
+    await user.type(box, " and more");
+    expect(screen.getByRole("status")).toHaveTextContent("Saving");
+    await act(() => new Promise(r => setTimeout(r, 900)));
+    expect(homeState.note).toBe("old line and more");
+    expect(screen.getByRole("status")).toHaveTextContent("Saved in BB4");
   });
 });
 

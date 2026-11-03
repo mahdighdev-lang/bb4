@@ -8,6 +8,10 @@ import { HomePage } from "./Home";
 import { type Look, useGlass, useLook } from "./look";
 import { shapeFor, useMorph } from "./morph";
 import { SettingsPage } from "./Settings";
+import { ClipboardPage, type NoteControl, NotePage, useClips, useNote } from "./ClipNote";
+import { type FocusControl, useFocus } from "./focus";
+import { FocusPage, PillFocus } from "./FocusPage";
+import type { Clip } from "./bridge";
 import { play, soundForTransition } from "./sound";
 import { PillLyric } from "./Lyrics";
 import { type Media, syncedLines, useMedia } from "./media";
@@ -39,7 +43,7 @@ function useClock(): Date {
 const time = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const date = (d: Date) => d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 
-function Content({ state, now, eyes, audio, media, look, home, onOpen, onTab, onClose }: {
+function Content({ state, now, eyes, audio, media, look, home, timer, clips, note, onOpen, onTab, onClose }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
@@ -47,6 +51,9 @@ function Content({ state, now, eyes, audio, media, look, home, onOpen, onTab, on
   media: Media;
   look: Look;
   home: HomeData;
+  timer: FocusControl;
+  clips: Clip[];
+  note: NoteControl;
   onOpen: () => void;
   onTab: (tab: IslandState["tab"]) => void;
   onClose: () => void;
@@ -110,6 +117,12 @@ function Content({ state, now, eyes, audio, media, look, home, onOpen, onTab, on
             <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")} />
           ) : state.tab === "settings" ? (
             <SettingsPage home={home} look={look} eyes={eyes} />
+          ) : state.tab === "focus" ? (
+            <FocusPage timer={timer} />
+          ) : state.tab === "clipboard" ? (
+            <ClipboardPage clips={clips} note={note} />
+          ) : state.tab === "note" ? (
+            <NotePage note={note} />
           ) : (
             <>
               <h1>{info.label}</h1>
@@ -146,8 +159,17 @@ function Content({ state, now, eyes, audio, media, look, home, onOpen, onTab, on
       ) : state.mode === "peek" ? (
         <>
           <span className="peek-text">
-            <span className="title">BB4</span>
-            <span className="sub">Click to open</span>
+            {timer.focus.phase === "done" ? (
+              <>
+                <span className="title">Time's up!</span>
+                <span className="sub">Your {Math.round(timer.focus.durationMs / 60_000)} min focus is done</span>
+              </>
+            ) : (
+              <>
+                <span className="title">BB4</span>
+                <span className="sub">Click to open</span>
+              </>
+            )}
           </span>
           {audio.playing && <Equalizer meter={audio.meter} size="m" />}
           <span className="peek-time">
@@ -159,6 +181,7 @@ function Content({ state, now, eyes, audio, media, look, home, onOpen, onTab, on
         <>
           {singing && <PillLyric media={media} />}
           <span className="pill-end">
+            {(timer.focus.phase === "running" || timer.focus.phase === "paused") && <PillFocus timer={timer} />}
             {song?.playing && <Cover media={media} size={20} />}
             {/* the clock and the bars trade places with a quick roll */}
             <span className="swap" key={audio.playing ? "bars" : "clock"}>
@@ -183,6 +206,14 @@ export function Island() {
   const glass = useGlass(look.look === "glass", look.tint);
   const expanded = state.mode === "expanded";
   const home = useHome(expanded && state.tab === "home");
+  const clips = useClips();
+  const note = useNote();
+  // When focus time is up: a peek with the news, BB delighted, its chatter.
+  const timer = useFocus(() => {
+    play("done");
+    eyes.show("love", 4000);
+    dispatch({ type: "nudge" });
+  });
   useMorph(shapeRef, shapeFor(state.mode, Boolean(media.state?.playing && syncedLines(media))));
 
   useEffect(() => {
@@ -251,6 +282,16 @@ export function Island() {
 
   useEffect(() => bridge().onShortcut(() => dispatch({ type: "shortcut" })), []);
 
+  // A peek with news (the timer ended) goes back after 5 s, unless the pointer is on it.
+  const timeUp = timer.focus.phase === "done";
+  useEffect(() => {
+    if (!timeUp) return;
+    const t = setTimeout(() => {
+      if (!inside.current) dispatch({ type: "settle" });
+    }, 5000);
+    return () => clearTimeout(t);
+  }, [timeUp]);
+
   // ...and once you leave it alone for 2 s, it slides away again.
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -300,6 +341,9 @@ export function Island() {
           media={media}
           look={look}
           home={home}
+          timer={timer}
+          clips={clips}
+          note={note}
           // with a song showing, clicking the island opens straight on Music
           onOpen={() => dispatch(media.state ? { type: "selectTab", tab: "music" } : { type: "click" })}
           onTab={tab => {

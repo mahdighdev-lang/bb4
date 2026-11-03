@@ -63,6 +63,12 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   Bluetooth and your next three events this week. Weather (Open-Meteo, free, no
   key) and events (your calendar's secret iCal address, read-only, kept on this PC)
   are off until you set them under **Settings** (the gear in the open island).
+- **Focus:** a timer with scroll wheels and 5/15/25/50 min presets; it keeps running
+  with the island closed (a ring and the time left on the pill) and peeks when time is up.
+- **Clipboard:** your last 10 copied texts, in memory only (never saved; copies that
+  password managers mark private are skipped). Click one to copy it again.
+- **Note:** one quick note, saved into BB4 as you type (an "Inbox" project), so BB4's
+  search and chat find it.
 - **Look** (Settings): **Solid** black with soft gradients that take the
   album cover's colour, or **Glass** (Mica-style, like Windows 11's own apps): your
   wallpaper where the island sits, blurred and darkened, tinted by the wallpaper,

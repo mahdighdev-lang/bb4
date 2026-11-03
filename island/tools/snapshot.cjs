@@ -52,6 +52,10 @@ app.whenReady().then(async () => {
   if (demo) { // the other pages with made-up data
     await tab('Home');
     await shot('4-home');
+    for (const name of ['Focus', 'Clipboard', 'Note']) {
+      await tab(name);
+      await shot('4-' + name.toLowerCase());
+    }
   }
   await js(`document.getElementById('settings-button').click()`);
   await shot('5-settings');
