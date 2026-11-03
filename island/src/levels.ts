@@ -42,15 +42,10 @@ const PEAK_MEMORY = 3;    // s: how long a loud moment keeps the bars from over-
 const MIN_REFERENCE = 0.3;
 const SILENCE = 0.08;
 export const SILENT_AFTER = 1.2; // s of silence before the bars give way to the clock
-export const PLAYING_AFTER = 0.6; // s of sound before they take the clock's place: a click or a
-                                  // notification isn't music
 
-/**
- * Moves the bars one frame (`dt` seconds) towards `raw` band levels. Changes `meter` in place.
- * `ownSound`: the island is making a sound itself right now (its chirps reach the PC's output
- * too); the bars still move, but it doesn't count as music starting.
- */
-export function stepMeter(meter: Meter, raw: Float32Array, dt: number, ownSound = false): void {
+/** Moves the bars one frame (`dt` seconds) towards `raw` band levels. Changes `meter` in place.
+ *  Any sound counts, BB's own chirps too: the bars show what the PC plays. */
+export function stepMeter(meter: Meter, raw: Float32Array, dt: number): void {
   let loudest = 0;
   for (let i = 0; i < raw.length; i++) loudest = Math.max(loudest, raw[i]);
   meter.peak = Math.max(loudest, meter.peak * Math.exp(-dt / PEAK_MEMORY));
@@ -62,9 +57,9 @@ export function stepMeter(meter: Meter, raw: Float32Array, dt: number, ownSound 
   }
   const loud = loudest >= SILENCE;
   meter.quietFor = loud ? 0 : meter.quietFor + dt;
-  meter.loudFor = loud && !ownSound ? meter.loudFor + dt : ownSound ? meter.loudFor : 0;
-  if (!meter.playing && meter.loudFor >= PLAYING_AFTER) meter.playing = true;
-  else if (meter.playing && meter.quietFor >= SILENT_AFTER) meter.playing = false;
+  meter.loudFor = loud ? meter.loudFor + dt : 0;
+  if (loud) meter.playing = true;
+  else if (meter.quietFor >= SILENT_AFTER) meter.playing = false;
 }
 
 export const isPlaying = (meter: Meter): boolean => meter.playing;

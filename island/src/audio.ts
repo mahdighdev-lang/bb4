@@ -3,7 +3,6 @@
 // there is none, and the island shows the clock instead.
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { type Meter, bandLevels, isPlaying, newMeter, stepMeter } from "./levels";
-import { ownSoundPlaying } from "./sound";
 
 export interface AudioLevels {
   meter: RefObject<Meter>;
@@ -63,7 +62,7 @@ export function useAudioLevels(active: boolean): AudioLevels {
         if (!spectrum || spectrum.length !== node.frequencyBinCount) spectrum = new Float32Array(node.frequencyBinCount);
         node.getFloatFrequencyData(spectrum);
         bandLevels(spectrum, node.context.sampleRate, levels);
-        stepMeter(meter.current, levels, dt, ownSoundPlaying()); // BB's own chirps aren't music
+        stepMeter(meter.current, levels, dt);
         const playingNow = isPlaying(meter.current);
         if (playingNow !== wasPlaying) {
           wasPlaying = playingNow;
