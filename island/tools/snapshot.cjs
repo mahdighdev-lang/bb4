@@ -1,0 +1,37 @@
+// Renders the built island (dist/) off-screen and saves PNGs of its states and moods, to check how
+// it looks without putting it on the screen. Only the island's own page is captured.
+//   npm run build; npx electron tools/snapshot.cjs --out=C:\some\folder
+const { app, BrowserWindow } = require('electron');
+const path = require('node:path');
+const out = (process.argv.find(a => a.startsWith('--out=')) || '--out=snapshots').slice(6);
+require('node:fs').mkdirSync(out, { recursive: true });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+app.whenReady().then(async () => {
+  const win = new BrowserWindow({
+    width: 720, height: 420, show: false, transparent: true, frame: false,
+    webPreferences: { offscreen: true, backgroundThrottling: false },
+  });
+  await win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  await win.webContents.insertCSS('html { background: #7d93a8 !important; }');
+  const shot = async name => {
+    await wait(900);
+    const img = await win.webContents.capturePage();
+    require('node:fs').writeFileSync(path.join(out, name + '.png'), img.toPNG());
+  };
+  const js = code => win.webContents.executeJavaScript(code);
+  await shot('1-rest');
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 360, y: 16 });
+  await shot('2-peek');
+  win.webContents.sendInputEvent({ type: 'mouseDown', x: 360, y: 30, button: 'left', clickCount: 1 });
+  win.webContents.sendInputEvent({ type: 'mouseUp', x: 360, y: 30, button: 'left', clickCount: 1 });
+  await shot('3-expanded');
+  for (const mood of ['Happy', 'Love', 'Angry', 'Sad', 'Sleepy', 'Suspicious', 'Surprised', 'Curious']) {
+    await js(`[...document.querySelectorAll('.mood')].find(b => b.textContent === '${mood}').click()`);
+    await wait(500);
+    const r = await js(`(() => { const b = document.querySelector('.header .eyes').getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; })()`);
+    const img = await win.webContents.capturePage({ x: Math.floor(r.x) - 8, y: Math.floor(r.y) - 8, width: Math.ceil(r.w) + 16, height: Math.ceil(r.h) + 16 });
+    require('node:fs').writeFileSync(path.join(out, 'mood-' + mood.toLowerCase() + '.png'), img.resize({ width: (Math.ceil(r.w) + 16) * 4 }).toPNG());
+  }
+  app.quit();
+});

@@ -1,5 +1,7 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+﻿import { useEffect, useReducer, useRef, useState } from "react";
 import { bridge } from "./bridge";
+import { type EyesControl, Eyes, useEyes } from "./Eyes";
+import { MOODS, MOOD_LABELS } from "./mood";
 import { SHAPES, useMorph } from "./morph";
 import { type IslandState, TABS, initialState, reduce } from "./state";
 import { TAB_INFO } from "./tabs";
@@ -26,9 +28,22 @@ function useClock(): Date {
 const time = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const date = (d: Date) => d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 
-function Content({ state, now, onOpen, onTab, onClose }: {
+function MoodPicker({ eyes }: { eyes: EyesControl }) {
+  return (
+    <div className="moods" role="group" aria-label="Try the eyes' moods">
+      {MOODS.map(mood => (
+        <button key={mood} className="mood" aria-pressed={eyes.mood === mood} onClick={() => eyes.show(mood, 4000)}>
+          {MOOD_LABELS[mood]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Content({ state, now, eyes, onOpen, onTab, onClose }: {
   state: IslandState;
   now: Date;
+  eyes: EyesControl;
   onOpen: () => void;
   onTab: (tab: IslandState["tab"]) => void;
   onClose: () => void;
@@ -41,22 +56,25 @@ function Content({ state, now, onOpen, onTab, onClose }: {
     const info = TAB_INFO[state.tab];
     return (
       <div className="content expanded" style={style}>
-        <div className="tabs" role="tablist" aria-label="Island pages">
-          {TABS.map(tab => (
-            <button
-              key={tab}
-              role="tab"
-              id={`tab-${tab}`}
-              aria-selected={tab === state.tab}
-              aria-controls="island-panel"
-              title={TAB_INFO[tab].label}
-              className="tab"
-              onClick={() => onTab(tab)}
-            >
-              {TAB_INFO[tab].icon}
-              <span className="tab-label">{TAB_INFO[tab].label}</span>
-            </button>
-          ))}
+        <div className="header">
+          <Eyes control={eyes} />
+          <div className="tabs" role="tablist" aria-label="Island pages">
+            {TABS.map(tab => (
+              <button
+                key={tab}
+                role="tab"
+                id={`tab-${tab}`}
+                aria-selected={tab === state.tab}
+                aria-controls="island-panel"
+                title={TAB_INFO[tab].label}
+                className="tab"
+                onClick={() => onTab(tab)}
+              >
+                {TAB_INFO[tab].icon}
+                <span className="tab-label">{TAB_INFO[tab].label}</span>
+              </button>
+            ))}
+          </div>
           <button className="close" aria-label="Close the island" title="Close (Esc)" onClick={onClose}>
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M6 6l12 12M18 6 6 18" />
@@ -67,6 +85,7 @@ function Content({ state, now, onOpen, onTab, onClose }: {
           <h1>{info.label}</h1>
           <p>{info.blurb}</p>
           <p className="soon">Coming in part {info.part} of the island plan.</p>
+          {state.tab === "home" && <MoodPicker eyes={eyes} />}
         </section>
       </div>
     );
@@ -81,7 +100,7 @@ function Content({ state, now, onOpen, onTab, onClose }: {
       aria-expanded={false}
       tabIndex={state.mode === "hidden" ? -1 : 0}
     >
-      <span className="mark" aria-hidden="true" />
+      <Eyes control={eyes} size={state.mode === "peek" ? "m" : "s"} />
       {state.mode === "peek" ? (
         <>
           <span className="peek-text">
@@ -104,6 +123,7 @@ export function Island() {
   const [state, dispatch] = useReducer(reduce, initialState);
   const shapeRef = useRef<HTMLDivElement>(null);
   const now = useClock();
+  const eyes = useEyes(state.mode);
   useMorph(shapeRef, SHAPES[state.mode]);
 
   const expanded = state.mode === "expanded";
@@ -154,19 +174,21 @@ export function Island() {
   }, []);
 
   return (
-    <div
-      ref={shapeRef}
-      className="island"
-      data-mode={state.mode}
-    >
-      <Content
-        key={state.mode}
-        state={state}
-        now={now}
-        onOpen={() => dispatch({ type: "click" })}
-        onTab={tab => dispatch({ type: "selectTab", tab })}
-        onClose={() => dispatch({ type: "escape" })}
-      />
+    <div ref={shapeRef} className="island" data-mode={state.mode}>
+      {/* the curves where the island meets the top edge of the screen, like a notch */}
+      <span className="ear left" aria-hidden="true" />
+      <span className="ear right" aria-hidden="true" />
+      <div className="body">
+        <Content
+          key={state.mode}
+          state={state}
+          now={now}
+          eyes={eyes}
+          onOpen={() => dispatch({ type: "click" })}
+          onTab={tab => dispatch({ type: "selectTab", tab })}
+          onClose={() => dispatch({ type: "escape" })}
+        />
+      </div>
     </div>
   );
 }

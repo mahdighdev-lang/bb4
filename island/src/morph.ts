@@ -8,16 +8,16 @@ import { type SpringState, settled, step } from "./spring";
 export interface Shape {
   width: number;
   height: number;
-  radius: number;
-  y: number;       // distance from the top of the screen
+  radius: number;  // of the bottom corners; the top is joined to the screen's edge like a notch
+  y: number;       // 0 = attached to the top of the screen; negative = slid up out of sight
   opacity: number;
 }
 
 export const SHAPES: Record<Mode, Shape> = {
-  hidden: { width: 200, height: 36, radius: 18, y: -48, opacity: 0 },
-  rest: { width: 200, height: 36, radius: 18, y: 8, opacity: 1 },
-  peek: { width: 360, height: 64, radius: 26, y: 8, opacity: 1 },
-  expanded: { width: 680, height: 360, radius: 34, y: 8, opacity: 1 },
+  hidden: { width: 190, height: 34, radius: 17, y: -46, opacity: 0 },
+  rest: { width: 190, height: 34, radius: 17, y: 0, opacity: 1 },
+  peek: { width: 360, height: 70, radius: 28, y: 0, opacity: 1 },
+  expanded: { width: 680, height: 370, radius: 36, y: 0, opacity: 1 },
 };
 
 const KEYS = ["width", "height", "radius", "y", "opacity"] as const;
@@ -26,8 +26,9 @@ type Springs = Record<(typeof KEYS)[number], SpringState>;
 function apply(el: HTMLElement, s: Shape) {
   el.style.width = `${s.width}px`;
   el.style.height = `${s.height}px`;
-  el.style.borderRadius = `${s.radius}px`;
-  el.style.transform = `translate(-50%, ${s.y}px)`;
+  el.style.setProperty("--radius", `${Math.max(0, s.radius)}px`);
+  // never let the spring's overshoot pull the island away from the top edge
+  el.style.transform = `translate(-50%, ${Math.min(0, s.y)}px)`;
   el.style.opacity = String(Math.min(1, Math.max(0, s.opacity)));
 }
 

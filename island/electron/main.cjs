@@ -75,6 +75,20 @@ ipcMain.on('island:focus', (event, on) => {
   else if (win.isFocused()) win.blur();
 });
 
+// The eyes follow the cursor over the whole screen, not only over this window, so ask Windows
+// where it is 20 times a second and tell the page when it moved.
+function watchCursor() {
+  let last = null;
+  setInterval(() => {
+    if (!win || !win.isVisible()) return;
+    const point = screen.getCursorScreenPoint();
+    if (last && point.x === last.x && point.y === last.y) return;
+    last = point;
+    const bounds = win.getBounds();
+    win.webContents.send('island:cursor', { x: point.x - bounds.x, y: point.y - bounds.y });
+  }, 50);
+}
+
 // Started by scripts\start-bb4.ps1. If BB4 goes away (its window was closed), the island follows
 // it instead of staying on screen by itself.
 function watchBackend() {
@@ -100,6 +114,7 @@ if (!app.requestSingleInstanceLock()) {
     screen.on('display-added', () => win && place());
     screen.on('display-removed', () => win && place());
     watchBackend();
+    watchCursor();
   });
   app.on('window-all-closed', () => app.quit());
 }

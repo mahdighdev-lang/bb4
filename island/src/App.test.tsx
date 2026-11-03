@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Island } from "./App";
 
-const bridge = { setInteractive: vi.fn(), setFocused: vi.fn() };
+const bridge = { setInteractive: vi.fn(), setFocused: vi.fn(), onCursor: vi.fn(() => () => {}) };
 
 function island() {
   return document.querySelector<HTMLElement>(".island")!;
@@ -84,9 +84,53 @@ describe("Island", () => {
     const user = userEvent.setup();
     render(<Island />);
     // jsdom has no reduced-motion setting or real frames here, so the shape is applied directly
-    expect(island().style.width).toBe("200px");
+    expect(island().style.width).toBe("190px");
     await open(user);
     await act(() => new Promise(r => setTimeout(r, 1200)));
     expect(island().style.width).toBe("680px");
+  });
+});
+
+describe("Eyes", () => {
+  const eyes = () => screen.getByRole("img", { name: /BB4's eyes/ });
+
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    bridge.onCursor.mockClear();
+  });
+
+  it("are always on the pill, calm at first, and happy when you hover", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    expect(eyes()).toHaveAttribute("data-mood", "neutral");
+    await user.hover(island());
+    expect(eyes()).toHaveAttribute("data-mood", "happy");
+  });
+
+  it("try every mood from the Home page", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Angry" }));
+    expect(eyes()).toHaveAttribute("data-mood", "angry");
+    await user.click(screen.getByRole("button", { name: "Love" }));
+    expect(eyes()).toHaveAttribute("data-mood", "love");
+    expect(screen.getByRole("button", { name: "Love" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("get angry when poked again and again", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    for (let i = 0; i < 4; i++) await user.click(eyes());
+    expect(eyes()).toHaveAttribute("data-mood", "angry");
+  });
+
+  it("follow the cursor", () => {
+    render(<Island />);
+    const listeners = bridge.onCursor.mock.calls.map(call => (call as unknown as [(p: { x: number; y: number }) => void])[0]);
+    act(() => listeners.forEach(l => l({ x: 5000, y: 0 })));
+    const look = eyes().querySelector<SVGGElement>(".look")!;
+    expect(look.style.transform).toMatch(/translate\(3\.\d+px/);
   });
 });

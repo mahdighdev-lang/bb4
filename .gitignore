@@ -21,6 +21,7 @@ __pycache__/
 node_modules/
 frontend/dist/
 island/dist/
+island/snapshots/
 
 # Built launcher (rebuild with scripts\build-exe.ps1)
 /BB4.exe

@@ -106,6 +106,12 @@ on `main`, so any session can resume from the first unticked part.
   - **Antigravity:** no usage feed is known. The island shows "unknown" and
     marks it limited when you say so or when a limit error is seen. Part 9
     checks this first.
+- **While an agent works, the pill widens** into a status bar: on the left the
+  agent's icon (Claude's asterisk, gently spinning) and what it is doing in
+  one word ("Reading", "Editing", "Running", "Thinking"); in the middle the
+  eyes, still following the mouse (they turn orange while busy, blue when
+  done, red on an error); on the right the time it has been working ("3:16").
+  When it finishes, the eyes go happy for a moment and the pill shrinks back.
 - **When one is at its limit:** the island shows which ones still have room
   and when the limited one resets. One click opens the next one and copies a
   short handoff (task, files, last step) to the clipboard. A running session
@@ -156,6 +162,13 @@ on `main`, so any session can resume from the first unticked part.
 - [ ] **1. Island shell:** `island/` Electron + React app, fixed-size
       transparent window, click-through, the four states, spring morph
       animation, BB4.exe starts and stops it.
+- [ ] **1b. Notch and eyes:** the island hangs from the top edge like a notch
+      (flat top, curved joins). Two glowing eyes always live on it: they blink
+      at uneven times, follow the cursor across the whole screen, drift slowly
+      through every colour, and show moods (calm, happy, love, surprised,
+      curious, suspicious, angry, sad, sleepy) by moving SVG eyelids. Hover =
+      happy, idle 45 s = sleepy (waking = surprised), one poke = startled,
+      four quick pokes = angry. Home has a mood picker to try them all.
 - [ ] **2. Full screen and shortcut:** full-screen check (koffi), hide/show,
       `Ctrl+Alt+B` peek, 2 s auto-hide with pause-on-hover, changeable
       shortcut.
