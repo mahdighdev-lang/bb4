@@ -411,7 +411,13 @@ def fake_codex(tmp_path):
         starts.append(args)
         return subprocess.Popen([sys.executable, FAKE], **kw)
 
-    return CodexServer("codex.exe", tmp_path / "work", popen=popen), starts
+    cfg = tmp_path / "config.toml"
+    cfg.write_text('[plugins."browser@openai-bundled"]
+enabled = true
+[mcp_servers.node_repl]
+command = "x"
+', encoding="utf-8")
+    return CodexServer("codex.exe", tmp_path / "work", popen=popen, config=cfg), starts
 
 
 def test_running_codex_keeps_its_conversations(tmp_path):
@@ -425,6 +431,9 @@ def test_running_codex_keeps_its_conversations(tmp_path):
         assert other.session == "thread-0002-fake"
         assert len(starts) == 1  # one Codex for all of them
         assert starts[0][1] == "app-server" and 'sandbox_mode="read-only"' in starts[0]
+        # your Codex app's plugins and helper servers are off for BB4's chats only
+        assert 'plugins."browser@openai-bundled".enabled=false' in starts[0]
+        assert "mcp_servers.node_repl.enabled=false" in starts[0]
         # an old conversation from before BB4 restarted is resumed; a lost one starts afresh
         assert codex.ask("x", "thread-0009-old").session == "thread-0009-old"
         assert codex.ask("x", "gone-1234567").session == "thread-0003-fake"

@@ -23,9 +23,30 @@ START_TIMEOUT_S = 30
 RATE_KEEP_S = 60
 
 
+def _switch_off_extras(config: Path | None = None) -> list[str]:
+    """`-c` overrides that switch off the Codex app's plugins and helper servers (from your
+    ~/.codex/config.toml) for BB4's chats only: they don't help a chat, and they made every message
+    seconds slower. Your Codex app keeps them."""
+    import tomllib
+
+    path = config or Path.home() / ".codex" / "config.toml"
+    try:
+        cfg = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    off = []
+    for name in cfg.get("plugins") or {}:
+        if '"' not in name:
+            off += ["-c", f'plugins."{name}".enabled=false']
+    for name in cfg.get("mcp_servers") or {}:
+        if name.replace("_", "").replace("-", "").isalnum():
+            off += ["-c", f"mcp_servers.{name}.enabled=false"]
+    return off
+
+
 class CodexServer:
-    def __init__(self, tool: str, cwd: Path, popen=subprocess.Popen):
-        self.tool, self.cwd, self.popen = tool, cwd, popen
+    def __init__(self, tool: str, cwd: Path, popen=subprocess.Popen, config: Path | None = None):
+        self.tool, self.cwd, self.popen, self.config = tool, cwd, popen, config
         self.proc = None
         self._next = 0
         self._replies: dict[int, queue.Queue] = {}
@@ -44,7 +65,7 @@ class CodexServer:
         self.cwd.mkdir(parents=True, exist_ok=True)
         self.proc = self.popen(
             [self.tool, "app-server", "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"',
-             "-c", 'model_reasoning_effort="low"'],
+             "-c", 'model_reasoning_effort="low"', *_switch_off_extras(self.config)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=self.cwd,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
