@@ -74,6 +74,12 @@ export interface IslandBridge {
   copyClip(text: string): Promise<boolean>;
   /** Asks where to save the note (Windows' Save dialog) and writes it there as a text file. */
   saveNote(text: string): Promise<{ ok: boolean; path?: string; cancelled?: boolean }>;
+  /** Tray: files on this PC to offer the phone (Windows' Open dialog); [] if none picked. */
+  trayPick(): Promise<string[]>;
+  /** Tray: shows a file from the phone in its folder (by name, in Downloads\BB4), or that folder. */
+  trayOpen(name: string, folderOnly: boolean): Promise<boolean>;
+  /** Tray: opens Windows' Quick Share. */
+  quickShare(): Promise<boolean>;
   forgetClip(text?: string): Promise<Clip[]>;
   setHideMaximized(on: boolean): void;
   accentColor(): Promise<string | null>;
@@ -113,6 +119,9 @@ const offline: IslandBridge = {
   onClips: () => () => {},
   copyClip: async () => false,
   saveNote: async () => ({ ok: false }),
+  trayPick: async () => [],
+  trayOpen: async () => false,
+  quickShare: async () => false,
   forgetClip: async () => [],
   setHideMaximized() {},
   accentColor: async () => null,

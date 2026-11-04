@@ -12,6 +12,7 @@ dependencies = [
     "uvicorn>=0.30",
     "httpx>=0.27",
     "numpy>=1.26",  # semantic search (vector math)
+    "segno>=1.6",  # the island Tray's QR code for the phone
 ]
 
 [project.optional-dependencies]

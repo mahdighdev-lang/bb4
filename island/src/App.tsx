@@ -26,6 +26,8 @@ import { PillLyric } from "./Lyrics";
 import { type Media, syncedLines, useMedia } from "./media";
 import { Cover, MusicPage } from "./Music";
 import { Shell } from "./Shell";
+import { type TrayControl, useTray } from "./tray";
+import { PillPhone, TrayPage } from "./TrayPage";
 import { type IslandState, TABS, initialState, reduce, shouldAutoHide } from "./state";
 import { TAB_INFO } from "./tabs";
 import { css, useCoverColor } from "./tint";
@@ -65,7 +67,7 @@ const timing = (timer: FocusControl) => timer.focus.phase === "running" || timer
 /** An agent working, shown on the resting pill (a hello line, while it shows, goes first). */
 const pillAgent = (agents: AgentsControl, whisper: string | null): Agent | null => (whisper ? null : agents.working);
 
-function Content({ state, now, eyes, audio, media, look, home, timer, alarm, clips, note, chat, voice, agents, agentChats, agentView, onAgent, news, whisper, onOpen, onTab, onClose, onPower }: {
+function Content({ state, now, eyes, audio, media, look, home, timer, alarm, clips, note, chat, voice, agents, tray, agentChats, agentView, onAgent, news, whisper, onOpen, onTab, onClose, onPower }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
@@ -80,6 +82,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
   chat: ChatControl;
   voice: VoiceSettings;
   agents: AgentsControl;
+  tray: TrayControl;
   agentChats: AgentChatsControl;
   agentView: AgentView; // which agent the Agents tab shows, its chat or its Agent page
   onAgent: (view: AgentView) => void;
@@ -92,8 +95,11 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
 }) {
   const song = media.state;
   const working = pillAgent(agents, whisper); // its mark and word on the left, its time at the end
-  const singing = !working && Boolean(song?.playing && syncedLines(media)); // a line of lyrics on the pill
-  const shape = shapeFor(state.mode, singing || Boolean(whisper), timing(timer), alarm.alarm.on, Boolean(working));
+  // a line of lyrics on the pill; with an agent at work too, its mark and the eyes sit together on
+  // the left and the line keeps the middle (the pill widens for both, morph.ts)
+  const singing = Boolean(song?.playing && syncedLines(media));
+  const phoneOn = Boolean(tray.state?.phone.on);
+  const shape = shapeFor(state.mode, singing || Boolean(whisper), timing(timer), alarm.alarm.on, Boolean(working), phoneOn);
   // Laid out at the mode's final size, so nothing reflows while the shape springs around it.
   const style = { width: shape.width, height: shape.height };
   const [powerOpen, setPowerOpen] = useState(false); // the power sheet under the header
@@ -154,6 +160,8 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
               agents={agents} onAgent={(id, working) => { onAgent({ id, detail: working }); onTab("agents"); }} />
           ) : state.tab === "settings" ? (
             <SettingsPage home={home} look={look} eyes={eyes} voice={voice} />
+          ) : state.tab === "tray" ? (
+            <TrayPage tray={tray} />
           ) : state.tab === "agents" ? (
             <AgentsPage agents={agents} chats={agentChats} view={agentView} onView={onAgent} />
           ) : state.tab === "chat" ? (
@@ -242,6 +250,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
             {/* the focus countdown at the very end, in room of its own (morph.ts) */}
             {timing(timer) && <PillFocus timer={timer} />}
             {alarm.alarm.on && <PillAlarm alarm={alarm} />}
+            {phoneOn && <PillPhone />}
           </span>
         </>
       )}
@@ -383,7 +392,17 @@ export function Island() {
   });
   const agentLook = agents.finished ? (agents.finished.limit.limited ? "error" : "done") : agents.working ? "busy" : undefined;
   const onPill = pillAgent(agents, whisper);
-  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (!onPill && media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on, Boolean(onPill)));
+  // The Tray: a file from the phone peeks with its name (unless you're looking at the Tray).
+  const watchingTray = useRef(false);
+  watchingTray.current = expanded && state.tab === "tray";
+  const tray = useTray(expanded && state.tab === "tray", file => {
+    if (watchingTray.current) {
+      play("done");
+      return;
+    }
+    tell({ title: "From your phone", sub: file.name, tab: "tray" });
+  });
+  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on, Boolean(onPill), Boolean(tray.state?.phone.on)));
 
   useEffect(() => {
     bridge().setFocused(expanded);
@@ -530,6 +549,7 @@ export function Island() {
             chat={chat}
             voice={voice}
             agents={agents}
+            tray={tray}
             agentChats={agentChats}
             agentView={agentView}
             onAgent={setAgentView}

@@ -30,12 +30,14 @@ const BUSY_EXTRA = 76;
 const ALARM_EXTRA = 24;
 /** Room for an agent at work: its mark and a word on the left, its time on the right. */
 const WORKING_EXTRA = 112;
+/** The small phone at the pill's end while the Tray's phone listener is on. */
+const PHONE_EXTRA = 24;
 const restShapes = new Map<string, Shape>(); // one object per width, so the spring isn't restarted
 
-export function shapeFor(mode: Mode, wide = false, busy = false, alarm = false, working = false): Shape {
+export function shapeFor(mode: Mode, wide = false, busy = false, alarm = false, working = false, phone = false): Shape {
   if (mode !== "rest") return SHAPES[mode];
   const width = (wide ? WIDE_REST : SHAPES.rest).width + (busy ? BUSY_EXTRA : 0) + (alarm ? ALARM_EXTRA : 0)
-    + (working ? WORKING_EXTRA : 0);
+    + (working ? WORKING_EXTRA : 0) + (phone ? PHONE_EXTRA : 0);
   const key = String(width);
   if (!restShapes.has(key)) restShapes.set(key, { ...SHAPES.rest, width });
   return restShapes.get(key)!;

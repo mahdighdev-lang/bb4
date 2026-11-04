@@ -47,6 +47,9 @@ const bridge = {
   onClips: (l: Listener<Clip[]>) => (clipListeners.push(l), () => {}),
   copyClip: vi.fn(async (_text: string) => true),
   saveNote: vi.fn(async (_text: string) => ({ ok: true, path: String.raw`C:\Users\me\Documents\Note 2026-11-04.txt` })),
+  trayPick: vi.fn(async (): Promise<string[]> => ["C:/Users/me/report.pdf"]),
+  trayOpen: vi.fn(async (_name: string, _folder: boolean) => true),
+  quickShare: vi.fn(async () => true),
   forgetClip: vi.fn(async (_text?: string) => clipsNow),
   setHideMaximized: vi.fn(),
   accentColor: async () => null,
@@ -57,6 +60,27 @@ let chatAsked: string[] = [];
 let clipsNow: Clip[] = [];
 let pinsNow: { id: number; text: string; created_at: string }[] = [];
 const clipListeners: Listener<Clip[]>[] = [];
+// BB4's Tray API (backend/bb4/tray) as the island sees it
+let trayNow: any = null;
+function trayFresh() {
+  return { phone: { on: false, url: null, qr: null, address: null, stops_in: null, busy: false, error: null },
+    offered: [], received: [], folder: "C:/Users/me/Downloads/BB4" };
+}
+function trayApi(method: string, path: string, body?: unknown) {
+  const ok = (data: unknown) => ({ ok: true, status: 200, data });
+  trayNow ??= trayFresh();
+  if (path === "/api/tray/phone" && method === "POST") {
+    trayNow.phone = { ...trayNow.phone, on: true, url: "http://192.168.1.20:50123/tok/", address: "192.168.1.20", stops_in: 600,
+      qr: "<svg xmlns='http://www.w3.org/2000/svg'/>" };
+  }
+  if (path === "/api/tray/phone" && method === "DELETE") trayNow.phone = trayFresh().phone;
+  if (path === "/api/tray/offer" && method === "POST") {
+    const p = (body as { path: string }).path;
+    trayNow.offered = [...trayNow.offered, { id: "ab12", name: p.split("/").pop(), size: 2048 }];
+  }
+  if (path.startsWith("/api/tray/offer/") && method === "DELETE") trayNow.offered = [];
+  return ok(JSON.parse(JSON.stringify(trayNow)));
+}
 let agentsNow: any = null; // what BB4's /api/agents answers (null: not reachable)
 
 // BB4's Home API as the island sees it
@@ -122,6 +146,7 @@ function homeApi(method: string, path: string, body?: unknown) {
     const r = agentReplies[asked[1]] ?? { status: 502, data: { detail: "No answer", kind: "failed", next: null } };
     return { ok: r.status === 200, status: r.status, data: r.data };
   }
+  if (path.startsWith("/api/tray")) return trayApi(method, path, body);
   if (path === "/api/agents") return agentsNow ? ok(agentsNow) : { ok: false, status: 0 };
   if (path === "/api/agents/settings" && method === "PUT" && agentsNow) {
     const preferred = (body as { preferred?: string }).preferred;
@@ -823,6 +848,23 @@ describe("Lyrics", () => {
     expect(island().style.width).toBe("400px");
   });
 
+  it("keep the line with an agent at work: its mark and the eyes on the left, its time at the end", async () => {
+    agentsNow = agentsInfo("working");
+    render(<Island />);
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    playSong(song({ position_ms: 60_000 }), { lyrics: LYRICS, lyricsOn: true });
+    const pill = screen.getByRole("button", { name: "Open BB4 Island" });
+    expect(pill).toHaveTextContent("We're gonna celebrate");
+    expect(pill).toHaveTextContent("Editing");
+    // in order: the agent, the eyes, the line, the agent's time
+    const parts = [...pill.children].map(c => c.getAttribute("class") ?? "");
+    expect(parts.slice(0, 3)).toEqual(["pill-agent", expect.stringContaining("eyes"), "pill-lyric"]);
+    expect(pill.querySelector(".pill-end")).toHaveTextContent(/3:1\d/);
+    await settle();
+    expect(island().style.width).toBe("512px");
+    agentsNow = null;
+  });
+
   it("show nothing in a pause, and leave the pill narrow when paused or without timed lyrics", async () => {
     render(<Island />);
     playSong(song({ position_ms: 68_000 }), { lyrics: LYRICS, lyricsOn: true });
@@ -1120,4 +1162,63 @@ describe("Agents", () => {
     await user.click(screen.getByRole("button", { name: /Hand off to ChatGPT/ }));
     expect(bridge.copyClip).toHaveBeenCalledWith(expect.stringContaining("Task: Build the agents tab"));
   });
+});
+
+// ---------- Tray (tray.ts, TrayPage.tsx) ----------
+
+describe("Tray", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    trayNow = null;
+  });
+
+  it("connects the phone with a QR code, shows it on the pill, and stops", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Tray" }));
+    await user.click(await screen.findByRole("button", { name: "Connect your phone" }));
+    expect(bridge.api).toHaveBeenCalledWith("POST", "/api/tray/phone");
+    expect(screen.getByRole("img", { name: "QR code for http://192.168.1.20:50123/tok/" })).toBeInTheDocument();
+    expect(screen.getByRole("timer")).toHaveTextContent("Stops in 10:00 if unused");
+    await user.keyboard("{Escape}");
+    expect(screen.getByLabelText("Phone tray is on")).toBeInTheDocument(); // still listening, on the pill
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Tray" }));
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    expect(bridge.api).toHaveBeenCalledWith("DELETE", "/api/tray/phone");
+    expect(screen.getByRole("button", { name: "Connect your phone" })).toBeInTheDocument();
+  });
+
+  it("offers files to the phone, opens what came from it, and opens Quick Share", async () => {
+    trayNow = { ...trayFresh(), received: [{ name: "IMG_2041.jpg", size: 2_400_000, at: Date.now() }] };
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Tray" }));
+    await user.click(await screen.findByRole("button", { name: "Add files…" }));
+    expect(bridge.api).toHaveBeenCalledWith("POST", "/api/tray/offer", { path: "C:/Users/me/report.pdf" });
+    expect(screen.getByRole("list", { name: "To your phone" })).toHaveTextContent("report.pdf");
+    await user.click(screen.getByRole("button", { name: "Stop offering report.pdf" }));
+    expect(screen.queryByRole("list", { name: "To your phone" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "From your phone" })).toHaveTextContent("IMG_2041.jpg2.3 MB");
+    await user.click(screen.getByRole("button", { name: "Show IMG_2041.jpg in its folder" }));
+    expect(bridge.trayOpen).toHaveBeenCalledWith("IMG_2041.jpg", false);
+    await user.click(screen.getByRole("button", { name: "Open Quick Share" }));
+    expect(bridge.quickShare).toHaveBeenCalled();
+  });
+
+  it("peeks with a file that just came from the phone", async () => {
+    trayNow = trayFresh();
+    trayNow.phone.on = true;
+    render(<Island />);
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    vi.mocked(play).mockClear();
+    trayNow.received = [{ name: "voice memo.m4a", size: 900_000, at: Date.now() }];
+    await act(() => new Promise(r => setTimeout(r, 2200))); // read every 2 s while the phone is on
+    expect(island()).toHaveAttribute("data-mode", "peek");
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("From your phone");
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("voice memo.m4a");
+    expect(played()).toContain("done");
+  }, 10_000);
 });

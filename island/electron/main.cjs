@@ -105,6 +105,11 @@ const API_PATHS = [
   { path: /^\/api\/agents\/chat$/, methods: ['POST'], waitMs: 520000 }, // up to two agents, one after the other
   { path: /^\/api\/voice\/(status|tts\/status)$/, methods: ['GET'] },
   { path: /^\/api\/voice\/tts\/voice$/, methods: ['PUT'] },
+  // the Tray tab: the phone listener, files from and to the phone (backend/bb4/tray)
+  { path: /^\/api\/tray$/, methods: ['GET'] },
+  { path: /^\/api\/tray\/phone$/, methods: ['POST', 'DELETE'] },
+  { path: /^\/api\/tray\/offer$/, methods: ['POST'] },
+  { path: /^\/api\/tray\/offer\/[a-f0-9]{1,32}$/, methods: ['DELETE'] },
   // the Agents tab: read from Claude Code's, Codex's and Antigravity's own files (backend/bb4/agents)
   { path: /^\/api\/agents$/, methods: ['GET'] },
   { path: /^\/api\/agents\/settings$/, methods: ['PUT'] },
@@ -378,6 +383,41 @@ ipcMain.handle('island:save-note', async (event, text) => {
   noteFolder = path.dirname(res.filePath);
   return { ok: true, path: res.filePath };
 });
+// The Tray tab. Picking files to offer the phone (Windows' Open dialog; only what you pick),
+// opening a file that came from the phone (only inside Downloads\BB4, by its name), and Quick Share.
+// the same folder as backend/bb4/api/tray.py's downloads_folder()
+const trayFolder = () => process.env.BB4_TRAY_DIR || path.join(require('node:os').homedir(), 'Downloads', 'BB4');
+ipcMain.handle('island:tray-pick', async event => {
+  if (!win || event.sender !== win.webContents) return [];
+  const res = await require('electron').dialog.showOpenDialog(win, {
+    title: 'Files for your phone', properties: ['openFile', 'multiSelections'],
+  });
+  return res.canceled ? [] : res.filePaths.slice(0, 20);
+});
+ipcMain.handle('island:tray-open', async (event, name, folderOnly) => {
+  if (!win || event.sender !== win.webContents || typeof name !== 'string') return false;
+  const folder = trayFolder();
+  const fs = require('node:fs');
+  if (folderOnly) {
+    fs.mkdirSync(folder, { recursive: true });
+    return (await require('electron').shell.openPath(folder)) === '';
+  }
+  const file = path.join(folder, path.basename(name));
+  if (path.dirname(file) !== folder || !fs.existsSync(file)) return false;
+  require('electron').shell.showItemInFolder(file); // shows it, never runs it
+  return true;
+});
+ipcMain.handle('island:quick-share', event => new Promise(resolve => {
+  if (!win || event.sender !== win.webContents) return resolve(false);
+  const cp = require('node:child_process');
+  // Quick Share's app id, as Windows lists it, then open it like the Start menu does
+  cp.execFile('powershell.exe', ['-NoProfile', '-Command', "(Get-StartApps | Where-Object Name -eq 'Quick Share' | Select-Object -First 1).AppID"],
+    { windowsHide: true, timeout: 15000 }, (error, out) => {
+      const id = String(out || '').trim();
+      if (error || !/^[\w.!-]+$/.test(id)) return resolve(false);
+      cp.execFile('explorer.exe', [`shell:AppsFolder\\${id}`], { windowsHide: true }, () => resolve(true));
+    });
+}));
 ipcMain.handle('island:clip-forget', (event, text) => {
   if (!win || event.sender !== win.webContents) return clips;
   clips = text === undefined ? [] : clips.filter(c => c.text !== text);
