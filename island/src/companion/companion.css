@@ -163,24 +163,22 @@ body.companion-page {
   width: 36px;
   height: 34px;
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 30%, #7c7782 0, #45414b 40%, #1f1d23 82%);
   box-shadow: inset 0 -3px 5px rgb(0 0 0 / 0.45), 0 4px 8px rgb(0 0 0 / 0.35);
+}
+
+/* dark and round, with a silver shine on each cheek's outer side: the left one on its left,
+   the right one on its right */
+.bb-butt i:first-child {
+  background:
+    radial-gradient(ellipse 30% 22% at 24% 30%, rgb(235 238 244 / 0.85), rgb(200 206 216 / 0.25) 60%, transparent 100%),
+    radial-gradient(circle at 40% 40%, #4a4750 0, #2c2a31 45%, #18171b 85%);
 }
 
 .bb-butt i + i {
   margin-left: -10px; /* the two cheeks overlap a little */
-}
-
-/* a blush on each cheek */
-.bb-butt i::after {
-  content: "";
-  display: block;
-  width: 10px;
-  height: 6px;
-  margin: 17px auto 0;
-  border-radius: 50%;
-  background: rgb(255 150 175 / 0.5);
-  filter: blur(1.5px);
+  background:
+    radial-gradient(ellipse 30% 22% at 76% 30%, rgb(235 238 244 / 0.85), rgb(200 206 216 / 0.25) 60%, transparent 100%),
+    radial-gradient(circle at 60% 40%, #4a4750 0, #2c2a31 45%, #18171b 85%);
 }
 
 /* "music, please!": a note over its head, bobbing, in the eyes' colour */
