@@ -32,12 +32,14 @@ const ALARM_EXTRA = 24;
 const WORKING_EXTRA = 112;
 /** The small phone at the pill's end while the Tray's phone listener is on. */
 const PHONE_EXTRA = 24;
+/** The equalizer beside an agent's time (without an agent, the bars take the clock's place). */
+const BARS_EXTRA = 36;
 const restShapes = new Map<string, Shape>(); // one object per width, so the spring isn't restarted
 
-export function shapeFor(mode: Mode, wide = false, busy = false, alarm = false, working = false, phone = false): Shape {
+export function shapeFor(mode: Mode, wide = false, busy = false, alarm = false, working = false, phone = false, bars = false): Shape {
   if (mode !== "rest") return SHAPES[mode];
   const width = (wide ? WIDE_REST : SHAPES.rest).width + (busy ? BUSY_EXTRA : 0) + (alarm ? ALARM_EXTRA : 0)
-    + (working ? WORKING_EXTRA : 0) + (phone ? PHONE_EXTRA : 0);
+    + (working ? WORKING_EXTRA : 0) + (phone ? PHONE_EXTRA : 0) + (bars ? BARS_EXTRA : 0);
   const key = String(width);
   if (!restShapes.has(key)) restShapes.set(key, { ...SHAPES.rest, width });
   return restShapes.get(key)!;

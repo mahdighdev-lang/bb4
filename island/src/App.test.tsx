@@ -851,6 +851,15 @@ describe("Lyrics", () => {
     expect(pill.querySelector(".pill-end")).toHaveTextContent(/3:1\d/);
     await settle();
     expect(island().style.width).toBe("512px");
+    // sound playing too: the bars join the agent's time and the pill grows for them, so the line
+    // keeps all of its room
+    audio.playing = true;
+    playSong(song({ position_ms: 60_500 }), { lyrics: LYRICS, lyricsOn: true });
+    await settle();
+    expect(pill.querySelector(".pill-end .eq")).not.toBeNull();
+    expect(pill).toHaveTextContent("We're gonna celebrate");
+    expect(island().style.width).toBe("548px");
+    audio.playing = false;
     agentsNow = null;
   });
 
@@ -1062,6 +1071,17 @@ describe("Agents", () => {
     expect(pill).toHaveTextContent("Editing");
     expect(pill).toHaveTextContent(/3:1\d/);
     expect(island()).toHaveAttribute("data-agent", "busy");
+  });
+
+  it("keeps the equalizer on the pill beside the agent's time while sound plays", async () => {
+    agentsNow = agentsInfo("working");
+    audio.playing = true;
+    render(<Island />);
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    const end = screen.getByRole("button", { name: "Open BB4 Island" }).querySelector(".pill-end")!;
+    expect(end.querySelector(".eq")).not.toBeNull();
+    expect(end).toHaveTextContent(/3:1\d/);
+    audio.playing = false;
   });
 
   it("peeks and chatters when the agent is done, and opens on its page", async () => {

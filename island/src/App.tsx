@@ -99,7 +99,8 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
   // the left and the line keeps the middle (the pill widens for both, morph.ts)
   const singing = Boolean(song?.playing && syncedLines(media));
   const phoneOn = Boolean(tray.state?.phone.on);
-  const shape = shapeFor(state.mode, singing || Boolean(whisper), timing(timer), alarm.alarm.on, Boolean(working), phoneOn);
+  const shape = shapeFor(state.mode, singing || Boolean(whisper), timing(timer), alarm.alarm.on, Boolean(working), phoneOn,
+    Boolean(working) && audio.playing);
   // Laid out at the mode's final size, so nothing reflows while the shape springs around it.
   const style = { width: shape.width, height: shape.height };
   const [powerOpen, setPowerOpen] = useState(false); // the power sheet under the header
@@ -236,8 +237,12 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
           ) : singing && <PillLyric media={media} />}
           <span className="pill-end">
             {working ? (
-              // while an agent works, its time takes the clock's place (and the song's cover)
-              <PillAgentTime agent={working} />
+              // while an agent works, its time takes the clock's place (and the song's cover); the
+              // bars stay beside it while sound plays
+              <>
+                {audio.playing && <Equalizer meter={audio.meter} />}
+                <PillAgentTime agent={working} />
+              </>
             ) : (
               <>
                 {song?.playing && <Cover media={media} size={20} />}
@@ -401,7 +406,8 @@ export function Island() {
     }
     tell({ title: "From your phone", sub: file.name, tab: "tray" });
   });
-  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on, Boolean(onPill), Boolean(tray.state?.phone.on)));
+  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on, Boolean(onPill), Boolean(tray.state?.phone.on),
+    Boolean(onPill) && audio.playing));
 
   useEffect(() => {
     bridge().setFocused(expanded);
