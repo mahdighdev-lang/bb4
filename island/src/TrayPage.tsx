@@ -35,7 +35,7 @@ export function TrayPage({ tray }: { tray: TrayControl }) {
               {tray.starting ? "Starting…" : "Connect your phone"}
             </button>
             <p className="muted small">
-              {!tray.reachable ? "BB4 isn't answering." : phone?.error ?? "On the same Wi-Fi: no app, no account. Windows may ask once to allow BB4 on your network."}
+              {!tray.reachable ? "BB4 isn't answering." : phone?.error ?? "On the same Wi-Fi: no app, no account. If the link won't load on the phone, Windows Firewall needs to allow port 8765 (see the README)."}
             </p>
             <button className="link small" onClick={() => void bridge().quickShare()} title="Windows' Quick Share, for Android phones">
               Open Quick Share
