@@ -120,6 +120,11 @@ function homeApi(method: string, path: string, body?: unknown) {
   }
   if (path === "/api/voice/tts/voice") return ok({});
   if (path === "/api/voice/status") return ok({ available: true });
+  const asked = /^\/api\/agents\/(\w+)\/chat$/.exec(path);
+  if (asked && method === "POST") {
+    const r = agentReplies[asked[1]] ?? { status: 502, data: { detail: "No answer", kind: "failed", next: null } };
+    return { ok: r.status === 200, status: r.status, data: r.data };
+  }
   if (path === "/api/agents") return agentsNow ? ok(agentsNow) : { ok: false, status: 0 };
   if (path === "/api/agents/settings" && method === "PUT" && agentsNow) {
     const preferred = (body as { preferred?: string }).preferred;
@@ -972,28 +977,38 @@ describe("Eyes", () => {
 // ---------- Agents (agents.ts, AgentsPage.tsx) ----------
 
 const limit = (over: object = {}) => ({ readable: false, windows: [], as_of: null, limited: false, resets_at: null, note: "Can't be read.", ...over });
+const canChat = { available: true, note: "" };
 function agentsInfo(claudeState: "working" | "idle") {
   const started = Date.now() - 196_000; // 3:16 ago
   return {
     order: ["claude", "codex", "antigravity"], preferred: "claude", active: "claude",
     working: claudeState === "working" ? "claude" : null,
     agents: [
-      { id: "claude", name: "Claude", installed: true, state: claudeState, open_sessions: 1, marked_until: null, limit: limit(),
+      { id: "claude", name: "Claude", installed: true, state: claudeState, open_sessions: 1, marked_until: null, limit: limit(), chat: canChat,
         task: claudeState === "working" ? { title: "Build the agents tab", name: "", project: "BB4", started_at: started, steps: [
           { kind: "read", text: "Read look.ts", at: started + 1000 },
           { kind: "edit", text: "Edited bridge.ts", at: started + 2000 },
         ] } : null },
-      { id: "codex", name: "ChatGPT · Codex", installed: true, state: "idle", open_sessions: 0, marked_until: null, task: null,
+      { id: "codex", name: "ChatGPT · Codex", installed: true, state: "idle", open_sessions: 0, marked_until: null, task: null, chat: canChat,
         limit: limit({ readable: true, windows: [{ label: "30 days", used: 10, resets_at: Date.now() + 3 * 86_400_000 }], as_of: Date.now() - 86_400_000, note: "Free plan" }) },
-      { id: "antigravity", name: "Antigravity", installed: true, state: "idle", open_sessions: 0, marked_until: null, task: null, limit: limit() },
+      { id: "antigravity", name: "Antigravity", installed: true, state: "idle", open_sessions: 0, marked_until: null, task: null, limit: limit(),
+        chat: { available: false, note: "Antigravity can only be asked inside its own app." } },
     ],
   };
+}
+// what the agents answer when you chat with them (backend/bb4/agents/chat.py)
+let agentReplies: Record<string, { status: number; data: unknown }> = {};
+
+async function openAgents(user: ReturnType<typeof userEvent.setup>) {
+  await open(user);
+  await user.click(screen.getByRole("tab", { name: "Agents" }));
 }
 
 describe("Agents", () => {
   beforeEach(() => {
     window.bb4Island = bridge;
     agentsNow = null;
+    agentReplies = {};
   });
 
   it("shows a working agent on the pill: its mark, what it does, the eyes, its time", async () => {
@@ -1007,7 +1022,7 @@ describe("Agents", () => {
     expect(island()).toHaveAttribute("data-agent", "busy");
   });
 
-  it("peeks and chatters when the agent is done", async () => {
+  it("peeks and chatters when the agent is done, and opens on its page", async () => {
     agentsNow = agentsInfo("working");
     render(<Island />);
     await act(() => new Promise(r => setTimeout(r, 50)));
@@ -1025,33 +1040,56 @@ describe("Agents", () => {
     expect(screen.getByText("Done", { selector: ".agent-phase" })).toBeInTheDocument();
   }, 10_000);
 
-  it("lists the agents with their state and limits, and switches the one to use", async () => {
+  it("has a tab per agent with its usage beside its name, and says when one can't chat", async () => {
     agentsNow = agentsInfo("idle");
     const user = userEvent.setup();
     render(<Island />);
-    await open(user);
-    await user.click(screen.getByRole("tab", { name: "Agents" }));
-    expect(await screen.findByRole("button", { name: "ChatGPT · Codex: Idle" })).toBeInTheDocument();
-    expect(screen.getByRole("meter", { name: "30 days limit" })).toHaveAttribute("aria-valuenow", "10");
-    expect(screen.getAllByText("Usage: can't be read")).toHaveLength(2); // honest about Claude and Antigravity
-    await user.click(screen.getByRole("radio", { name: "Antigravity" }));
+    await openAgents(user);
+    expect(await screen.findByRole("tab", { name: "ChatGPT · Codex, 10% used" })).toHaveTextContent("Codex10%");
+    expect(screen.getByRole("tab", { name: "Claude" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("textbox", { name: "Ask Claude" })).toBeEnabled();
+    await user.click(screen.getByRole("tab", { name: "Antigravity" }));
+    expect(screen.getByText("Antigravity can't chat from here")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Ask Antigravity" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Use first" }));
     expect(bridge.api).toHaveBeenCalledWith("PUT", "/api/agents/settings", { preferred: "antigravity" });
-    expect(screen.getByRole("radio", { name: "Antigravity" })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("opens the Agent page from Home: the task, the timer, the step bar and its last actions", async () => {
+  it("chats with an agent, continues the same conversation, and offers the next one at a limit", async () => {
+    agentsNow = agentsInfo("idle");
+    agentReplies.codex = { status: 200, data: { agent: "codex", reply: "hi from codex", session: "thread-1234" } };
+    const user = userEvent.setup();
+    render(<Island />);
+    await openAgents(user);
+    await user.click(await screen.findByRole("tab", { name: /ChatGPT · Codex/ }));
+    await user.type(screen.getByRole("textbox", { name: "Ask ChatGPT · Codex" }), "hello{Enter}");
+    expect(await screen.findByText("hi from codex")).toBeInTheDocument();
+    expect(bridge.api).toHaveBeenCalledWith("POST", "/api/agents/codex/chat", { content: "hello", session: null });
+
+    agentReplies.codex = { status: 429, data: { detail: "You've hit your usage limit.", kind: "limit", next: "claude" } };
+    await user.type(screen.getByRole("textbox", { name: "Ask ChatGPT · Codex" }), "more{Enter}");
+    expect(bridge.api).toHaveBeenCalledWith("POST", "/api/agents/codex/chat", { content: "more", session: "thread-1234" });
+    expect(await screen.findByText("You've hit your usage limit.")).toBeInTheDocument();
+    agentReplies.claude = { status: 200, data: { agent: "claude", reply: "Claude here", session: "c-12345678" } };
+    await user.click(screen.getByRole("button", { name: "Ask Claude instead" }));
+    expect(bridge.api).toHaveBeenCalledWith("POST", "/api/agents/claude/chat", { content: "more", session: null });
+  });
+
+  it("shows every agent on Home and opens the working one's page: task, timer, steps", async () => {
     agentsNow = agentsInfo("working");
     const user = userEvent.setup();
     render(<Island />);
     await open(user);
-    await user.click(await screen.findByRole("button", { name: "Claude is working: open its page" }));
+    const card = await screen.findByRole("region", { name: "Agents" });
+    expect(card).toHaveTextContent("Codex");
+    expect(card).toHaveTextContent("10%");
+    await user.click(screen.getByRole("button", { name: "Claude: Working" }));
     expect(screen.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("Build the agents tab")).toBeInTheDocument();
     expect(screen.getByText("Making changes · step 2 of 4")).toBeInTheDocument();
     expect(screen.getByLabelText("Working for")).toHaveTextContent(/3:1\d/);
     expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("Edit");
     expect(screen.getByText("Edited bridge.ts")).toBeInTheDocument();
-    expect(screen.getByText("Read look.ts")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Hand off to ChatGPT/ }));
     expect(bridge.copyClip).toHaveBeenCalledWith(expect.stringContaining("Task: Build the agents tab"));
   });

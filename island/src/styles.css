@@ -369,6 +369,9 @@ button {
 .cards {
   display: grid;
   grid-template-columns: 1.15fr 1fr 1fr;
+  /* one row exactly as tall as the room left: without this the row grows to its content and
+     the cards spill over the row below them */
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   flex: 1;
   min-height: 0;
@@ -379,6 +382,7 @@ button {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  min-height: 0;
   padding: 14px;
   border-radius: 16px;
   background: rgb(255 255 255 / 0.05);
@@ -1042,11 +1046,18 @@ kbd {
 }
 
 .clock-scene {
+  position: relative;
   flex: 1;
   min-height: 0;
-  display: grid;
-  place-items: center;
   padding: 2px 0;
+}
+
+/* the scene fills whatever room the card has left, never more (it scales, keeping its shape) */
+.clock-scene > svg {
+  position: absolute;
+  inset: 2px 0;
+  width: 100%;
+  height: calc(100% - 4px);
 }
 
 .clock-card {
@@ -2225,89 +2236,6 @@ kbd {
   align-items: center;
 }
 
-.agent-switch {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 14px;
-  background: rgb(255 255 255 / 0.05);
-  align-self: flex-start;
-}
-
-.agent-choice {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  color: var(--muted);
-  font-size: 13px;
-  transition: background 220ms, color 220ms;
-}
-
-.agent-choice:hover:not(:disabled) {
-  color: var(--text);
-}
-
-.agent-choice[aria-checked="true"] {
-  background: rgb(255 255 255 / 0.1);
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
-}
-
-.agent-choice:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.panel p.agent-active {
-  margin: -2px 0 0;
-  max-width: none;
-}
-
-.agent-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.agent-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 14px 8px 8px;
-  border-radius: 14px;
-  background: rgb(255 255 255 / 0.04);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.05);
-  transition: background 220ms;
-}
-
-.agent-row:hover {
-  background: rgb(255 255 255 / 0.07);
-}
-
-.agent-row.busy {
-  box-shadow: inset 0 0 0 1px hsl(28 90% 60% / 0.45);
-}
-
-.agent-row.missing {
-  opacity: 0.55;
-}
-
-.agent-open {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  padding: 4px 6px;
-  border-radius: 10px;
-  text-align: left;
-}
-
 .agent-text {
   display: flex;
   flex-direction: column;
@@ -2536,25 +2464,163 @@ kbd {
 .island[data-agent="done"] .eyes { color: hsl(210 95% 66%); }
 .island[data-agent="error"] .eyes { color: hsl(2 85% 62%); }
 
-/* Home's strip while an agent works */
-.home-agent {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 14px;
-  border-radius: 14px;
-  background: rgb(255 255 255 / 0.05);
-  box-shadow: inset 0 0 0 1px hsl(28 90% 60% / 0.35);
-  text-align: left;
-  font-size: 13px;
-  animation: content-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.home-agent .ellipsis {
-  flex: 1;
-  min-width: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .agent-mark.spin g, .dot-spin, .phase-bar .now .bar::after { animation: none; }
+}
+
+/* the tabs: one per agent, with its usage beside its name */
+.agent-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.05);
+  align-self: flex-start;
+}
+
+.agent-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  transition: background 220ms, color 220ms;
+}
+
+.agent-tab:hover {
+  color: var(--text);
+}
+
+.agent-tab[aria-selected="true"] {
+  background: rgb(255 255 255 / 0.1);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.agent-tab.missing {
+  opacity: 0.45;
+}
+
+.usage-chip {
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-chip.high { color: hsl(28 95% 66%); }
+.usage-chip.out { color: hsl(2 85% 68%); background: hsl(2 70% 40% / 0.25); }
+
+/* the one BB4 uses first: a small dot in its tab's corner */
+.first-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: hsl(var(--hue) 85% 66%);
+}
+
+.agent-chat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  animation: content-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.agent-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 22px;
+}
+
+.agent-working {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: hsl(28 90% 60% / 0.1);
+  box-shadow: inset 0 0 0 1px hsl(28 90% 60% / 0.35);
+  font-size: 12px;
+  text-align: left;
+}
+
+.agent-working .ellipsis {
+  flex: 1;
+}
+
+.agent-hello h1 {
+  font-size: 17px;
+}
+
+.agent-hello p {
+  max-width: 44ch;
+}
+
+.agents .chat-log {
+  flex: 1;
+}
+
+/* Home: the events and the Agents card share the bottom row */
+.home-bottom {
+  display: grid;
+  grid-template-columns: 0.9fr 2fr;
+  gap: 12px;
+  flex: none;
+}
+
+.home-bottom.alone {
+  grid-template-columns: 1fr;
+}
+
+.home-bottom .events {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+}
+
+.agents-card {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px;
+  border-radius: 14px;
+}
+
+.agents-card-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 10px;
+  text-align: left;
+  font-size: 12px;
+  transition: background 200ms;
+}
+
+.agents-card-row:hover {
+  background: rgb(255 255 255 / 0.07);
+}
+
+.agents-card-row.busy {
+  background: hsl(28 90% 60% / 0.1);
+  box-shadow: inset 0 0 0 1px hsl(28 90% 60% / 0.35);
+}
+
+.agents-card-row .agent-text {
+  flex: 1;
 }

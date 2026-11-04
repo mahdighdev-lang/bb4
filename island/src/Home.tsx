@@ -4,8 +4,8 @@ import { type HomeData, type Weather, dayLabel, percent, timeLabel } from "./hom
 import { WeatherScene, skyGlow } from "./WeatherArt";
 import type { Media } from "./media";
 import { Cover } from "./Music";
-import type { Agent } from "./agents";
-import { HomeAgent } from "./AgentsPage";
+import type { AgentId, AgentsControl } from "./agents";
+import { HomeAgents } from "./AgentsPage";
 
 const line = {
   fill: "none",
@@ -46,14 +46,14 @@ function WeatherIcon({ w }: { w: Weather }) {
   }
 }
 
-export function HomePage({ home, media, now, onMusic, onSettings, agent, onAgent }: {
+export function HomePage({ home, media, now, onMusic, onSettings, agents, onAgent }: {
   home: HomeData;
   media: Media;
   now: Date;
   onMusic: () => void;
   onSettings: () => void;
-  agent?: Agent | null; // an agent at work: a strip that opens its page
-  onAgent?: () => void;
+  agents?: AgentsControl; // the Agents card: where each agent is, all in one place
+  onAgent?: (id: AgentId, working: boolean) => void;
 }) {
   const w = home.weather?.weather;
   const song = media.state;
@@ -136,13 +136,13 @@ export function HomePage({ home, media, now, onMusic, onSettings, agent, onAgent
         </section>
       </div>
 
-      {/* while an agent works, its strip takes the events' row (there's no room for both) */}
-      {agent && onAgent ? <HomeAgent agent={agent} onOpen={onAgent} /> : events && (
+      <div className={`home-bottom${events ? "" : " alone"}`}>
+      {events && (
         <section className="events" aria-label="Next events">
           {events.length === 0 ? (
-            <span className="muted small">{home.events?.error ?? "Nothing in your calendar this week."}</span>
+            <span className="muted small">{home.events?.error ?? "No events this week."}</span>
           ) : (
-            events.map(e => (
+            events.slice(0, 2).map(e => (
               <div className="event" key={e.start + e.title}>
                 <span className="when">{dayLabel(new Date(e.start), now)} · {timeLabel(e)}</span>
                 <span className="what ellipsis">{e.title}{e.location ? <span className="muted"> · {e.location}</span> : null}</span>
@@ -151,6 +151,8 @@ export function HomePage({ home, media, now, onMusic, onSettings, agent, onAgent
           )}
         </section>
       )}
+      {agents && onAgent && <HomeAgents agents={agents} onOpen={onAgent} />}
+      </div>
     </div>
   );
 }

@@ -18,8 +18,8 @@ import { GOODBYE_MAX_MS, GOODBYE_MS, type Line, POWER_LABELS, goodbye, hello, sp
 import { speak } from "./voice";
 import { type ChatControl, useChat } from "./chat";
 import { ChatPage } from "./ChatPage";
-import { type Agent, type AgentId, type AgentsControl, useAgents } from "./agents";
-import { AgentsPage, PillAgent, PillAgentTime } from "./AgentsPage";
+import { type Agent, type AgentChatsControl, type AgentsControl, shortName, useAgentChats, useAgents } from "./agents";
+import { type AgentView, AgentsPage, PillAgent, PillAgentTime } from "./AgentsPage";
 import { type VoiceSettings, useVoiceSettings } from "./voiceSettings";
 import { play, soundForTransition, soundSettings } from "./sound";
 import { PillLyric } from "./Lyrics";
@@ -65,7 +65,7 @@ const timing = (timer: FocusControl) => timer.focus.phase === "running" || timer
 /** An agent working, shown on the resting pill (a hello line, while it shows, goes first). */
 const pillAgent = (agents: AgentsControl, whisper: string | null): Agent | null => (whisper ? null : agents.working);
 
-function Content({ state, now, eyes, audio, media, look, home, timer, alarm, clips, note, chat, voice, agents, agentOpen, onAgent, news, whisper, onOpen, onTab, onClose, onPower }: {
+function Content({ state, now, eyes, audio, media, look, home, timer, alarm, clips, note, chat, voice, agents, agentChats, agentView, onAgent, news, whisper, onOpen, onTab, onClose, onPower }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
@@ -80,8 +80,9 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
   chat: ChatControl;
   voice: VoiceSettings;
   agents: AgentsControl;
-  agentOpen: AgentId | null; // the Agent page showing on the Agents tab (null: the list)
-  onAgent: (id: AgentId | null) => void;
+  agentChats: AgentChatsControl;
+  agentView: AgentView; // which agent the Agents tab shows, its chat or its Agent page
+  onAgent: (view: AgentView) => void;
   news: News | null;
   whisper: string | null; // a quiet line on the pill (the hello), where lyrics go
   onPower: (action: PowerAction) => void;
@@ -150,11 +151,11 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
             <MusicPage media={media} />
           ) : state.tab === "home" ? (
             <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")}
-              agent={agents.working} onAgent={() => { onAgent(agents.working?.id ?? null); onTab("agents"); }} />
+              agents={agents} onAgent={(id, working) => { onAgent({ id, detail: working }); onTab("agents"); }} />
           ) : state.tab === "settings" ? (
             <SettingsPage home={home} look={look} eyes={eyes} voice={voice} />
           ) : state.tab === "agents" ? (
-            <AgentsPage agents={agents} open={agentOpen} onOpen={onAgent} />
+            <AgentsPage agents={agents} chats={agentChats} view={agentView} onView={onAgent} />
           ) : state.tab === "chat" ? (
             <ChatPage chat={chat} clips={clips} eyes={eyes} readAloud={voice.readAloud} />
           ) : state.tab === "focus" ? (
@@ -357,11 +358,11 @@ export function Island() {
     tell({ title: "BB4 answered", sub: answer.content.replace(/\s+/g, " ").slice(0, 80), tab: "chat" });
   });
   // The agents: while one works the pill shows it; when it's done, BB tells you (like an answer).
-  const [agentOpen, setAgentOpen] = useState<AgentId | null>(null);
+  const [agentView, setAgentView] = useState<AgentView>({ id: "claude", detail: false });
   const watchingAgents = useRef(false);
   watchingAgents.current = expanded && state.tab === "agents";
   const agents = useAgents(expanded && (state.tab === "agents" || state.tab === "home"), agent => {
-    setAgentOpen(agent.id);
+    if (!watchingAgents.current) setAgentView({ id: agent.id, detail: true });
     if (watchingAgents.current) {
       play("done");
       eyes.show("happy", 3000);
@@ -371,6 +372,13 @@ export function Island() {
     play("done");
     eyes.show("happy", 4000);
     dispatch({ type: "nudge" });
+  });
+  // Chatting with an agent: an answer that arrives while you're elsewhere peeks, like BB4's own.
+  const agentChats = useAgentChats((id, answer) => {
+    const a = agents.info?.agents.find(x => x.id === id);
+    if (watchingAgents.current) return;
+    setAgentView({ id, detail: false });
+    tell({ title: `${a ? shortName(a) : "Your agent"} answered`, sub: answer.replace(/\s+/g, " ").slice(0, 80), tab: "agents" });
   });
   const agentLook = agents.finished ? (agents.finished.limit.limited ? "error" : "done") : agents.working ? "busy" : undefined;
   const onPill = pillAgent(agents, whisper);
@@ -521,8 +529,9 @@ export function Island() {
             chat={chat}
             voice={voice}
             agents={agents}
-            agentOpen={agentOpen}
-            onAgent={setAgentOpen}
+            agentChats={agentChats}
+            agentView={agentView}
+            onAgent={setAgentView}
             news={news}
             whisper={whisper}
             onPower={a => void farewell(a)}

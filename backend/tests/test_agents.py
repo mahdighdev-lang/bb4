@@ -217,6 +217,7 @@ def test_fallback_skips_limited_and_missing(tmp_path):
 def test_api(tmp_path):
     app = create_app(tmp_path / "bb4.db", media_source=None)
     app.state.agent_paths = paths(claude_home(tmp_path / "home"))
+    app.state.agent_tools = {"claude": "claude.exe", "codex": None}
     with TestClient(app, base_url="http://localhost") as c:
         r = c.get("/api/agents").json()
         assert [a["id"] for a in r["agents"]] == ORDER and r["working"] == "claude"
@@ -233,3 +234,117 @@ def test_api(tmp_path):
 
         assert c.put("/api/agents/settings", json={"preferred": "gemini"}).status_code == 422
         assert c.put("/api/agents/settings", json={"order": ["claude", "claude", "codex"]}).status_code == 422
+
+
+# ---------- chatting with an agent (bb4.agents.chat), with a fake command runner ----------
+
+from bb4.agents.chat import AgentChatError, ask, parse_claude, parse_codex  # noqa: E402
+
+
+class FakeRunner:
+    def __init__(self, *answers):
+        self.answers, self.calls = list(answers), []
+
+    def __call__(self, args, stdin, cwd, timeout):
+        self.calls.append((args, stdin, cwd))
+        return self.answers.pop(0)
+
+
+def claude_out(result, is_error=False, session="c60fcb03-fd08-497c-ac78-ec494235d4fe"):
+    return (1 if is_error else 0, json.dumps({"type": "result", "is_error": is_error, "result": result, "session_id": session}), "")
+
+
+CODEX_OK = "\n".join(json.dumps(e) for e in [
+    {"type": "thread.started", "thread_id": "01a1a5c9-e0a9-73f3-b005-26e22e0eeed5"},
+    {"type": "turn.started"},
+    {"type": "item.completed", "item": {"type": "reasoning", "text": "hmm"}},
+    {"type": "item.completed", "item": {"type": "agent_message", "text": "hi from codex"}},
+    {"type": "turn.completed"},
+])
+
+
+def test_claude_turns_and_resume(tmp_path):
+    fake = FakeRunner(claude_out("Hello!"), claude_out("Again"))
+    first = ask("claude", "hi", None, workdir=tmp_path / "w", tool="claude.exe", runner=fake)
+    assert (first.text, first.session) == ("Hello!", "c60fcb03-fd08-497c-ac78-ec494235d4fe")
+    args, stdin, cwd = fake.calls[0]
+    assert args[:4] == ["claude.exe", "-p", "--output-format", "json"] and "--resume" not in args
+    assert "Bash" in args[args.index("--disallowedTools") + 1]  # it can't run commands or edit
+    assert stdin == "hi" and cwd == tmp_path / "w" and cwd.is_dir()
+    ask("claude", "more", first.session, workdir=tmp_path / "w", tool="claude.exe", runner=fake)
+    assert fake.calls[1][0][-2:] == ["--resume", first.session]
+
+
+def test_claude_problems():
+    import pytest
+    with pytest.raises(AgentChatError) as e:
+        parse_claude(*claude_out("Not logged in · Please run /login", is_error=True))
+    assert e.value.kind == "login"
+    with pytest.raises(AgentChatError) as e:
+        parse_claude(*claude_out("Claude AI usage limit reached|1793790000", is_error=True))
+    assert e.value.kind == "limit"
+    with pytest.raises(AgentChatError) as e:
+        parse_claude(1, "", "boom")
+    assert e.value.kind == "failed"
+
+
+def test_codex_turns_and_resume(tmp_path):
+    fake = FakeRunner((0, CODEX_OK, "Reading additional input from stdin..."), (0, CODEX_OK, ""))
+    first = ask("codex", "hi", None, workdir=tmp_path, tool="codex.exe", runner=fake)
+    assert (first.text, first.session) == ("hi from codex", "01a1a5c9-e0a9-73f3-b005-26e22e0eeed5")
+    args = fake.calls[0][0]
+    assert args[:3] == ["codex.exe", "exec", "--json"] and 'sandbox_mode="read-only"' in args and args[-1] == "-"
+    ask("codex", "more", first.session, workdir=tmp_path, tool="codex.exe", runner=fake)
+    assert fake.calls[1][0][-3:] == ["resume", first.session, "-"]
+
+
+def test_codex_problems():
+    import pytest
+    failed = json.dumps({"type": "turn.failed", "error": {"message": "You've hit your usage limit. Try again in 3 days."}})
+    with pytest.raises(AgentChatError) as e:
+        parse_codex(1, failed, "")
+    assert e.value.kind == "limit"
+    with pytest.raises(AgentChatError) as e:
+        parse_codex(0, json.dumps({"type": "turn.completed"}), "")
+    assert "empty" in str(e.value)
+
+
+def test_antigravity_and_missing_tools(tmp_path):
+    import pytest
+    with pytest.raises(AgentChatError, match="inside its own app"):
+        ask("antigravity", "hi", None, workdir=tmp_path, runner=FakeRunner())
+    import bb4.agents.chat as chat
+    chat._found["codex"] = None
+    with pytest.raises(AgentChatError) as e:
+        ask("codex", "hi", None, workdir=tmp_path, runner=FakeRunner())
+    assert e.value.kind == "missing"
+    chat._found.pop("codex")
+
+
+def test_chat_api_and_fallback_at_the_limit(tmp_path):
+    app = create_app(tmp_path / "bb4.db", media_source=None)
+    app.state.agent_paths = paths(codex_home(tmp_path / "home", done=True), alive=lambda pid: False)
+    (tmp_path / "home" / ".claude").mkdir()
+    app.state.agent_tools = {"claude": "claude.exe", "codex": "codex.exe"}
+    app.state.agent_chat_dir = tmp_path / "work"
+    fake = FakeRunner(claude_out("Hello from Claude"), claude_out("You've hit your limit · resets 3pm", is_error=True))
+    app.state.agent_chat_runner = fake
+    with TestClient(app, base_url="http://localhost") as c:
+        info = c.get("/api/agents").json()
+        chats = {a["id"]: a["chat"]["available"] for a in info["agents"]}
+        assert chats == {"claude": True, "codex": True, "antigravity": False}
+
+        r = c.post("/api/agents/claude/chat", json={"content": "hi"})
+        assert r.status_code == 200 and r.json()["reply"] == "Hello from Claude"
+        session = r.json()["session"]
+
+        r = c.post("/api/agents/claude/chat", json={"content": "more", "session": session})
+        assert r.status_code == 429
+        # Codex is at its 5-hour limit in codex_home too, so nobody is left with room
+        assert r.json()["kind"] == "limit" and r.json()["next"] is None
+        claude = next(a for a in c.get("/api/agents").json()["agents"] if a["id"] == "claude")
+        assert claude["limit"]["limited"] and claude["marked_until"]
+
+        assert c.post("/api/agents/antigravity/chat", json={"content": "hi"}).status_code == 503
+        assert c.post("/api/agents/claude/chat", json={"content": "hi", "session": "../../x"}).status_code == 422
+        assert c.post("/api/agents/claude/chat", json={"content": ""}).status_code == 422

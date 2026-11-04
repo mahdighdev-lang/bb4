@@ -110,6 +110,7 @@ const API_PATHS = [
   // the Agents tab: read from Claude Code's, Codex's and Antigravity's own files (backend/bb4/agents)
   { path: /^\/api\/agents$/, methods: ['GET'] },
   { path: /^\/api\/agents\/settings$/, methods: ['PUT'] },
+  { path: /^\/api\/agents\/(claude|codex|antigravity)\/chat$/, methods: ['POST'], waitMs: 250000 }, // an agent can take a while
 ];
 const allowed = (list, method, apiPath) => list.find(a => a.path.test(apiPath) && a.methods.includes(method));
 

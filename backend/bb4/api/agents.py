@@ -1,15 +1,20 @@
 """The island's Agents tab (bb4.agents): what Claude Code, Codex and Antigravity are doing, their
 limits where they can be read, and the order BB4 tries them in. Read from local files only."""
 
+import os
 import sqlite3
 import time
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
+from bb4 import config
 from bb4.agents import AgentPaths, read_all
+from bb4.agents import chat as agent_chat
 from bb4.api.deps import get_db
 from bb4.repositories import settings
 from bb4.repositories.settings import AGENT_IDS
@@ -51,10 +56,64 @@ def _paths(request: Request) -> AgentPaths:
     return getattr(request.app.state, "agent_paths", None) or AgentPaths.default()
 
 
+def _tool(request: Request, agent: str) -> str | None:
+    tools = getattr(request.app.state, "agent_tools", None)
+    return tools.get(agent) if tools is not None else agent_chat.find_tool(agent)
+
+
+def _with_chat(request: Request, info: dict) -> dict:
+    for a in info["agents"]:
+        a["chat"] = agent_chat.availability(a["id"], _tool(request, a["id"]) if a["id"] != "antigravity" else None)
+    return info
+
+
+def _read(request: Request, order: list[str], marked: dict[str, int]) -> dict:
+    return _with_chat(request, read_all(_paths(request), order, marked))
+
+
 @router.get("/agents")
 async def agents(request: Request, db: sqlite3.Connection = Depends(get_db)):
     order, marked = _order(db), _marked(db)
-    return await run_in_threadpool(read_all, _paths(request), order, marked)
+    return await run_in_threadpool(_read, request, order, marked)
+
+
+class ChatIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    content: str = Field(min_length=1, max_length=8000)
+    session: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{8,80}$")  # from the last reply
+
+
+STATUS = {"limit": 429, "login": 401, "missing": 503, "failed": 502}
+
+
+def _workdir() -> Path:
+    """An empty folder of BB4's own for the agents to start in (not your projects)."""
+    local = os.environ.get("LOCALAPPDATA")
+    return Path(local) / "BB4" / "agent-chat" if local else config.REPO_ROOT / "data" / "agent-chat"
+
+
+@router.post("/agents/{agent_id}/chat")
+async def chat_with(agent_id: AgentId, body: ChatIn, request: Request, db: sqlite3.Connection = Depends(get_db)):
+    """One turn with Claude or Codex through their own command-line tools (bb4.agents.chat).
+    At its limit: it's marked limited for 5 hours and `next` names the one to ask instead."""
+    runner = getattr(request.app.state, "agent_chat_runner", None) or agent_chat.run
+    workdir = getattr(request.app.state, "agent_chat_dir", None) or _workdir()
+    tool = _tool(request, agent_id) if agent_id != "antigravity" else None
+    try:
+        reply = await run_in_threadpool(agent_chat.ask, agent_id, body.content, body.session,
+                                        workdir=workdir, tool=tool, runner=runner)
+    except agent_chat.AgentChatError as exc:
+        nxt = None
+        if exc.kind == "limit":
+            marked = {k: v for k, v in _marked(db).items() if k != agent_id}
+            marked[agent_id] = int(time.time() * 1000) + 5 * 3600 * 1000
+            settings.set_value(db, "agents_limited", ",".join(f"{k}:{v}" for k, v in marked.items()))
+            info = await run_in_threadpool(_read, request, _order(db), _marked(db))
+            nxt = next((a["id"] for a in info["agents"] if a["id"] != agent_id and a["installed"]
+                        and not a["limit"]["limited"] and a["chat"]["available"]), None)
+        return JSONResponse(status_code=STATUS.get(exc.kind, 502),
+                            content={"detail": str(exc), "kind": exc.kind, "next": nxt})
+    return {"agent": agent_id, "reply": reply.text, "session": reply.session}
 
 
 @router.put("/agents/settings")
@@ -73,4 +132,4 @@ async def set_agents(body: AgentSettingsIn, request: Request, db: sqlite3.Connec
         if body.mark.hours:
             marked[body.mark.id] = now_ms + int(body.mark.hours * 3600 * 1000)
         settings.set_value(db, "agents_limited", ",".join(f"{k}:{v}" for k, v in marked.items()))
-    return await run_in_threadpool(read_all, _paths(request), order, _marked(db))
+    return await run_in_threadpool(_read, request, order, _marked(db))

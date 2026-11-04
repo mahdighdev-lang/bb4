@@ -81,10 +81,16 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   files those apps keep on this PC (nothing is changed or sent anywhere). While one works,
   the pill widens: its mark and what it's doing ("Reading", "Editing", "Testing") on the
   left, the eyes (orange) in the middle, how long it has been working on the right. When it
-  finishes BB peeks with "Claude is done" and its happy chatter. The **Agent page** (tap the
-  agent on Home or in the list) shows the task, a big timer, Read / Edit / Test / Done and its
-  last actions. Pick the one you want first; when it's at its limit the next one with room is
-  used, and **Hand off** copies a short note (task, folder, what was done) to paste into it.
+  finishes BB peeks with "Claude is done" and its happy chatter. The Agents tab has a tab per
+  agent with its usage beside its name; each one opens a **chat** with that agent right in the
+  island. Claude answers through Claude Code's `claude` tool (sign in once: run `claude`, then
+  `/login`), Codex through the codex.exe that comes with the Codex app. Your message goes to
+  that company, like typing it in their app; the agent starts in an empty folder of BB4's own and
+  can read but not change your files. If one is at its limit, BB4 offers to ask the next one with
+  room. Antigravity can only be asked inside its own app. The **Agent page** (tap a working agent
+  on Home's Agents card, or its orange bar above the chat) shows the task, a big timer,
+  Read / Edit / Test / Done and its last actions; **Hand off** copies a short note (task, folder,
+  what was done) to paste into the next one. **Use first** sets the one BB4 tries first.
   What can be read: Claude Code's live status and steps (`~/.claude/sessions`,
   `~/.claude/projects`) and a limit error it showed, but not its usage numbers (Claude Code
   gives those only to a status-line command); Codex's used % and reset time from its logs

@@ -46,6 +46,8 @@ export interface Agent {
   open_sessions: number;
   limit: Limit;
   marked_until: number | null;
+  /** Can the island chat with it (through its own command-line tool)? */
+  chat?: { available: boolean; note: string };
 }
 
 export interface AgentsInfo {
@@ -223,5 +225,71 @@ export function useAgents(watching: boolean, onDone: (agent: Agent) => void): Ag
     lastDone,
     prefer: id => put({ preferred: id }),
     mark: (id, hours) => put({ mark: { id, hours } }),
+  };
+}
+
+// ---------- chatting with an agent (backend/bb4/agents/chat.py) ----------
+
+export interface AgentMessage {
+  id: number;
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AgentChat {
+  messages: AgentMessage[];
+  busy: boolean;
+  error: string | null;
+  /** At its limit: the one to ask instead (BB4 found it has room). */
+  next: AgentId | null;
+}
+
+export interface AgentChatsControl {
+  of(id: AgentId): AgentChat;
+  send(id: AgentId, text: string): Promise<string | null>; // the answer, or null
+  /** Starts that agent's conversation afresh. */
+  restart(id: AgentId): void;
+}
+
+const EMPTY: AgentChat = { messages: [], busy: false, error: null, next: null };
+let ids = 0;
+
+/** A short name for a tab or a sentence ("ChatGPT · Codex" → "Codex"). */
+export const shortName = (a: { id: AgentId; name: string }) => (a.id === "codex" ? "Codex" : a.name);
+
+/** One conversation per agent while the island runs (like Chat, they start fresh each time).
+ *  `onAnswer`: an answer arrived (the island peeks with it when you're elsewhere). */
+export function useAgentChats(onAnswer: (id: AgentId, answer: string) => void): AgentChatsControl {
+  const [chats, setChats] = useState<Partial<Record<AgentId, AgentChat>>>({});
+  const sessions = useRef<Partial<Record<AgentId, string | null>>>({});
+  const answered = useRef(onAnswer);
+  answered.current = onAnswer;
+  const update = (id: AgentId, change: (c: AgentChat) => AgentChat) =>
+    setChats(all => ({ ...all, [id]: change(all[id] ?? EMPTY) }));
+
+  return {
+    of: id => chats[id] ?? EMPTY,
+    restart: id => {
+      sessions.current[id] = null;
+      update(id, () => EMPTY);
+    },
+    send: async (id, text) => {
+      const content = text.trim();
+      if (!content) return null;
+      update(id, c => ({ ...c, busy: true, error: null, next: null,
+        messages: [...c.messages, { id: ++ids, role: "user", content }] }));
+      const r = await bridge().api<{ reply?: string; session?: string | null; detail?: string; next?: AgentId | null }>(
+        "POST", `/api/agents/${id}/chat`, { content, session: sessions.current[id] ?? null });
+      if (r.ok && r.data?.reply) {
+        sessions.current[id] = r.data.session ?? sessions.current[id] ?? null;
+        const reply = r.data.reply;
+        update(id, c => ({ ...c, busy: false, messages: [...c.messages, { id: ++ids, role: "assistant", content: reply }] }));
+        answered.current(id, reply);
+        return reply;
+      }
+      const why = r.status === 0 ? "BB4 isn't answering." : r.data?.detail ?? "That didn't work.";
+      update(id, c => ({ ...c, busy: false, error: why, next: r.data?.next ?? null }));
+      return null;
+    },
   };
 }
