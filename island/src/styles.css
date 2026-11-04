@@ -2865,30 +2865,60 @@ button.tray-file:hover,
   scale: 0.6;
 }
 
-/* "Dance, BB!" (Music page, Settings) */
-.dance-bb {
+/* "Dance, BB!": a small chip like the Lyrics switch, at the end of the controls (Music page), and
+   in Settings */
+button.dance-bb,
+.controls button.dance-bb {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  margin-left: 6px;
-  padding: 7px 13px;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.08);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
-  color: hsl(var(--hue) 85% 72%);
-  font-size: 12.5px;
-  font-weight: 650;
-  transition: background 200ms, transform 160ms;
+  gap: 5px;
+  width: auto;
+  height: auto;
+  padding: 4px 10px 4px 8px;
+  border-radius: 11px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 160ms, color 160ms, transform 140ms;
 }
 
-.dance-bb:hover {
-  background: rgb(255 255 255 / 0.14);
+button.dance-bb:hover,
+.controls button.dance-bb:hover {
+  background: hsl(var(--hue) 60% 30%);
+  color: var(--text);
 }
 
-.dance-bb:active {
+button.dance-bb:active {
   transform: scale(0.95);
 }
 
-.empty-music .dance-bb {
-  margin: 6px 0 0;
+.controls {
+  position: relative;
+}
+
+.controls button.dance-bb {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.empty-music button.dance-bb {
+  margin-top: 4px;
+}
+
+/* a new song while BB is in the notch: its eyes dash to the end of the pill and back, as if it
+   pressed Next */
+.island[data-zip] .content:not(.expanded) .eyes {
+  animation: eyes-zip 720ms cubic-bezier(0.3, 1.2, 0.5, 1);
+}
+
+@keyframes eyes-zip {
+  0% { translate: 0 0; scale: 1 1; }
+  30% { translate: 26px 0; scale: 1.35 0.7; }
+  45% { translate: 30px 0; scale: 0.85 1.15; }
+  75% { translate: -3px 0; scale: 1.05 0.95; }
+  100% { translate: 0 0; scale: 1 1; }
 }

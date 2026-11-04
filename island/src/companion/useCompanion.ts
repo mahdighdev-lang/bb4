@@ -4,7 +4,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { bridge } from "../bridge";
 import type { Meter } from "../levels";
-import { BeatTracker } from "./beat";
 import { type BBMode, DEMAND_MS, type Errand, PARTY_MS, decide, isOut } from "./brain";
 
 export const CHECK_MS = 1000; // how often BB's mode is looked at again
@@ -17,6 +16,17 @@ export interface CompanionControl {
   /** "Dance, BB!": with music BB dances for PARTY_MS; without, it comes out cross wanting some.
    *  Returns which. */
   dance(): "dance" | "demand";
+  /** Goes up by one each time the song changes while BB is in the notch (its eyes zip). */
+  zips: number;
+}
+
+/** How open the equalizer's first (bass) bar must be for a beat: BB bobs when it opens wide. */
+export const WIDE = 0.75;
+export const MIN_BEAT_MS = 160;
+
+/** A beat: the first bar opening wide, after being less open. */
+export function isBeat(previous: number, now: number): boolean {
+  return now >= WIDE && previous < WIDE;
 }
 
 export function useCompanion({ enabled, concealed, expanded, music, meter, songId }: {
@@ -29,6 +39,7 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
 }): CompanionControl {
   const [mode, setMode] = useState<BBMode>("home");
   const [out, setOut] = useState(false);
+  const [zips, setZips] = useState(0);
   const lastInput = useRef(Date.now());
   const errand = useRef<Errand | null>(null);
   const partyUntil = useRef(0);
@@ -88,20 +99,30 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
   const lastSong = useRef(songId);
   useEffect(() => {
     if (!songId) return;
-    if (lastSong.current && songId !== lastSong.current && (sent.current === "away" || sent.current === "dance")) {
-      errand.current = "skip";
-      update();
+    if (lastSong.current && songId !== lastSong.current) {
+      if (sent.current === "away" || sent.current === "dance") {
+        errand.current = "skip";
+        update();
+      } else if (sent.current === "home" && inputs.current.enabled) {
+        setZips(n => n + 1); // in the notch: its eyes zip as if it pressed Next
+      }
     }
     lastSong.current = songId;
   }, [songId]);
 
-  // the beat, while BB dances: the bass band, through a tracker that learns the song's tempo
+  // the beat, while BB dances: each time the equalizer's first bar opens wide
   useEffect(() => {
     if (mode !== "dance") return;
-    const tracker = new BeatTracker();
+    let previous = 0;
+    let lastBeat = 0;
     const t = setInterval(() => {
-      const beat = tracker.feed(meter.current?.shown[0] ?? 0, performance.now());
-      if (beat) bridge().companionBeat(beat);
+      const bass = meter.current?.shown[0] ?? 0;
+      const now = performance.now();
+      if (isBeat(previous, bass) && now - lastBeat >= MIN_BEAT_MS) {
+        lastBeat = now;
+        bridge().companionBeat({ strength: bass, interval: 0, predicted: false });
+      }
+      previous = bass;
     }, BEAT_MS);
     return () => clearInterval(t);
   }, [mode, meter]);
@@ -110,6 +131,7 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
   return {
     mode,
     out,
+    zips,
     dance: () => {
       const now = Date.now();
       const music = inputs.current.music;

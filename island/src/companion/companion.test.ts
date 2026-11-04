@@ -93,43 +93,12 @@ describe("BB's flight", () => {
   });
 });
 
-describe("the beat BB dances to", () => {
-  // a kick drum every `gap` ms on top of some bass, sampled 40 times a second
-  const song = (gap: number, seconds: number, level = 0.8, skip = (_n: number) => false) => {
-    const out: { t: number; v: number }[] = [];
-    for (let t = 0; t < seconds * 1000; t += 25) {
-      const n = Math.floor(t / gap), since = t - n * gap;
-      const kick = !skip(n) && since < 75 ? level : 0.25 + 0.05 * Math.sin(t / 37);
-      out.push({ t, v: kick });
-    }
-    return out;
-  };
-
-  it("finds the beats and learns the tempo", async () => {
-    const { BeatTracker } = await import("./beat");
-    const tracker = new BeatTracker();
-    const beats = song(500, 10).map(s => tracker.feed(s.v, s.t)).filter(b => b && !b.predicted);
-    expect(beats.length).toBeGreaterThanOrEqual(18); // 20 kicks in 10 s
-    expect(beats.length).toBeLessThanOrEqual(21);
-    expect(tracker.interval).toBeGreaterThan(470);
-    expect(tracker.interval).toBeLessThan(530);
-  });
-
-  it("works for quiet songs too, and other tempos", async () => {
-    const { BeatTracker } = await import("./beat");
-    const tracker = new BeatTracker();
-    const beats = song(400, 10, 0.45).map(s => tracker.feed(s.v, s.t)).filter(b => b && !b.predicted);
-    expect(beats.length).toBeGreaterThanOrEqual(20);
-    expect(Math.abs(tracker.interval - 400)).toBeLessThan(40);
-  });
-
-  it("keeps the groove through a missed kick, and stays still in a steady hum", async () => {
-    const { BeatTracker } = await import("./beat");
-    const tracker = new BeatTracker();
-    const all = song(500, 8, 0.8, n => n === 10).map(s => tracker.feed(s.v, s.t)).filter(Boolean);
-    expect(all.some(b => b!.predicted)).toBe(true);
-    const hum = new BeatTracker();
-    const still = Array.from({ length: 200 }, (_, i) => hum.feed(0.5, i * 25)).filter(Boolean);
-    expect(still.length).toBeLessThanOrEqual(1);
+describe("the beat BB bobs to", () => {
+  it("is the equalizer's first bar opening wide", async () => {
+    const { isBeat, WIDE } = await import("./useCompanion");
+    expect(isBeat(0.4, 0.9)).toBe(true);
+    expect(isBeat(0.4, WIDE)).toBe(true);
+    expect(isBeat(0.8, 0.9)).toBe(false); // already open: not a new beat
+    expect(isBeat(0.2, 0.6)).toBe(false); // not wide enough
   });
 });

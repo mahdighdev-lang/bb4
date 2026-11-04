@@ -1385,3 +1385,22 @@ describe("BB the companion, away and dancing", () => {
     playSong(null);
   });
 });
+
+describe("BB in the notch", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    setLook({ companion: true });
+  });
+
+  it("zips its eyes to the end of the pill when the song changes, as if it pressed Next", async () => {
+    render(<Island />);
+    playSong(song({ title: "One More Time" }));
+    expect(island()).not.toHaveAttribute("data-zip");
+    playSong(null); // between two songs the player says nothing for a moment
+    playSong(song({ title: "Aerodynamic", track_id: "t2" }));
+    expect(island()).toHaveAttribute("data-zip");
+    await act(() => new Promise(r => setTimeout(r, 800)));
+    expect(island()).not.toHaveAttribute("data-zip");
+    playSong(null);
+  });
+});
