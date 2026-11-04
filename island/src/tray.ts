@@ -2,6 +2,7 @@
 // phone, and files offered to it. BB4's backend does the work (backend/bb4/tray); this asks it.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { bridge } from "./bridge";
+import { whileDialog } from "./dialogs";
 
 export interface TrayFile {
   name: string;
@@ -105,7 +106,7 @@ export function useTray(visible: boolean, onArrived: (file: TrayFile) => void): 
     },
     phoneOff: async () => take(await bridge().api<TrayState>("DELETE", "/api/tray/phone")),
     addFiles: async () => {
-      const paths = await bridge().trayPick();
+      const paths = await whileDialog(() => bridge().trayPick());
       for (const path of paths) take(await bridge().api<TrayState>("POST", "/api/tray/offer", { path }));
     },
     withdraw: async id => take(await bridge().api<TrayState>("DELETE", `/api/tray/offer/${encodeURIComponent(id)}`)),

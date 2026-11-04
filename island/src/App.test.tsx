@@ -1210,6 +1210,31 @@ describe("Tray", () => {
     expect(screen.getByRole("button", { name: "Connect your phone" })).toBeInTheDocument();
   });
 
+  it("stays open on the Tray while you pick files, and until you close it", async () => {
+    let pick: (paths: string[]) => void = () => {};
+    bridge.trayPick.mockImplementationOnce(() => new Promise<string[]>(r => (pick = r)));
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Tray" }));
+    await user.click(await screen.findByRole("button", { name: "Add files…" }));
+    act(() => { window.dispatchEvent(new Event("blur")); }); // Windows' Open dialog comes up
+    expect(island()).toHaveAttribute("data-mode", "expanded");
+    await act(async () => pick(["C:/Users/me/photo.png"]));
+    expect(screen.getByRole("tab", { name: "Tray" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("list", { name: "To your phone" })).toHaveTextContent("photo.png");
+    // the Tray stays until you close it, even when you click elsewhere
+    act(() => { window.dispatchEvent(new Event("blur")); });
+    expect(island()).toHaveAttribute("data-mode", "expanded");
+    await user.keyboard("{Escape}");
+    expect(island()).not.toHaveAttribute("data-mode", "expanded");
+    // other pages still close when you click elsewhere
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Home" }));
+    act(() => { window.dispatchEvent(new Event("blur")); });
+    expect(island()).not.toHaveAttribute("data-mode", "expanded");
+  });
+
   it("offers files to the phone, opens what came from it, and opens Quick Share", async () => {
     trayNow = { ...trayFresh(), received: [{ name: "IMG_2041.jpg", size: 2_400_000, at: Date.now() }] };
     const user = userEvent.setup();
