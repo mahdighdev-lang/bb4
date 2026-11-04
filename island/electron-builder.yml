@@ -1,0 +1,42 @@
+# A .dmg of the island for macOS, built on a Mac: cd island && npm run dist:mac
+# (electron-builder is fetched by npx at a fixed version; it isn't needed for the tests or npm ci).
+#
+# The app is signed ad hoc only ("-"): no Developer ID and no notarization, so macOS warns when
+# it's downloaded (right-click → Open, or System Settings → Privacy & Security → Open Anyway). For
+# a warning-free download it needs an Apple Developer ID certificate and notarization (README).
+# Built on your own Mac and never downloaded, it carries no quarantine flag and opens normally.
+#
+# The app holds the island only. BB4's backend is Python and runs from your BB4 Agents folder:
+# run scripts/start-bb4.sh there once (it sets everything up); the app then finds that folder and
+# starts the backend itself (electron/standalone.cjs).
+appId: com.bb4.agents
+productName: BB4 Agents
+directories:
+  output: release
+files:
+  - package.json
+  - dist/**/*
+  - electron/**/*
+  - "!electron/**/*.test.mjs"
+asarUnpack:
+  - node_modules/koffi/**/*   # its native library must be a real file to load
+extraResources:
+  - from: ../assets/bb4-512.png
+    to: bb4-512.png
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  category: public.app-category.productivity
+  icon: ../assets/bb4-512.png
+  identity: "-"           # ad hoc
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  notarize: false
+  minimumSystemVersion: "13.0"
+  extendInfo:
+    LSUIElement: true      # a menu-bar app: no Dock icon
+    NSMicrophoneUsageDescription: BB4 Agents listens to your voice for the Chat page, only while you talk to it.
+    NSAppleEventsUsageDescription: BB4 Agents asks System Events to restart or shut down the Mac when you choose that in the island.
+dmg:
+  title: BB4 Agents

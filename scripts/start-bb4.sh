@@ -148,6 +148,12 @@ if [ "$ISLAND" = 1 ] && ! "$PY" -c "import recurring_ical_events" 2>/dev/null; t
   "$PY" -m pip install --quiet -e "$ROOT/backend[media]" || warn "Couldn't install the calendar packages; the calendar stays off."
 fi
 
+# On a Mac, note where this folder is, for the packaged app (island/electron/standalone.cjs).
+if [ "$(uname -s)" = "Darwin" ]; then
+  mkdir -p "$HOME/Library/Application Support/BB4 Agents" 2>/dev/null &&
+    printf '%s' "$ROOT" > "$HOME/Library/Application Support/BB4 Agents/root" 2>/dev/null
+fi
+
 # 4. Start BB4. No local model here: chat goes to your agents.
 export BB4_PORT="$PORT" BB4_EMBED_MODEL=off BB4_CODE_MODEL=off
 SERVER=""

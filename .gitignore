@@ -32,3 +32,7 @@ island/snapshots/
 Thumbs.db
 .vscode/
 .idea/
+
+# macOS: the launcher app (scripts/build-mac-app.sh) and the packaged island (npm run dist:mac)
+/BB4 Agents.app/
+island/release/

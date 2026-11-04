@@ -15,7 +15,7 @@ const macAutostart = require('./autostart-mac.cjs');
 
 // The same island on Windows and macOS; where they differ, `MAC` picks the Mac's way (mac.cjs).
 const MAC = process.platform === 'darwin';
-const ROOT = path.join(__dirname, '..', '..'); // the BB4 Agents folder
+let ROOT = path.join(__dirname, '..', '..'); // the BB4 Agents folder (the packaged app finds it: standalone.cjs)
 
 // The open island with its curves (708 px) plus room for its shadow to fade out on both sides;
 // any less and the window's edge cuts the shadow off in a straight line. src/morph.ts WINDOW too.
@@ -26,7 +26,7 @@ const arg = name => {
   const found = process.argv.find(a => a.startsWith(`--${name}=`));
   return found ? found.slice(name.length + 3) : '';
 };
-const bb4Url = arg('bb4-url');
+let bb4Url = arg('bb4-url'); // the packaged Mac app starts BB4 itself when it's missing (standalone.cjs)
 // Settings, passed on by scripts\start-bb4.ps1 from .env (BB4_ISLAND_SHORTCUT, BB4_ISLAND_KEEP_HIDDEN)
 const config = {
   shortcut: arg('shortcut') || 'Control+Alt+A',
@@ -247,14 +247,22 @@ function startsWithWindows() {
   return !approved || parseInt(approved.slice(0, 2), 16) % 2 === 0;
 }
 
-ipcMain.handle('island:autostart', (event, on) => {
-  if (MAC) { // "Start at login": a LaunchAgent (autostart-mac.cjs)
-    if (!macAutostart.available(ROOT)) return { available: false, on: false };
-    if (typeof on === 'boolean' && win && event.sender === win.webContents) {
-      try { macAutostart.set(ROOT, on); } catch (error) { note(`login item: ${error.message}`); }
-    }
-    return { available: true, on: macAutostart.isOn(ROOT) };
+// macOS "Start at login": from source, a LaunchAgent that runs start-bb4.sh (autostart-mac.cjs);
+// the packaged app registers itself as a login item. `on` undefined: only ask.
+function macLogin(on) {
+  if (app.isPackaged) {
+    if (typeof on === 'boolean') app.setLoginItemSettings({ openAtLogin: on });
+    return { available: true, on: app.getLoginItemSettings().openAtLogin };
   }
+  if (!macAutostart.available(ROOT)) return { available: false, on: false };
+  if (typeof on === 'boolean') {
+    try { macAutostart.set(ROOT, on); } catch (error) { note(`login item: ${error.message}`); }
+  }
+  return { available: true, on: macAutostart.isOn(ROOT) };
+}
+
+ipcMain.handle('island:autostart', (event, on) => {
+  if (MAC) return macLogin(win && event.sender === win.webContents ? on : undefined);
   const exists = require('node:fs').existsSync(BB4_EXE);
   if (!exists) return { available: false, on: false };
   if (typeof on === 'boolean' && win && event.sender === win.webContents) {
@@ -808,7 +816,7 @@ app.on('child-process-gone', (_event, details) => note(`${details.type} process 
 let menuBarItem = null;
 function macMenuBar() {
   const { Menu, Tray, nativeImage } = require('electron');
-  const image = nativeImage.createFromPath(path.join(ROOT, 'assets', 'bb4-512.png'));
+  const image = nativeImage.createFromPath(app.isPackaged ? path.join(process.resourcesPath, 'bb4-512.png') : path.join(ROOT, 'assets', 'bb4-512.png'));
   menuBarItem = new Tray(image.isEmpty() ? nativeImage.createEmpty() : image.resize({ width: 18, height: 18, quality: 'best' }));
   menuBarItem.setToolTip('BB4 Agents');
   const build = () => Menu.buildFromTemplate([
@@ -816,9 +824,9 @@ function macMenuBar() {
     { type: 'separator' },
     { label: 'Show the island', click: () => win && win.webContents.send('island:shortcut') },
     {
-      label: 'Start at login', type: 'checkbox', enabled: macAutostart.available(ROOT), checked: macAutostart.isOn(ROOT),
+      label: 'Start at login', type: 'checkbox', enabled: macLogin().available, checked: macLogin().on,
       click: item => {
-        try { macAutostart.set(ROOT, item.checked); } catch (error) { note(`login item: ${error.message}`); }
+        macLogin(item.checked);
         menuBarItem.setContextMenu(build());
       },
     },
@@ -832,7 +840,18 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.setName('BB4 Agents');
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    if (MAC && app.isPackaged && !bb4Url) { // the .dmg's app, opened by itself
+      const started = await require('./standalone.cjs').start({ net, note });
+      if (started.error) {
+        require('electron').dialog.showErrorBox('BB4 Agents', started.error);
+        app.quit();
+        return;
+      }
+      bb4Url = started.url;
+      ROOT = started.root;
+      app.on('will-quit', started.stop);
+    }
     if (MAC) {
       app.dock?.hide(); // a menu-bar app: no Dock icon, like the tray launcher on Windows
       macMenuBar();
