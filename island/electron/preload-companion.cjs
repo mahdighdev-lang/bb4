@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('bb4Companion', {
   onBeat: listener => subscribe('companion:beat', listener),
   home: () => ipcRenderer.send('companion:home'),
   done: errand => ipcRenderer.send('companion:done', errand),
+  ready: () => ipcRenderer.send('companion:ready'),
 });
 
 // The eyes (src/Eyes.tsx) follow the cursor through the same call as on the island.

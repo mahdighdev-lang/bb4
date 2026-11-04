@@ -15,6 +15,7 @@ export interface CompanionApi {
   onBeat(listener: (beat: { strength: number; interval: number; predicted: boolean }) => void): () => void;
   home(): void;
   done(errand: string): void;
+  ready?(): void; // BB's page is up and listens
 }
 
 declare global {
@@ -282,6 +283,8 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
           { duration: ms * 0.7, delay: ms * 0.15, easing: "ease-in-out" }));
       }
     };
+
+    api.ready?.(); // listening: BB can come out now
 
     return () => {
       offState();

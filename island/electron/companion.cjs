@@ -9,10 +9,16 @@ const path = require('node:path');
 
 let bb = null;
 let shown = false;
+let ready = false; // BB's page has started and listens
+let devUrlSaved;
+let createdAt = 0;
 let island = () => null; // the island's window
 let note = () => {};
 
 function create(devUrl) {
+  devUrlSaved = devUrl;
+  ready = false;
+  createdAt = Date.now();
   bb = new BrowserWindow({
     show: false,
     frame: false,
@@ -43,9 +49,25 @@ function create(devUrl) {
     const lvl = event.level ?? level, text = event.message ?? message;
     if (lvl === 'error' || lvl === 3) note(`bb: ${String(text).slice(0, 500)}`);
   });
+  // If BB's page doesn't load or its process dies, nothing would answer and BB would be lost
+  // (the island hides its eyes while BB is out): say so in island.log, tell the island BB is
+  // home, and make the window again.
+  const lost = why => {
+    note(`bb: ${why}; starting it again`);
+    ready = false;
+    const old = bb;
+    bb = null;
+    shown = false;
+    if (island()) island().webContents.send('island:companion-home');
+    try { if (old && !old.isDestroyed()) old.destroy(); } catch { /* already gone */ }
+    setTimeout(() => { if (!bb) create(devUrlSaved); }, 1500);
+  };
+  bb.webContents.on('did-fail-load', (_e, code, desc) => lost(`page didn't load (${code} ${desc})`));
+  bb.webContents.on('render-process-gone', (_e, details) => lost(`page stopped (${details.reason})`));
+  bb.webContents.on('unresponsive', () => lost('page stopped answering'));
   if (devUrl) bb.loadURL(new URL('companion.html', devUrl).href);
   else bb.loadFile(path.join(__dirname, '..', 'dist', 'companion.html'));
-  bb.on('closed', () => { bb = null; shown = false; });
+  bb.on('closed', () => { bb = null; shown = false; ready = false; });
 }
 
 /** The island's screen, where BB flies. */
@@ -74,7 +96,7 @@ function init(getIsland, options = {}) {
 
   // From the island's page: what BB does now, and where its eyes sit on the pill (BB's home).
   ipcMain.on('island:companion', (event, state) => {
-    if (!fromIsland(event) || !bb || !state || typeof state.mode !== 'string') return;
+    if (!fromIsland(event) || !state || typeof state.mode !== 'string') return;
     const own = island().getBounds(), a = area();
     const home = state.home && Number.isFinite(state.home.x) && Number.isFinite(state.home.y)
       ? { x: own.x - a.x + state.home.x, y: own.y - a.y + state.home.y }
@@ -83,8 +105,22 @@ function init(getIsland, options = {}) {
     const end = state.end && Number.isFinite(state.end.x) && Number.isFinite(state.end.y)
       ? { x: own.x - a.x + state.end.x, y: own.y - a.y + state.end.y }
       : { x: home.x + 150, y: home.y };
+    if (!bb || !ready) { // BB's window isn't there (yet): BB stays in the notch
+      if (state.mode !== 'home') note(`bb: not ready for "${state.mode}"`);
+      if (!bb) create(devUrlSaved);
+      else if (Date.now() - createdAt > 10_000) { // it should have been ready long ago: load it again
+        note('bb: page never got ready; loading it again');
+        createdAt = Date.now();
+        bb.webContents.reload();
+      }
+      island().webContents.send('island:companion-home');
+      return;
+    }
     if (state.mode !== 'home') show();
-    if (!shown) return;
+    if (!shown) {
+      island().webContents.send('island:companion-home'); // already home
+      return;
+    }
     bb.webContents.send('companion:state', { mode: state.mode, home, end, area: { width: a.width, height: a.height } });
   });
   ipcMain.on('island:companion-beat', (event, beat) => {
@@ -98,6 +134,9 @@ function init(getIsland, options = {}) {
 
   // From BB's page: back in the notch (the window goes away), or an errand done.
   const fromBB = event => bb && event.sender === bb.webContents;
+  ipcMain.on('companion:ready', event => {
+    if (fromBB(event)) ready = true;
+  });
   ipcMain.on('companion:home', event => {
     if (!fromBB(event)) return;
     hide();
