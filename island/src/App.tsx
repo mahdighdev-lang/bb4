@@ -280,6 +280,14 @@ export function Island() {
     enabled: look.companion, concealed: state.concealed, expanded: state.mode === "expanded", music: audio.playing,
     meter: audio.meter, songId: media.state ? `${media.state.title}|${media.state.artist}` : null,
   });
+  // a new song while BB is in the notch: its eyes zip to the end of the pill, as if it pressed Next
+  const [zipping, setZipping] = useState(false);
+  useEffect(() => {
+    if (!bb.zips) return;
+    setZipping(true);
+    const t = setTimeout(() => setZipping(false), 750);
+    return () => clearTimeout(t);
+  }, [bb.zips]);
   // while BB is out the eyes you see are BB's: the island's own don't doze off (and yawn) meanwhile
   const eyes = useEyes(state.mode, Boolean(media.state?.playing) || audio.playing || bb.out);
   const coverColor = useCoverColor(media.state ? media.cover : null); // tints the gradients
@@ -567,6 +575,7 @@ export function Island() {
       data-look={look.look}
       data-agent={agentLook}
       data-bb={bb.out ? "out" : undefined}
+      data-zip={zipping ? "" : undefined}
       style={{
         ...(coverColor ? { "--tint": css(coverColor) } : {}),
         ...(glass.tint ? { "--glass": css(glass.tint) } : {}),

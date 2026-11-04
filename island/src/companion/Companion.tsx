@@ -33,9 +33,9 @@ const PACE: Record<string, [number, number]> = {
 /** Each mode in steps: where to go next, and what to do on arrival. */
 type Leg = "out" | "wander" | "hover" | "dance" | "to-bed" | "asleep" | "away-edge" | "at-edge" | "back" | "press" | "home" | "demand";
 
-/** The bigger moves, in turn, one on the first beat of every 8 (in beats: how long each lasts). */
-export const MOVES = ["hop", "twerk", "spin", "wiggle", "twerk"] as const;
-const MOVE_BEATS: Record<(typeof MOVES)[number], number> = { hop: 1, twerk: 4, spin: 2, wiggle: 2 };
+/** Its moves, now and then while it dances (the twerk comes up more often). */
+export const MOVES = ["hop", "twerk", "spin", "twerk", "wiggle"] as const;
+const MOVE_MS: Record<(typeof MOVES)[number], number> = { hop: 650, twerk: 2600, spin: 800, wiggle: 700 };
 
 function useMood(): EyesControl {
   const [mood, setMood] = useState<Mood>("happy");
@@ -60,6 +60,7 @@ function useMood(): EyesControl {
 export function Companion({ api = window.bb4Companion ?? offline }: { api?: CompanionApi }) {
   const el = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null); // turns round for the twerk
   const butt = useRef<HTMLSpanElement>(null);
   const [wants, setWants] = useState(false); // the music note over its head: "music, please!"
   const eyes = useMood();
@@ -73,7 +74,7 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
     mode: "home" as BBMode, home: { x: 0, y: 0 }, area: { width: 1920, height: 1080 },
     body: { pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 } } as Body, target: { x: 0, y: 0 } as Vec,
     leg: "home" as Leg, until: 0, pointer: null as Vec | null, running: false, out: false, nextMove: 0,
-    beats: 0, moveUntil: 0, moveIndex: 0,
+    moveUntil: 0, moveIndex: 0,
   });
 
   useEffect(() => {
@@ -133,7 +134,15 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
             setLook("flying");
             go("wander", nextWaypoint(s.area, s.body.pos, s.pointer));
             break;
-          case "dance": // on the spot; the moves come with the beats (onBeat below)
+          case "dance": // on its spot: a bob on each beat (onBeat below), and now and then a move
+            setLook("hovering");
+            if (now > s.nextMove && now > s.moveUntil) {
+              const name = MOVES[s.moveIndex++ % MOVES.length];
+              s.moveUntil = now + MOVE_MS[name];
+              dance(name);
+              s.nextMove = s.moveUntil + 6000 + Math.random() * 5000;
+            }
+            break;
           case "demand":
             setLook("hovering");
             break;
@@ -206,7 +215,7 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
         case "dance":
           mood.base = "happy";
           go("dance", { x: area.width / 2 + (Math.random() - 0.5) * area.width * 0.3, y: area.height * 0.62 });
-          s.beats = 0;
+          s.nextMove = performance.now() + 2500;
           break;
         case "sleep":
           mood.base = "sleepy";
@@ -240,57 +249,34 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
       if (s.out) run();
     }) ?? (() => {});
 
-    // A beat (only while it dances on its spot): every beat a groove, a sway to alternating sides
-    // with a squash; on the first beat of every 8 a bigger move, timed to the tempo.
-    const offBeat = api.onBeat(({ strength, interval }) => {
-      const body = inner.current;
-      if (s.mode !== "dance" || s.leg !== "dance" || !body) return;
-      const now = performance.now();
-      s.beats++;
-      if (now < s.moveUntil) return; // a bigger move is still going
-      if (s.beats % 8 === 1 && s.beats > 1) {
-        const name = MOVES[s.moveIndex++ % MOVES.length];
-        const ms = interval * MOVE_BEATS[name];
-        s.moveUntil = now + ms - 40;
-        dance(name, ms, interval);
-        return;
-      }
-      const side = s.beats % 2 ? 1 : -1;
-      const drop = 3 + strength * 7;
-      body.animate([
-        { translate: "0 0", rotate: "0deg", scale: "1 1" },
-        { translate: `${side * 7}px ${drop}px`, rotate: `${side * 8}deg`, scale: "1.07 0.9", offset: 0.35 },
-        { translate: "0 0", rotate: "0deg", scale: "1 1" },
-      ], { duration: Math.min(560, interval * 0.9), easing: "cubic-bezier(0.3, 1.3, 0.6, 1)" });
+    // A beat: the equalizer's first bar opening wide (useCompanion.ts). A little bob, unless a
+    // bigger move is going on.
+    const offBeat = api.onBeat(({ strength }) => {
+      if (s.mode !== "dance" || s.leg !== "dance" || !inner.current || performance.now() < s.moveUntil) return;
+      inner.current.animate([{ translate: "0 0" }, { translate: `0 ${4 + strength * 6}px` }, { translate: "0 0" }],
+        { duration: 220, easing: "ease-out" });
     });
 
-    // the bigger moves, each `ms` long (whole beats of the song)
-    const dance = (name: (typeof MOVES)[number], ms: number, beat: number) => {
-      const body = inner.current;
-      if (!body) return;
-      const ease = "cubic-bezier(0.34, 1.4, 0.64, 1)";
-      if (name === "hop") {
-        body.animate([{ translate: "0 0", scale: "1 1" }, { translate: "0 4px", scale: "1.12 0.85", offset: 0.15 },
-          { translate: "0 -42px", scale: "0.92 1.1", offset: 0.55 }, { translate: "0 0", scale: "1.1 0.88", offset: 0.88 },
-          { translate: "0 0", scale: "1 1" }], { duration: ms, easing: "ease-in-out" });
-      } else if (name === "spin") {
-        body.animate([{ rotate: "0deg", scale: "1 1" }, { rotate: "200deg", scale: "0.9 0.9", offset: 0.5 }, { rotate: "360deg", scale: "1 1" }],
-          { duration: ms, easing: ease });
-      } else if (name === "wiggle") {
-        const steps = Math.max(4, Math.round(ms / (beat / 2)));
-        body.animate(Array.from({ length: steps + 1 }, (_, i) => ({
-          rotate: `${i === 0 || i === steps ? 0 : i % 2 ? 14 : -14}deg`, translate: `${i % 2 ? 5 : -5}px 0` })),
-        { duration: ms, easing: "ease-in-out" });
-      } else {
-        // twerk: it leans forward and shakes its butt twice a beat
-        body.animate([{ rotate: "0deg", translate: "0 0" }, { rotate: "-22deg", translate: "0 10px", offset: 0.12 },
-          { rotate: "-22deg", translate: "0 10px", offset: 0.88 }, { rotate: "0deg", translate: "0 0" }],
-        { duration: ms, easing: "ease-in-out" });
-        const shakes = Math.max(4, Math.round(ms / (beat / 2)));
-        butt.current?.animate(Array.from({ length: shakes * 2 + 1 }, (_, i) => ({
-          translate: i % 2 ? "0 -8px" : "0 0", rotate: i % 2 ? `${(i % 4 === 1 ? 1 : -1) * 16}deg` : "0deg",
-          scale: i % 2 ? "1.08 0.92" : "1 1" })),
-        { duration: ms, easing: "ease-in-out" });
+    // the moves
+    const dance = (name: (typeof MOVES)[number]) => {
+      const el = inner.current;
+      if (!el) return;
+      const ms = MOVE_MS[name];
+      if (name === "hop") move("hop", ms);
+      else if (name === "spin") move("spin", ms);
+      else if (name === "wiggle") move("wiggle", ms);
+      else {
+        // twerk: it turns its back to you (its back is a butt), shakes it, and turns round again
+        body.current?.animate([
+          { transform: "rotateY(0deg)" }, { transform: "rotateY(180deg)", offset: 0.12 },
+          { transform: "rotateY(180deg)", offset: 0.88 }, { transform: "rotateY(360deg)" },
+        ], { duration: ms, easing: "ease-in-out" });
+        el.animate([{ translate: "0 0" }, { translate: "0 6px", offset: 0.15 }, { translate: "0 6px", offset: 0.85 }, { translate: "0 0" }],
+          { duration: ms, easing: "ease-in-out" });
+        const cheeks = butt.current ? [...butt.current.children] as HTMLElement[] : [];
+        cheeks.forEach((cheek, side) => cheek.animate(
+          Array.from({ length: 15 }, (_, i) => ({ translate: `0 ${i === 0 || i === 14 ? 0 : (i + side) % 2 ? -7 : 2}px` })),
+          { duration: ms * 0.7, delay: ms * 0.15, easing: "ease-in-out" }));
       }
     };
 
@@ -307,9 +293,10 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
       <div ref={inner} className="bb-inner">
         <span className="wing left" />
         <span className="wing right" />
-        <span ref={butt} className="bb-butt"><i /><i /></span>
-        <div className="bb-body">
-          <Eyes control={eyes} size="m" />
+        <div ref={body} className="bb-body">
+          <div className="bb-face bb-front"><Eyes control={eyes} size="m" /></div>
+          {/* its back, seen when it turns round to twerk */}
+          <div className="bb-face bb-back"><span ref={butt} className="bb-butt"><i /><i /></span></div>
         </div>
         {wants && (
           <span className="bb-wants" title="Play some music">
