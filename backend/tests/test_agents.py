@@ -412,11 +412,8 @@ def fake_codex(tmp_path):
         return subprocess.Popen([sys.executable, FAKE], **kw)
 
     cfg = tmp_path / "config.toml"
-    cfg.write_text('[plugins."browser@openai-bundled"]
-enabled = true
-[mcp_servers.node_repl]
-command = "x"
-', encoding="utf-8")
+    cfg.write_text('[plugins."browser@openai-bundled"]\nenabled = true\n[mcp_servers.node_repl]\ncommand = "x"\n',
+                   encoding="utf-8")
     return CodexServer("codex.exe", tmp_path / "work", popen=popen, config=cfg), starts
 
 
