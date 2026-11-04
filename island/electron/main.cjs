@@ -132,10 +132,64 @@ ipcMain.handle('island:power', (event, action) => new Promise(resolve => {
   });
 }));
 
+// The island's settings (look, hiding, sounds, the timer...) in a file of their own, written at
+// once. The page's own storage alone can lose the last changes: Chromium saves it lazily, and
+// BB4 stops the island with a hard kill. preload.cjs puts these back before the page starts.
+const SETTINGS_FILE = path.join(app.getPath('userData'), 'island-settings.json');
+function readSettings() {
+  try {
+    const saved = JSON.parse(require('node:fs').readFileSync(SETTINGS_FILE, 'utf8'));
+    return saved && typeof saved === 'object' ? saved : {};
+  } catch {
+    return {};
+  }
+}
+const islandSettings = readSettings();
+ipcMain.on('island:settings-load', event => { event.returnValue = islandSettings; });
+ipcMain.on('island:settings-save', (event, key, value) => {
+  if (!win || event.sender !== win.webContents || typeof key !== 'string' || !key.startsWith('bb4-island')) return;
+  if (typeof value === 'string') islandSettings[key] = value;
+  else delete islandSettings[key];
+  const fs = require('node:fs');
+  try {
+    fs.writeFileSync(SETTINGS_FILE + '.tmp', JSON.stringify(islandSettings));
+    fs.renameSync(SETTINGS_FILE + '.tmp', SETTINGS_FILE);
+  } catch (error) {
+    console.warn('Could not save the island settings:', error.message);
+  }
+});
+
+// The globe in the island's header: BB4's full page in the default browser (only BB4's own address).
+ipcMain.on('island:open-bb4', event => {
+  if (!bb4Url || !win || event.sender !== win.webContents) return;
+  void require('electron').shell.openExternal(bb4Url);
+});
+
 // Start BB4 with Windows (Settings): BB4.exe --background at sign-in, which starts BB4 and the
 // island without opening the browser. Electron writes it under HKCU\...\Run as "BB4".
 const BB4_EXE = path.join(__dirname, '..', '..', 'BB4.exe');
 const loginItem = () => ({ path: BB4_EXE, args: ['--background'], name: 'BB4' });
+
+// Electron's getLoginItemSettings().openAtLogin doesn't recognise the entry it wrote for another
+// exe, so read the Run key ourselves (and Task Manager's "Disabled" switch beside it).
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+const APPROVED_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run';
+function regValue(key, name) {
+  try {
+    const out = require('node:child_process').execFileSync('reg.exe', ['query', key, '/v', name],
+      { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const line = out.split(/\r?\n/).find(l => l.trim().startsWith(name + ' '));
+    return line ? line.trim().split(/\s{2,}|\t/).slice(2).join(' ') : null;
+  } catch {
+    return null; // not there
+  }
+}
+function startsWithWindows() {
+  const command = regValue(RUN_KEY, 'BB4');
+  if (!command || !command.toLowerCase().includes(BB4_EXE.toLowerCase())) return false;
+  const approved = regValue(APPROVED_KEY, 'BB4'); // REG_BINARY; an odd first byte means switched off
+  return !approved || parseInt(approved.slice(0, 2), 16) % 2 === 0;
+}
 
 ipcMain.handle('island:autostart', (event, on) => {
   const exists = require('node:fs').existsSync(BB4_EXE);
@@ -143,7 +197,7 @@ ipcMain.handle('island:autostart', (event, on) => {
   if (typeof on === 'boolean' && win && event.sender === win.webContents) {
     app.setLoginItemSettings({ ...loginItem(), openAtLogin: on });
   }
-  return { available: true, on: app.getLoginItemSettings(loginItem()).openAtLogin };
+  return { available: true, on: startsWithWindows() };
 });
 
 // Voice for the Chat page, with sound in or out instead of JSON: speech to text (your recording

@@ -49,7 +49,7 @@ $island = -not $NoIsland -and (Get-Setting 'BB4_ISLAND') -ne 'off'
 # 1. Already running? Just open it.
 if (Test-Url "$url/api/health") {
     Say "BB4 is already running at $url"
-    if (-not $NoBrowser) { Start-Process $url }
+    if (-not $NoBrowser -and -not $island) { Start-Process $url }
     exit 0
 }
 # Try to take the port, the only reliable test: Windows' connection list can show a program that
@@ -162,7 +162,9 @@ for ($i = 0; $i -lt 40; $i++) {
 if (-not $up) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue; Fail "BB4 did not start in time." }
 
 Say "Ready: $url"
-if (-not $NoBrowser) { Start-Process $url }
+# With the island, BB4 lives at the top of the screen; the browser page opens from there (its
+# globe button) or from the tray. Without the island, the browser is the way in.
+if (-not $NoBrowser -and -not $island) { Start-Process $url }
 
 # The island closes itself if BB4 stops, also when this window is closed without the cleanup below.
 $islandProcess = $null

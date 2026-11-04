@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import type { EyesControl } from "./Eyes";
 import type { HomeData } from "./homeData";
 import { bridge, shortcutLabel } from "./bridge";
-import { type GlassTint, type HideMode, type Look, setLook } from "./look";
+import { type GlassTint, type GreetStyle, type HideMode, type Look, setLook } from "./look";
 import { MOODS, MOOD_LABELS } from "./mood";
 import { onSoundSettings, play, setSoundSettings, soundSettings } from "./sound";
 import { type Speaking, speak } from "./voice";
@@ -100,6 +100,28 @@ function StartWithWindows() {
         </button>
       </div>
       <p className="note">BB4 and the island start when you sign in, without opening the browser, and BB says hello.</p>
+    </>
+  );
+}
+
+const GREETS: [GreetStyle, string][] = [["peek", "Hello out loud"], ["line", "Just a line"]];
+
+/** How BB says hello at start: a peek it says out loud, or a quiet line on the pill. */
+function GreetControls({ look }: { look: Look }) {
+  return (
+    <>
+      <div className="row" role="group" aria-label="BB's hello">
+        {GREETS.map(([greet, label]) => (
+          <button key={greet} className="mood" aria-pressed={look.greet === greet} onClick={() => setLook({ greet })}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="note">
+        {look.greet === "line"
+          ? "BB's hello is a line on the pill, where lyrics go, while BB does a happy little dance."
+          : "BB opens up a little and says hello out loud."}
+      </p>
     </>
   );
 }
@@ -217,7 +239,7 @@ export function SettingsPage({ home, look, eyes, voice }: { home: HomeData; look
         help={
           s?.calendar_set
             ? `Reading your events from ${s.calendar_host}. The address stays on this PC.`
-            : "Google: Settings â†’ your calendar â†’ Secret address in iCal format. Stays on this PC."
+            : "Google: Settings → your calendar → Secret address in iCal format. Stays on this PC."
         }
         onSave={url => home.save({ calendar_url: url })}
       />
@@ -227,6 +249,7 @@ export function SettingsPage({ home, look, eyes, voice }: { home: HomeData; look
       <HideControls look={look} />
       <h2>Starting</h2>
       <StartWithWindows />
+      <GreetControls look={look} />
       <h2>BB4's voice</h2>
       <VoiceControls voice={voice} />
       <h2>Sounds</h2>

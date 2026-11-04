@@ -34,7 +34,8 @@ internal static class Program
         {
             if (!created || Tray.IsUp(url))
             {
-                if (!background) Tray.OpenBrowser(url);   // already running: just show it
+                // already running: just show it (with the island, it's already showing at the top)
+                if (!background && Tray.Setting(root, "BB4_ISLAND") == "off") Tray.OpenBrowser(url);
                 return 0;
             }
             string script = Path.Combine(root, "scripts", "start-bb4.ps1");
@@ -65,11 +66,31 @@ internal sealed class Tray : ApplicationContext
     private bool opened;
     private bool checking;
     private readonly bool background;
+    private readonly bool islandOn;
+
+    // A setting from the environment or BB4's .env, as start-bb4.ps1 reads it.
+    internal static string Setting(string root, string name)
+    {
+        string value = Environment.GetEnvironmentVariable(name);
+        if (!string.IsNullOrEmpty(value)) return value.Trim().ToLowerInvariant();
+        try
+        {
+            foreach (string line in File.ReadAllLines(Path.Combine(root, ".env")))
+            {
+                int eq = line.IndexOf('=');
+                if (eq > 0 && line.Substring(0, eq).Trim() == name)
+                    return line.Substring(eq + 1).Trim().Trim('"', '\'').ToLowerInvariant();
+            }
+        }
+        catch { /* no .env */ }
+        return null;
+    }
 
     public Tray(string root, string script, int port, string url, bool background)
     {
         this.url = url;
         this.background = background;
+        islandOn = Setting(root, "BB4_ISLAND") != "off";
 
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Items.Add("Open BB4", null, delegate { OpenBrowser(url); });
@@ -159,7 +180,9 @@ internal sealed class Tray : ApplicationContext
             {
                 opened = true;
                 icon.Text = "BB4 is running";
-                if (!background)   // at sign-in the island says hello instead
+                // With the island, BB says hello at the top of the screen instead, and the browser
+                // page opens from the island or this icon's menu. Without it, the browser is the way in.
+                if (!background && !islandOn)
                 {
                     icon.ShowBalloonTip(2500, "BB4 is ready", "Right-click this icon to open or quit.",
                                         ToolTipIcon.Info);

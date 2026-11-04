@@ -55,7 +55,7 @@ export interface News {
   tab?: IslandState["tab"];
 }
 
-function Content({ state, now, eyes, audio, media, look, home, timer, clips, note, chat, voice, news, onOpen, onTab, onClose, onPower }: {
+function Content({ state, now, eyes, audio, media, look, home, timer, clips, note, chat, voice, news, whisper, onOpen, onTab, onClose, onPower }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
@@ -69,6 +69,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
   chat: ChatControl;
   voice: VoiceSettings;
   news: News | null;
+  whisper: string | null; // a quiet line on the pill (the hello), where lyrics go
   onPower: (action: PowerAction) => void;
   onOpen: () => void;
   onTab: (tab: IslandState["tab"]) => void;
@@ -76,7 +77,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
 }) {
   const song = media.state;
   const singing = Boolean(song?.playing && syncedLines(media)); // a line of lyrics on the pill
-  const shape = shapeFor(state.mode, singing);
+  const shape = shapeFor(state.mode, singing || Boolean(whisper));
   // Laid out at the mode's final size, so nothing reflows while the shape springs around it.
   const style = { width: shape.width, height: shape.height };
 
@@ -104,6 +105,12 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
             ))}
           </div>
           {audio.playing && <Equalizer meter={audio.meter} />}
+          <button className="close" aria-label="Open BB4 in the browser" title="Open BB4 in the browser" onClick={() => bridge().openBB4()}>
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z" />
+            </svg>
+          </button>
           <button
             id="settings-button"
             className="close settings-button"
@@ -196,7 +203,11 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
         </>
       ) : (
         <>
-          {singing && <PillLyric media={media} />}
+          {whisper ? (
+            <span className="pill-lyric whisper" role="status">
+              <span key={whisper} className="line">{whisper}</span>
+            </span>
+          ) : singing && <PillLyric media={media} />}
           <span className="pill-end">
             {(timer.focus.phase === "running" || timer.focus.phase === "paused") && <PillFocus timer={timer} />}
             {song?.playing && <Cover media={media} size={20} />}
@@ -242,20 +253,41 @@ export function Island() {
   const sayAloud = (line: Line): Promise<void> =>
     hasVoice.current && soundSettings().on ? speak(spoken(line)).done.catch(() => {}) : Promise.resolve();
 
-  // Hello when the island starts (with BB4, at sign-in too): a peek with a warm greeting.
+  // Hello when the island starts (with BB4, at sign-in too): a peek with a warm greeting, or just
+  // a line on the pill (Settings → Starting).
   const greeted = useRef(false);
+  const lookRef = useRef(look);
+  lookRef.current = look;
+  const [whisper, setWhisper] = useState<string | null>(null);
+  useEffect(() => {
+    if (!whisper) return;
+    const t = setTimeout(() => setWhisper(null), 3600); // each line stays a moment, then the pill settles
+    return () => clearTimeout(t);
+  }, [whisper]);
   useEffect(() => {
     if (greeted.current) return;
     greeted.current = true;
+    let later: ReturnType<typeof setTimeout> | undefined;
     const t = setTimeout(() => {
       const line = hello(new Date());
-      setNews({ ...line, tab: "chat" });
-      eyes.show("happy", 4000);
       play("wake");
+      if (lookRef.current.greet === "line") {
+        // quietly: the words on the pill, where lyrics go, two lines one after the other, while
+        // BB hops about happily (styles.css "joyful")
+        eyes.show("happy", 6500);
+        setWhisper(line.title);
+        later = setTimeout(() => setWhisper(line.sub), 2600);
+        return;
+      }
+      eyes.show("happy", 4000);
+      setNews({ ...line, tab: "chat" });
       dispatch({ type: "nudge" });
       void sayAloud(line);
     }, 1800);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(later);
+    };
   }, []);
 
   // Goodbye before the PC sleeps, hibernates, restarts or shuts down: a peek, BB's love eyes,
@@ -281,7 +313,7 @@ export function Island() {
     if (watchingChat.current) return;
     tell({ title: "BB4 answered", sub: answer.content.replace(/\s+/g, " ").slice(0, 80), tab: "chat" });
   });
-  useMorph(shapeRef, shapeFor(state.mode, Boolean(media.state?.playing && syncedLines(media))));
+  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media)))));
 
   useEffect(() => {
     bridge().setFocused(expanded);
@@ -388,7 +420,7 @@ export function Island() {
   return (
     <div
       ref={shapeRef}
-      className="island"
+      className={`island${whisper ? " joyful" : ""}`}
       data-mode={state.mode}
       data-look={look.look}
       style={{
@@ -414,6 +446,7 @@ export function Island() {
           chat={chat}
           voice={voice}
           news={news}
+          whisper={whisper}
           onPower={a => void farewell(a)}
           // news opens its page; with a song showing, clicking the island opens straight on Music
           onOpen={() => {

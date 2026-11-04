@@ -2,6 +2,7 @@
 // the little ring on the pill while it runs.
 import { type KeyboardEvent, type WheelEvent, useRef } from "react";
 import { type FocusControl, MINUTE, PRESETS, clock, doneAt, remaining, share } from "./focus";
+import { play } from "./sound";
 
 /** One column of the picker: the value large, its neighbours above and below fading out.
  *  Scroll, drag or use the arrow keys; click a neighbour to pick it. */
@@ -13,20 +14,29 @@ function Wheel({ label, unit, value, max, onChange }: {
   onChange: (v: number) => void;
 }) {
   const acc = useRef(0);
+  // which way the last step went (and to what): the numbers roll in from that side; a preset or
+  // reset lands on another value, so it just swaps
+  const roll = useRef({ to: -1, dir: 0 });
+  const dir = roll.current.to === value ? roll.current.dir : 0;
   const wrap = (v: number) => (v + max + 1) % (max + 1);
+  const step = (by: number) => {
+    roll.current = { to: wrap(value + by), dir: Math.sign(by) };
+    play("tick");
+    onChange(wrap(value + by));
+  };
   const onWheel = (e: WheelEvent) => {
     acc.current += e.deltaY;
     const steps = Math.trunc(acc.current / 40);
     if (steps) {
       acc.current -= steps * 40;
-      onChange(wrap(value + steps));
+      step(steps);
     }
   };
   const onKey = (e: KeyboardEvent) => {
-    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 5, PageUp: -5 }[e.key];
-    if (step === undefined) return;
+    const by = { ArrowDown: 1, ArrowUp: -1, PageDown: 5, PageUp: -5 }[e.key];
+    if (by === undefined) return;
     e.preventDefault();
-    onChange(wrap(value + step));
+    step(by);
   };
   return (
     <div
@@ -41,21 +51,24 @@ function Wheel({ label, unit, value, max, onChange }: {
       onWheel={onWheel}
       onKeyDown={onKey}
     >
-      {[-2, -1, 0, 1, 2].map(d => {
-        const v = wrap(value + d);
-        return (
-          <button
-            key={d}
-            tabIndex={-1}
-            className={`wheel-item d${Math.abs(d)}`}
-            aria-hidden={d !== 0}
-            onClick={() => onChange(v)}
-          >
-            <b>{v}</b>
-            {d === 0 && <span>{unit}</span>}
-          </button>
-        );
-      })}
+      <div className={`wheel-track${dir > 0 ? " up" : dir < 0 ? " down" : ""}`} key={value}>
+        {[-2, -1, 0, 1, 2].map(d => {
+          const v = wrap(value + d);
+          return (
+            <button
+              key={d}
+              tabIndex={-1}
+              className={`wheel-item d${Math.abs(d)}`}
+              aria-hidden={d !== 0}
+              onPointerEnter={() => play("hover")}
+              onClick={() => d && step(d)}
+            >
+              <b>{v}</b>
+              {d === 0 && <span>{unit}</span>}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

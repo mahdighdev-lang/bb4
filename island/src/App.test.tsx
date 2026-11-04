@@ -5,6 +5,7 @@ import { Island } from "./App";
 import type { MediaState, MediaUpdate } from "./media";
 import type { Clip } from "./bridge";
 import { play } from "./sound";
+import { setLook } from "./look";
 
 vi.mock("./sound", async original => ({ ...(await original<typeof import("./sound")>()), play: vi.fn() }));
 
@@ -38,6 +39,8 @@ const bridge = {
   apiAudio: vi.fn(async (_path: string, _payload: unknown) => ({ ok: false, status: 0 })),
   power: vi.fn(async (_action: string) => "ok" as const),
   autostart: vi.fn(async (on?: boolean) => ({ available: true, on: Boolean(on) })),
+  openBB4: vi.fn(),
+  saveSetting: vi.fn(),
   appBehind: vi.fn(async () => null),
   onFrontChanged: () => () => {},
   onInput: () => () => {},
@@ -459,6 +462,8 @@ describe("Focus, clipboard and note", () => {
     minutes.focus();
     await user.keyboard("{ArrowDown}{ArrowDown}");
     expect(minutes).toHaveAttribute("aria-valuenow", "27");
+    expect(played()).toContain("tick"); // each step ticks, and the numbers roll up
+    expect(minutes.querySelector(".wheel-track")).toHaveClass("up");
     await user.click(screen.getByRole("button", { name: "50 min" }));
     expect(screen.getByRole("spinbutton", { name: "Minutes" })).toHaveAttribute("aria-valuenow", "50");
     expect(screen.getByRole("tabpanel")).toHaveTextContent(/Done at/);
@@ -620,6 +625,28 @@ describe("Hello, goodbye and power", () => {
     expect(island()).toHaveAttribute("data-mode", "peek");
     expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent(/Good (morning|afternoon|evening)|Hello|Hi|Morning|Hey/);
     expect(played()).toContain("wake");
+  });
+
+  it("opens BB4's full page in the browser from the header", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Open BB4 in the browser" }));
+    expect(bridge.openBB4).toHaveBeenCalled();
+  });
+
+  it("can say hello quietly: a line on the pill while BB dances, no peek", async () => {
+    setLook({ greet: "line" });
+    try {
+      render(<Island />);
+      await act(() => new Promise(r => setTimeout(r, 2000)));
+      expect(island()).toHaveAttribute("data-mode", "rest");
+      expect(island()).toHaveClass("joyful");
+      expect(screen.getByRole("status")).toHaveTextContent(/Good (morning|afternoon|evening)|Hello|Hi|Morning|Hey/);
+      expect(played()).toContain("wake");
+    } finally {
+      setLook({ greet: "peek" });
+    }
   });
 
   it("asks twice before shutting down, says goodbye, then shuts down", async () => {

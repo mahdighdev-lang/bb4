@@ -1,6 +1,16 @@
 // The only things the island page may ask of Electron. Everything else stays in main.cjs.
 const { contextBridge, ipcRenderer } = require('electron');
 
+// The island's saved settings (main.cjs keeps them in a file), back in the page's storage before
+// its scripts read them.
+try {
+  for (const [key, value] of Object.entries(ipcRenderer.sendSync('island:settings-load') || {})) {
+    if (typeof value === 'string') localStorage.setItem(key, value);
+  }
+} catch {
+  /* storage unavailable: the page starts with its defaults */
+}
+
 contextBridge.exposeInMainWorld('bb4Island', {
   /** true while the pointer is over the island: it takes clicks; false: clicks pass through. */
   setInteractive: on => ipcRenderer.send('island:interactive', Boolean(on)),
@@ -52,6 +62,10 @@ contextBridge.exposeInMainWorld('bb4Island', {
   setHideMaximized: on => ipcRenderer.send('island:hide-maximized', Boolean(on)),
   /** Windows' accent colour ("#rrggbb"), or null. */
   accentColor: () => ipcRenderer.invoke('island:accent'),
+  /** Opens BB4's full page in the default browser. */
+  openBB4: () => ipcRenderer.send('island:open-bb4'),
+  /** Keeps one of the island's settings (a string, or null to forget it) on disk at once. */
+  saveSetting: (key, value) => ipcRenderer.send('island:settings-save', String(key), typeof value === 'string' ? value : null),
 });
 
 function subscribe(channel, listener) {

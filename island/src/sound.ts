@@ -44,6 +44,7 @@ export const SOUNDS = {
   hide: [{ at: 0, from: 1300, to: 480, dur: 0.16, gain: 0.1 }],
   reveal: [{ at: 0, from: 600, to: 1500, dur: 0.12, gain: 0.12 }],
   tick: [{ at: 0, from: 2400, to: 2200, dur: 0.025, gain: 0.06 }],
+  hover: [{ at: 0, from: 3200, to: 3000, dur: 0.014, gain: 0.03 }], // the faintest tap, passing over a number
   // the eyes
   poke: [
     { at: 0, from: 700, to: 1050, dur: 0.05, gain: 0.18 },
@@ -107,7 +108,7 @@ export function soundForTransition(from: Mode, to: Mode): SoundName | null {
 }
 
 /** The same sound again within this many ms is skipped (a pointer wobbling on the edge). */
-const MIN_GAP_MS: Partial<Record<SoundName, number>> = { open: 220, close: 220, tick: 40 };
+const MIN_GAP_MS: Partial<Record<SoundName, number>> = { open: 220, close: 220, tick: 40, hover: 45 };
 
 // ---------- settings: on/off and volume, remembered on this PC ----------
 

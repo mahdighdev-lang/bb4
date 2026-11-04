@@ -1,5 +1,5 @@
 // How the island looks: solid black, or glass (Mica-style: what's under the island, blurred and
-// tinted), and when it hides. Remembered on this PC.
+// tinted), when it hides, and how BB says hello. Remembered on this PC.
 import { useEffect, useState } from "react";
 import { type AppBehind, bridge } from "./bridge";
 import { type Rgb, gentle, mainColor } from "./tint";
@@ -11,15 +11,19 @@ export type GlassTint = "wallpaper" | "app" | "accent" | "none";
 /** When the island stays out of sight until the shortcut: over full-screen apps, also over
  *  maximized windows, or always. */
 export type HideMode = "fullscreen" | "maximized" | "always";
+/** BB's hello at start: peek (opens a little and says it out loud) or line (just a line of text
+ *  on the pill, where lyrics go, while BB hops about happily). */
+export type GreetStyle = "peek" | "line";
 
 export interface Look {
   look: LookName;
   tint: GlassTint;
   hide: HideMode;
+  greet: GreetStyle;
 }
 
 const KEY = "bb4-island-look";
-let current: Look = { look: "solid", tint: "wallpaper", hide: "fullscreen" };
+let current: Look = { look: "solid", tint: "wallpaper", hide: "fullscreen", greet: "peek" };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
   if (saved && typeof saved === "object") {
@@ -27,6 +31,7 @@ try {
       look: ["solid", "glass"].includes(saved.look) ? saved.look : current.look,
       tint: ["wallpaper", "app", "accent", "none"].includes(saved.tint) ? saved.tint : current.tint,
       hide: ["fullscreen", "maximized", "always"].includes(saved.hide) ? saved.hide : current.hide,
+      greet: ["peek", "line"].includes(saved.greet) ? saved.greet : current.greet,
     };
   }
 } catch {

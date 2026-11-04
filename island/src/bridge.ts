@@ -75,6 +75,10 @@ export interface IslandBridge {
   forgetClip(text?: string): Promise<Clip[]>;
   setHideMaximized(on: boolean): void;
   accentColor(): Promise<string | null>;
+  /** Opens BB4's full page in the default browser. */
+  openBB4(): void;
+  /** Keeps one of the island's settings on disk at once (persist.ts). */
+  saveSetting(key: string, value: string | null): void;
 }
 
 declare global {
@@ -99,6 +103,8 @@ const offline: IslandBridge = {
   usage: async () => ({ cpu: null, memory: 0, memoryTotal: 0 }),
   power: async () => "refused",
   autostart: async () => ({ available: false, on: false }),
+  openBB4() {},
+  saveSetting() {},
   apiAudio: async () => ({ ok: false, status: 0 }),
   appBehind: async () => null,
   onFrontChanged: () => () => {},

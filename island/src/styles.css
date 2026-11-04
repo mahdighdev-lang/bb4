@@ -1163,23 +1163,60 @@ kbd {
 }
 
 .picker {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   height: 170px;
-  border-radius: 18px;
-  background: rgb(255 255 255 / 0.05);
   overflow: hidden;
   /* the wheels' neighbours fade out towards the top and bottom */
   mask: linear-gradient(transparent, #000 30%, #000 70%, transparent);
 }
 
+/* a soft band behind the chosen row, fading out at its ends (no box edges to draw lines) */
+.picker::before {
+  content: "";
+  position: absolute;
+  inset: 50% 6% auto;
+  height: 46px;
+  translate: 0 -50%;
+  border-radius: 23px;
+  background: radial-gradient(closest-side, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.04) 70%, transparent);
+  pointer-events: none;
+}
+
 .wheel {
+  position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   cursor: ns-resize;
   outline: none;
+}
+
+.wheel-track {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* each step rolls the column one row, springing in from the side it came from */
+.wheel-track.up { animation: wheel-roll-up 220ms cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+.wheel-track.down { animation: wheel-roll-down 220ms cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+
+@keyframes wheel-roll-up {
+  from { translate: 0 30px; opacity: 0.6; }
+}
+
+@keyframes wheel-roll-down {
+  from { translate: 0 -30px; opacity: 0.6; }
+}
+
+.wheel-item:not(.d0):hover {
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wheel-track.up, .wheel-track.down { animation: none; }
 }
 
 .wheel:focus-visible .wheel-item.d0 {
@@ -1984,4 +2021,29 @@ kbd {
       opacity: 0;
     }
   }
+}
+
+/* ---------- the quiet hello (Settings → Starting → "Just a line") ---------- */
+
+/* BB hops and wiggles, a happy little dance, while the hello is on the pill */
+.island.joyful .content .eyes {
+  animation: bb-hop 0.82s cubic-bezier(0.3, 0, 0.3, 1) 7;
+  transform-origin: 50% 100%;
+}
+
+@keyframes bb-hop {
+  0%, 100% { translate: 0 0; rotate: 0deg; scale: 1 1; }
+  12% { translate: 0 1px; scale: 1.08 0.9; }   /* crouch */
+  35% { translate: 0 -4px; rotate: -8deg; scale: 0.96 1.06; }
+  55% { translate: 0 0; scale: 1.06 0.94; }    /* land */
+  75% { translate: 0 -2px; rotate: 7deg; }
+}
+
+.pill-lyric.whisper .line {
+  color: hsl(var(--hue, 200) 90% 82%);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .island.joyful .content .eyes { animation: none; }
 }
