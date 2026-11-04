@@ -10,7 +10,23 @@ import { bridge } from "./bridge";
 
 const COLORS: Record<AgentId, string> = { claude: "#e08a5f", codex: "#cfd3dc", antigravity: "#7aa7ff" };
 
+/** While its agent works the mark ticks round, an eighth of a turn every TICK_MS. A spin that never
+ *  stopped had the graphics card draw every frame (144 a second here); a tick draws only while
+ *  it moves. */
+export const TICK_MS = 1400;
+
+function useTick(on: boolean): number {
+  const [turns, setTurns] = useState(0);
+  useEffect(() => {
+    if (!on || (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    const t = setInterval(() => setTurns(n => n + 1), TICK_MS);
+    return () => clearInterval(t);
+  }, [on]);
+  return turns;
+}
+
 export function AgentMark({ id, size = 18, spin = false }: { id: AgentId; size?: number; spin?: boolean }) {
+  const turns = useTick(spin);
   const shapes: Record<AgentId, ReactNode> = {
     // a soft eight-pointed spark
     claude: (
@@ -35,7 +51,7 @@ export function AgentMark({ id, size = 18, spin = false }: { id: AgentId; size?:
   };
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"
-      className={`agent-mark${spin ? " spin" : ""}`} style={{ color: COLORS[id] }}>
+      className={`agent-mark${spin ? " spin" : ""}`} style={{ color: COLORS[id], transform: turns ? `rotate(${turns * 45}deg)` : undefined }}>
       {shapes[id]}
     </svg>
   );
