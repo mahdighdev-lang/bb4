@@ -26,6 +26,7 @@ import { PillLyric } from "./Lyrics";
 import { type Media, syncedLines, useMedia } from "./media";
 import { Cover, MusicPage } from "./Music";
 import { Shell } from "./Shell";
+import { dialogOpen } from "./dialogs";
 import { type TrayControl, useTray } from "./tray";
 import { PillPhone, TrayPage } from "./TrayPage";
 import { type IslandState, TABS, initialState, reduce, shouldAutoHide } from "./state";
@@ -509,7 +510,14 @@ export function Island() {
   }, []);
 
   useEffect(() => {
-    const onBlur = () => dispatch({ type: "blur" });
+    // Clicking elsewhere closes the island, except on the Tray: you go back and forth between it,
+    // your files and your phone, so it stays until you close it (and while one of its own
+    // dialogs has the focus).
+    const onBlur = () => {
+      const s = stateRef.current;
+      if (dialogOpen() || (s.mode === "expanded" && s.tab === "tray")) return;
+      dispatch({ type: "blur" });
+    };
     const onKey = (e: KeyboardEvent) => {
       lastActivity.current = Date.now();
       if (e.key === "Escape") dispatch({ type: "escape" });
