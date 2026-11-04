@@ -59,10 +59,14 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   shows small on the island, and three lines on the Music page. They come from
   [LRCLIB](https://lrclib.net) (free, no account); only the song's title, artist,
   album and length are sent, once per song, and kept in the local database.
-- **Power and greetings:** the ⏻ on Home's clock card offers Sleep, Hibernate, Restart
-  and Shut down (tap twice); BB says a short goodbye first. With **Start BB4 with Windows**
-  (Settings) BB4 and the island start at sign-in (`BB4.exe --background`, no browser) and
-  BB says hello.
+- **Power and greetings:** the ⏻ in the open island's header offers Sleep, Hibernate,
+  Restart and Shut down (tap twice); BB says a short goodbye first. With **Start BB4 with
+  Windows** (Settings) BB4 and the island start at sign-in (`BB4.exe --background`, no
+  browser) and BB says hello. **Quiet hello and goodbye** (Settings) makes both a line on
+  the pill with a happy dance instead, with no voice or sound.
+- **The full page:** the globe beside the talk button on the Chat page opens BB4 in your
+  default browser. With the island on, BB4 no longer opens the browser at start.
+- If the notch ever vanishes, `%APPDATA%\bb4-island\island.log` says why.
 - **Home:** the time, weather, what's playing, battery, CPU, memory, Wi-Fi,
   Bluetooth and your next three events this week. Weather (Open-Meteo, free, no
   key) and events (your calendar's secret iCal address, read-only, kept on this PC)

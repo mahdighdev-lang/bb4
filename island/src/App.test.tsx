@@ -606,6 +606,23 @@ describe("Chat", () => {
     expect(chatAsked).toEqual(["hello there"]);
   });
 
+  it("stays on screen when you leave Chat (Chromium's scrollIntoView returns a Promise)", async () => {
+    const user = userEvent.setup();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function () { return Promise.resolve(); } as unknown as typeof original;
+    try {
+      render(<Island />);
+      await openChat(user);
+      await user.type(screen.getByRole("textbox", { name: "Ask BB4" }), "hello there{Enter}");
+      await act(() => new Promise(r => setTimeout(r, 50)));
+      await user.click(screen.getByRole("tab", { name: "Home" }));
+      expect(island()).toHaveAttribute("data-mode", "expanded");
+      expect(screen.getByRole("tab", { name: "Home" })).toHaveAttribute("aria-selected", "true");
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it("works on what you copied last", async () => {
     const user = userEvent.setup();
     render(<Island />);
@@ -668,15 +685,16 @@ describe("Hello, goodbye and power", () => {
     expect(played()).toContain("wake");
   });
 
-  it("opens BB4's full page in the browser from the header", async () => {
+  it("opens BB4's full page in the browser from the Chat page", async () => {
     const user = userEvent.setup();
     render(<Island />);
     await open(user);
+    await user.click(screen.getByRole("tab", { name: "Chat" }));
     await user.click(screen.getByRole("button", { name: "Open BB4 in the browser" }));
     expect(bridge.openBB4).toHaveBeenCalled();
   });
 
-  it("can say hello quietly: a line on the pill while BB dances, no peek", async () => {
+  it("can say hello quietly: a line on the pill while BB dances, no peek, no sound", async () => {
     setLook({ greet: "line" });
     try {
       render(<Island />);
@@ -684,17 +702,52 @@ describe("Hello, goodbye and power", () => {
       expect(island()).toHaveAttribute("data-mode", "rest");
       expect(island()).toHaveClass("joyful");
       expect(screen.getByRole("status")).toHaveTextContent(/Good (morning|afternoon|evening)|Hello|Hi|Morning|Hey/);
-      expect(played()).toContain("wake");
+      expect(played()).not.toContain("wake");
     } finally {
       setLook({ greet: "peek" });
     }
+  });
+
+  it("says goodbye quietly too, with the same switch, then shuts down", async () => {
+    const user = userEvent.setup();
+    setLook({ greet: "line" });
+    try {
+      render(<Island />);
+      await open(user);
+      await user.click(screen.getByRole("button", { name: "Power options" }));
+      await user.click(screen.getByRole("button", { name: "Shut down" }));
+      await user.click(screen.getByRole("button", { name: "Tap again" }));
+      expect(island()).toHaveAttribute("data-mode", "rest");
+      expect(screen.getByRole("status")).toHaveTextContent(/Bye for now|Good work today|See you soon/);
+      expect(played()).not.toContain("love");
+      await act(() => new Promise(r => setTimeout(r, 2800)));
+      expect(bridge.power).toHaveBeenCalledWith("shutdown");
+    } finally {
+      setLook({ greet: "peek" });
+    }
+  });
+
+  it("slides the power sheet away again when it closes", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    const button = screen.getByRole("button", { name: "Power options" });
+    await user.click(button);
+    expect(screen.getByRole("group", { name: "Power" })).toBeInTheDocument();
+    await user.click(button);
+    expect(document.querySelector(".power-layer")).toHaveClass("leaving"); // still there, leaving
+    await act(() => new Promise(r => setTimeout(r, 260)));
+    expect(screen.queryByRole("group", { name: "Power" })).toBeNull();
+    await user.click(button);
+    await user.click(screen.getByRole("tab", { name: "Focus" })); // another page closes it too
+    await act(() => new Promise(r => setTimeout(r, 260)));
+    expect(screen.queryByRole("group", { name: "Power" })).toBeNull();
   });
 
   it("asks twice before shutting down, says goodbye, then shuts down", async () => {
     const user = userEvent.setup();
     render(<Island />);
     await open(user);
-    await user.click(screen.getByRole("tab", { name: "Home" }));
     await user.click(screen.getByRole("button", { name: "Power options" }));
     await user.click(screen.getByRole("button", { name: "Shut down" }));
     expect(bridge.power).not.toHaveBeenCalled(); // one tap only arms it

@@ -67,6 +67,18 @@ function create() {
   win.webContents.on('will-navigate', event => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
+  // Errors on the page go to island.log too.
+  win.webContents.on('console-message', (event, level, message) => {
+    const lvl = event.level ?? level, text = event.message ?? message;
+    if (lvl === 'error' || lvl === 3) note(`page: ${String(text).slice(0, 500)}`);
+  });
+
+  // Alt+F4 while the island has the keyboard would close it, and with it the island: only BB4
+  // stopping (or Windows shutting down) closes it.
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.alt && input.key === 'F4') event.preventDefault();
+  });
+
   if (devUrl) win.loadURL(devUrl);
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 
@@ -555,26 +567,62 @@ function registerShortcut() {
 // Started by scripts\start-bb4.ps1. If BB4 goes away (its window was closed), the island follows
 // it instead of staying on screen by itself. Only BB4 being gone counts: a BB4 busy answering,
 // listening or loading its model can be slow to say hello, and that is no reason to leave.
-const GONE_FOR_MS = 30_000;
+// Counted in checks, not by the clock: across sleep or hibernation the clock jumps by hours, and
+// one check that failed just before the PC slept must not make the first one after waking final.
+const CHECK_MS = 5000;
+const GONE_CHECKS = 6; // 6 refused checks in a row (30 s awake) means BB4 is gone
 
 function watchBackend() {
   if (!bb4Url) return;
   let seenUp = false;
-  let goneSince = 0;
+  let failures = 0;
+  const { powerMonitor } = require('electron');
+  // Waking up: the network comes back a moment after the PC does, so start counting afresh.
+  for (const event of ['suspend', 'resume', 'unlock-screen']) {
+    powerMonitor.on(event, () => {
+      failures = 0;
+      note(`power: ${event}`);
+      if (event === 'resume' && win) setTimeout(() => win && place(), 1500); // screens may have changed
+    });
+  }
   const timer = setInterval(async () => {
     try {
       const res = await net.fetch(bb4Url + '/api/health', { signal: AbortSignal.timeout(8000) });
       seenUp = seenUp || res.ok;
-      goneSince = 0; // it answered, however slowly: it's there
+      failures = 0; // it answered, however slowly: it's there
       return;
     } catch (error) {
-      if (error && error.name === 'TimeoutError') { goneSince = 0; return; } // busy, not gone
+      if (error && error.name === 'TimeoutError') { failures = 0; return; } // busy, not gone
+      if (seenUp) note(`BB4 didn't answer (${failures + 1}/${GONE_CHECKS}): ${error && error.message}`);
     }
     if (!seenUp) return;
-    goneSince ||= Date.now();
-    if (Date.now() - goneSince >= GONE_FOR_MS) { clearInterval(timer); app.quit(); }
-  }, 5000);
+    if (++failures >= GONE_CHECKS) {
+      clearInterval(timer);
+      note('BB4 is gone: closing the island');
+      app.quit();
+    }
+  }, CHECK_MS);
 }
+
+// A short log of why the island ever closes or loses its page (island.log beside its settings),
+// so a vanished notch can be explained afterwards.
+const LOG_FILE = path.join(app.getPath('userData'), 'island.log');
+function note(text) {
+  try {
+    const fs = require('node:fs');
+    if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > 200_000) fs.renameSync(LOG_FILE, LOG_FILE + '.old');
+    fs.appendFileSync(LOG_FILE, `${new Date().toISOString()} ${text}\n`);
+  } catch {
+    /* no log: nothing else to do */
+  }
+}
+process.on('uncaughtException', error => note(`main process error: ${error && error.stack}`));
+app.on('before-quit', () => note('quitting'));
+app.on('render-process-gone', (_event, contents, details) => {
+  note(`page gone: ${details.reason} (${details.exitCode})`);
+  if (win && contents === win.webContents && details.reason !== 'clean-exit') setTimeout(() => win && win.reload(), 1000);
+});
+app.on('child-process-gone', (_event, details) => note(`${details.type} process gone: ${details.reason}`));
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

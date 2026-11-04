@@ -185,6 +185,7 @@ button {
 
 /* Open island */
 .content.expanded {
+  position: relative; /* the power sheet lies over the page */
   display: flex;
   flex-direction: column;
   padding: 14px 16px 18px;
@@ -612,11 +613,11 @@ kbd {
 }
 
 .settings-button + .close,
-.browser-button + .settings-button {
+.header .power-button + .settings-button {
   margin-left: 0;
 }
 
-.browser-button {
+.header .power-button {
   margin-left: auto;
 }
 
@@ -1050,42 +1051,71 @@ kbd {
   position: relative;
 }
 
-.power-button {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  color: var(--muted);
-  transition: background-color 140ms, color 140ms;
-}
-
-.power-button:hover,
+/* Power (Power.tsx): a sheet that slides down from under the header, over a dimmed page,
+   and slides back up when it closes */
 .power-button[aria-expanded="true"] {
-  background: rgb(255 255 255 / 0.12);
+  background: var(--raised);
   color: var(--text);
 }
 
+.power-layer {
+  position: absolute;
+  inset: 54px 16px 18px;
+  z-index: 5;
+}
+
+.power-dim {
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  background: rgb(0 0 0 / 0.38);
+  animation: power-fade 200ms ease-out both;
+}
+
 .power-menu {
-  position: relative;
+  position: absolute;
+  top: 6px;
+  right: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
-  width: 100%;
-  animation: content-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  width: 300px;
+  padding: 10px;
+  border-radius: 18px;
+  background: linear-gradient(170deg, #26262a, #1b1b1e);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  transform-origin: 90% 0;
+  animation: power-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+.power-layer.leaving .power-menu {
+  animation: power-out 200ms cubic-bezier(0.4, 0, 0.8, 0.4) both;
+}
+
+.power-layer.leaving .power-dim {
+  animation: power-fade 200ms ease-in reverse both;
+}
+
+@keyframes power-in {
+  from { opacity: 0; transform: translateY(-10px) scale(0.94); }
+}
+
+@keyframes power-out {
+  to { opacity: 0; transform: translateY(-10px) scale(0.94); }
+}
+
+@keyframes power-fade {
+  from { opacity: 0; }
 }
 
 .power-choice {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 7px 9px;
-  border-radius: 10px;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 11px;
   background: rgb(255 255 255 / 0.07);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   transition: background-color 140ms;
 }
@@ -1099,6 +1129,9 @@ kbd {
   color: #fff;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .power-menu, .power-dim, .power-layer.leaving .power-menu, .power-layer.leaving .power-dim { animation: none; }
+}
 
 /* the clock card's faint sky glow (--sky from Home.tsx) */
 .clock-card {

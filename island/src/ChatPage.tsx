@@ -1,7 +1,7 @@
 // The Chat page: ask BB4 by typing or talking. Quick actions work on what you copied last. Live
 // talk: you speak, BB4 answers out loud in its voice, then listens again until you say "stop".
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import type { Clip } from "./bridge";
+import { type Clip, bridge } from "./bridge";
 import { type ChatControl, QUICK_ACTIONS, quickPrompt } from "./chat";
 import { type EyesControl, Eyes } from "./Eyes";
 import { type Listening, type Speaking, isGoodbye, listen, speak, transcribe } from "./voice";
@@ -30,6 +30,7 @@ const icon = (d: string, size = 16) => (
 const MIC = "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3";
 const WAVE = "M3 12h2M7 8v8M11 5v14M15 8v8M19 11v2";
 const SEND = "M12 19V5M5 12l7-7 7 7";
+const GLOBE = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z";
 
 export function ChatPage({ chat, clips, eyes, readAloud }: {
   chat: ChatControl;
@@ -47,7 +48,11 @@ export function ChatPage({ chat, clips, eyes, readAloud }: {
   const talkOn = useRef(false);
   const end = useRef<HTMLDivElement>(null);
 
-  useEffect(() => end.current?.scrollIntoView?.({ block: "end" }), [chat.messages.length, chat.busy]);
+  // A block body on purpose: Chromium's scrollIntoView returns a Promise now, and an effect that
+  // returns one makes React call it as a cleanup when the page closes (and the island went blank).
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "end" });
+  }, [chat.messages.length, chat.busy]);
 
   // Leaving the page ends any listening or speaking.
   useEffect(() => () => {
@@ -220,6 +225,15 @@ export function ChatPage({ chat, clips, eyes, readAloud }: {
           style={talk === "listening" ? { boxShadow: `0 0 0 ${2 + level * 8}px hsl(var(--hue) 85% 60% / 0.35)` } : undefined}
         >
           {icon(WAVE)}
+        </button>
+        <button
+          type="button"
+          className="round browser"
+          aria-label="Open BB4 in the browser"
+          title="Open BB4's full page in your browser"
+          onClick={() => bridge().openBB4()}
+        >
+          {icon(GLOBE)}
         </button>
         <button type="submit" className="round send" aria-label="Send" disabled={!text.trim() || chat.busy || talk !== "off"}>
           {icon(SEND)}

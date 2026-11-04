@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useReducer, useRef, useState } from "react";
+import { Component, type CSSProperties, type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import { type AudioLevels, useAudioLevels } from "./audio";
 import { bridge } from "./bridge";
 import { Equalizer } from "./Equalizer";
@@ -11,6 +11,7 @@ import { SettingsPage } from "./Settings";
 import { ClipboardPage, type NoteControl, NotePage, useClips, useNote } from "./ClipNote";
 import { type FocusControl, useFocus } from "./focus";
 import { FocusPage, PillAlarm, PillFocus } from "./FocusPage";
+import { PowerButton, PowerSheet } from "./Power";
 import { type AlarmControl, useAlarm } from "./alarm";
 import type { Clip, PowerAction } from "./bridge";
 import { GOODBYE_MAX_MS, GOODBYE_MS, type Line, POWER_LABELS, goodbye, hello, spoken } from "./greetings";
@@ -85,6 +86,8 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
   const shape = shapeFor(state.mode, singing || Boolean(whisper), timing(timer), alarm.alarm.on);
   // Laid out at the mode's final size, so nothing reflows while the shape springs around it.
   const style = { width: shape.width, height: shape.height };
+  const [powerOpen, setPowerOpen] = useState(false); // the power sheet under the header
+  useEffect(() => setPowerOpen(false), [state.tab]); // another page: it slides away
 
   if (state.mode === "expanded") {
     const info = TAB_INFO[state.tab];
@@ -110,12 +113,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
             ))}
           </div>
           {audio.playing && <Equalizer meter={audio.meter} />}
-          <button className="close browser-button" aria-label="Open BB4 in the browser" title="Open BB4 in the browser" onClick={() => bridge().openBB4()}>
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z" />
-            </svg>
-          </button>
+          <PowerButton open={powerOpen} onToggle={() => setPowerOpen(o => !o)} />
           <button
             id="settings-button"
             className="close settings-button"
@@ -142,7 +140,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
           {state.tab === "music" ? (
             <MusicPage media={media} />
           ) : state.tab === "home" ? (
-            <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")} onPower={onPower} />
+            <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")} />
           ) : state.tab === "settings" ? (
             <SettingsPage home={home} look={look} eyes={eyes} voice={voice} />
           ) : state.tab === "chat" ? (
@@ -161,6 +159,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
             </>
           )}
         </section>
+        <PowerSheet open={powerOpen} onPower={onPower} onClose={() => setPowerOpen(false)} />
       </div>
     );
   }
@@ -288,15 +287,15 @@ export function Island() {
     let later: ReturnType<typeof setTimeout> | undefined;
     const t = setTimeout(() => {
       const line = hello(new Date());
-      play("wake");
       if (lookRef.current.greet === "line") {
-        // quietly: the words on the pill, where lyrics go, two lines one after the other, while
-        // BB hops about happily (styles.css "joyful")
+        // quietly (no voice, no chirp): the words on the pill, where lyrics go, two lines one
+        // after the other, while BB hops about happily (styles.css "joyful")
         eyes.show("happy", 6500);
         setWhisper(line.title);
         later = setTimeout(() => setWhisper(line.sub), 2600);
         return;
       }
+      play("wake");
       eyes.show("happy", 4000);
       setNews({ ...line, tab: "chat" });
       dispatch({ type: "nudge" });
@@ -309,18 +308,24 @@ export function Island() {
   }, []);
 
   // Goodbye before the PC sleeps, hibernates, restarts or shuts down: a peek, BB's love eyes,
-  // the words out loud, then (after at least 2 s) the power action itself.
+  // the words out loud, then (after at least 2 s) the power action itself. Quietly (the same
+  // setting as the hello): just the words on the pill while BB dances, no voice, no chirp.
   const farewell = async (action: PowerAction) => {
     const line = goodbye(action);
     dispatch({ type: "escape" });
-    setNews(line);
     eyes.show("love", 6000);
-    play("love");
-    dispatch({ type: "nudge" });
-    await Promise.race([
-      Promise.all([sayAloud(line), new Promise(r => setTimeout(r, GOODBYE_MS))]),
-      new Promise(r => setTimeout(r, GOODBYE_MAX_MS)),
-    ]);
+    if (lookRef.current.greet === "line") {
+      setWhisper(`${line.title} ${line.sub}`);
+      await new Promise(r => setTimeout(r, GOODBYE_MS + 400)); // a moment longer to read it
+    } else {
+      setNews(line);
+      play("love");
+      dispatch({ type: "nudge" });
+      await Promise.race([
+        Promise.all([sayAloud(line), new Promise(r => setTimeout(r, GOODBYE_MS))]),
+        new Promise(r => setTimeout(r, GOODBYE_MAX_MS)),
+      ]);
+    }
     const result = await bridge().power(action);
     if (result === "off") setNews({ title: "Hibernate is off", sub: "Windows has hibernation switched off on this PC." });
     else if (result !== "ok") setNews({ title: "That didn't work", sub: `Windows didn't ${POWER_LABELS[action].toLowerCase()}.` });
@@ -460,38 +465,60 @@ export function Island() {
       {/* what you see of the island: one shape, body and the curves into the top edge (morph.ts) */}
       <Shell glass={look.look === "glass"} backdrop={glass.backdrop} blurred={glass.blurred} />
       <div className="body">
-        <Content
-          key={state.mode}
-          state={state}
-          now={now}
-          eyes={eyes}
-          audio={audio}
-          media={media}
-          look={look}
-          home={home}
-          timer={timer}
-          alarm={alarm}
-          clips={clips}
-          note={note}
-          chat={chat}
-          voice={voice}
-          news={news}
-          whisper={whisper}
-          onPower={a => void farewell(a)}
-          // news opens its page; with a song showing, clicking the island opens straight on Music
-          onOpen={() => {
-            if (news?.tab) {
-              dispatch({ type: "selectTab", tab: news.tab });
-              setNews(null);
-            } else dispatch(media.state ? { type: "selectTab", tab: "music" } : { type: "click" });
-          }}
-          onTab={tab => {
-            if (tab !== state.tab) play("tick");
-            dispatch({ type: "selectTab", tab });
-          }}
-          onClose={() => dispatch({ type: "escape" })}
-        />
+        <Recover onError={() => dispatch({ type: "escape" })}>
+          <Content
+            key={state.mode}
+            state={state}
+            now={now}
+            eyes={eyes}
+            audio={audio}
+            media={media}
+            look={look}
+            home={home}
+            timer={timer}
+            alarm={alarm}
+            clips={clips}
+            note={note}
+            chat={chat}
+            voice={voice}
+            news={news}
+            whisper={whisper}
+            onPower={a => void farewell(a)}
+            // news opens its page; with a song showing, clicking the island opens straight on Music
+            onOpen={() => {
+              if (news?.tab) {
+                dispatch({ type: "selectTab", tab: news.tab });
+                setNews(null);
+              } else dispatch(media.state ? { type: "selectTab", tab: "music" } : { type: "click" });
+            }}
+            onTab={tab => {
+              if (tab !== state.tab) play("tick");
+              dispatch({ type: "selectTab", tab });
+            }}
+            onClose={() => dispatch({ type: "escape" })}
+          />
+        </Recover>
       </div>
     </div>
   );
+}
+
+/** If a page breaks, the island doesn't go blank: it notes the error, closes back to the pill and
+ *  draws its content afresh (the shape and the eyes' state live outside, so they carry on). */
+class Recover extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error("The island recovered from an error:", error);
+    this.props.onError();
+    setTimeout(() => this.setState({ failed: false }), 0);
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
 }

@@ -3,7 +3,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import type { EyesControl } from "./Eyes";
 import type { HomeData } from "./homeData";
 import { bridge, shortcutLabel } from "./bridge";
-import { type GlassTint, type GreetStyle, type HideMode, type Look, setLook } from "./look";
+import { type GlassTint, type HideMode, type Look, setLook } from "./look";
 import { MOODS, MOOD_LABELS } from "./mood";
 import { onSoundSettings, play, setSoundSettings, soundSettings } from "./sound";
 import { type Speaking, speak } from "./voice";
@@ -104,23 +104,21 @@ function StartWithWindows() {
   );
 }
 
-const GREETS: [GreetStyle, string][] = [["peek", "Hello out loud"], ["line", "Just a line"]];
-
-/** How BB says hello at start: a peek it says out loud, or a quiet line on the pill. */
+/** One switch for BB's hello at start and goodbye before the PC goes: out loud in a peek, or
+ *  quietly, as a line on the pill while BB dances. */
 function GreetControls({ look }: { look: Look }) {
+  const quiet = look.greet === "line";
   return (
     <>
-      <div className="row" role="group" aria-label="BB's hello">
-        {GREETS.map(([greet, label]) => (
-          <button key={greet} className="mood" aria-pressed={look.greet === greet} onClick={() => setLook({ greet })}>
-            {label}
-          </button>
-        ))}
+      <div className="row">
+        <button className="mood" aria-pressed={quiet} onClick={() => setLook({ greet: quiet ? "peek" : "line" })}>
+          Quiet hello and goodbye
+        </button>
       </div>
       <p className="note">
-        {look.greet === "line"
-          ? "BB's hello is a line on the pill, where lyrics go, while BB does a happy little dance."
-          : "BB opens up a little and says hello out loud."}
+        {quiet
+          ? "BB says hello and goodbye as a line on the pill, where lyrics go, with a happy little dance: no voice, no sound."
+          : "BB opens up a little and says hello and goodbye out loud."}
       </p>
     </>
   );
