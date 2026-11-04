@@ -79,9 +79,13 @@ function init(getIsland, options = {}) {
     const home = state.home && Number.isFinite(state.home.x) && Number.isFinite(state.home.y)
       ? { x: own.x - a.x + state.home.x, y: own.y - a.y + state.home.y }
       : { x: own.x - a.x + own.width / 2, y: own.y - a.y + 17 };
+    // the pill's far end (where the music sits), for pressing Next when the song changes
+    const end = state.end && Number.isFinite(state.end.x) && Number.isFinite(state.end.y)
+      ? { x: own.x - a.x + state.end.x, y: own.y - a.y + state.end.y }
+      : { x: home.x + 150, y: home.y };
     if (state.mode !== 'home') show();
     if (!shown) return;
-    bb.webContents.send('companion:state', { mode: state.mode, home, area: { width: a.width, height: a.height } });
+    bb.webContents.send('companion:state', { mode: state.mode, home, end, area: { width: a.width, height: a.height } });
   });
   ipcMain.on('island:companion-beat', (event, beat) => {
     if (!fromIsland(event) || !shown || !bb || !beat) return;
