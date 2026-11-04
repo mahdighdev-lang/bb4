@@ -72,6 +72,12 @@ export interface IslandBridge {
   clips(): Promise<Clip[]>;
   onClips(listener: (clips: Clip[]) => void): () => void;
   copyClip(text: string): Promise<boolean>;
+  /** Tray: files on this PC to offer the phone (Windows' Open dialog); [] if none picked. */
+  trayPick(): Promise<string[]>;
+  /** Tray: shows a file from the phone in its folder (by name, in Downloads\BB4), or that folder. */
+  trayOpen(name: string, folderOnly: boolean): Promise<boolean>;
+  /** Tray: opens Windows' Quick Share. */
+  quickShare(): Promise<boolean>;
   forgetClip(text?: string): Promise<Clip[]>;
   setHideMaximized(on: boolean): void;
   accentColor(): Promise<string | null>;
@@ -112,6 +118,9 @@ const offline: IslandBridge = {
   clips: async () => [],
   onClips: () => () => {},
   copyClip: async () => false,
+  trayPick: async () => [],
+  trayOpen: async () => false,
+  quickShare: async () => false,
   forgetClip: async () => [],
   setHideMaximized() {},
   accentColor: async () => null,

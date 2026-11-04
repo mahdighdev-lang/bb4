@@ -128,6 +128,14 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   text to keep it for good: pins are saved in BB4 and stay after a restart.
 - **Note:** one quick note, saved into BB4 as you type (an "Inbox" project), so BB4's
   search and chat find it.
+- **Tray (phone ↔ PC):** press **Connect your phone** and scan the QR code with the phone's
+  camera: its browser opens a small BB4 page to send files to the PC and save files you added
+  with **Add files…**. No app, no account, no server in between: both just need to be on the
+  same Wi-Fi (Windows Firewall asks once to allow BB4 on private networks). Files from the phone
+  land in `Downloads\BB4` and peek on the island. It stops after 10 minutes unused or when you
+  press Stop; a small phone shows on the pill while it's on. The link carries a random token,
+  but the files travel unencrypted over your Wi-Fi, so use it on networks you trust (ADR 0015).
+  **Open Quick Share** opens Windows' Quick Share for Android phones.
 - **Look** (Settings): **Solid** black with soft gradients that take the
   album cover's colour, or **Glass** (Mica-style, like Windows 11's own apps): your
   wallpaper where the island sits, blurred and darkened, tinted by the wallpaper,

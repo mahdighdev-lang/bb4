@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bb4.api import agents, assistant, chat, folders, home, items, lyrics, media, projects, search, voice, web
+from bb4.api import agents, assistant, chat, folders, home, items, lyrics, media, projects, search, tray, voice, web
 from bb4.config import REPO_ROOT, get_db_path
 from bb4.db import connect, migrate
 from bb4.llm import (
@@ -78,6 +78,9 @@ def create_app(
         if app.state.semantic is not None:
             app.state.semantic.sync_in_background(path)  # embed anything pending
         yield
+        tray = getattr(app.state, "tray", None)  # the phone listener (bb4.tray) stops with BB4
+        if tray is not None:
+            tray.stop()
 
     app = FastAPI(title="BB4", version="0.1.0", lifespan=lifespan)
     app.state.db_path = path
@@ -185,7 +188,7 @@ def create_app(
     def health():
         return {"status": "ok"}
 
-    for module in (projects, items, search, folders, assistant, chat, voice, web, media, lyrics, home, agents):
+    for module in (projects, items, search, folders, assistant, chat, voice, web, media, lyrics, home, agents, tray):
         app.include_router(module.router, prefix="/api")
 
     # Serve the built UI (npm run build) so one process runs everything.
