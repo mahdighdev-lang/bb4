@@ -14,7 +14,7 @@ from bb4.tray.lan import phone_app, pick_address, safe_name, unique
 
 
 def tray(tmp_path, clock=None):
-    t = TrayService(tmp_path / "BB4", host="127.0.0.1", now=clock or time.monotonic)
+    t = TrayService(tmp_path / "BB4", host="127.0.0.1", wanted_port=0, now=clock or time.monotonic)
     t.token = "tok-" + "a" * 20  # as if started, for the in-process phone client
     t.address, t.port = "127.0.0.1", 1
     t._server = object()
@@ -85,7 +85,7 @@ def test_too_big_is_refused_and_leaves_nothing(tmp_path, monkeypatch):
 
 
 def test_really_listens_and_stops(tmp_path):
-    t = TrayService(tmp_path / "BB4", host="127.0.0.1")
+    t = TrayService(tmp_path / "BB4", host="127.0.0.1", wanted_port=0)
     state = t.start()
     try:
         assert state["phone"]["on"] and state["phone"]["qr"].startswith("data:image/svg+xml")
@@ -111,7 +111,7 @@ def test_really_listens_and_stops(tmp_path):
 
 def test_stops_after_idle(tmp_path, monkeypatch):
     clock = [0.0]
-    t = TrayService(tmp_path / "BB4", host="127.0.0.1", now=lambda: clock[0])
+    t = TrayService(tmp_path / "BB4", host="127.0.0.1", wanted_port=0, now=lambda: clock[0])
     t.start()
     assert t.state()["phone"]["stops_in"] == lan.IDLE_S
     clock[0] = lan.IDLE_S + 1
@@ -125,7 +125,7 @@ def test_stops_after_idle(tmp_path, monkeypatch):
 def test_api(tmp_path, monkeypatch):
     monkeypatch.setenv("BB4_TRAY_DIR", str(tmp_path / "in"))
     app = create_app(tmp_path / "bb4.db", media_source=None)
-    app.state.tray = TrayService(tmp_path / "in", host="127.0.0.1")
+    app.state.tray = TrayService(tmp_path / "in", host="127.0.0.1", wanted_port=0)
     with TestClient(app, base_url="http://localhost") as c:
         assert c.get("/api/tray").json()["phone"]["on"] is False
         on = c.post("/api/tray/phone").json()["phone"]
@@ -149,3 +149,23 @@ def test_picks_the_home_network_not_a_vpn_tunnel():
 def test_finds_this_pcs_address():
     ip = lan.lan_address()
     assert ip is None or (not ip.startswith(("127.", "169.254.")) and ip.count(".") == 3)
+
+
+def test_uses_the_fixed_port_or_any_free_one(tmp_path):
+    import socket as s
+    taken = s.socket()
+    taken.bind(("127.0.0.1", 0))
+    port = taken.getsockname()[1]
+    t = TrayService(tmp_path / "BB4", host="127.0.0.1", wanted_port=port + 1)
+    try:
+        assert t.start()["phone"]["url"].startswith(f"http://127.0.0.1:{port + 1}/")
+    finally:
+        t.stop()
+    taken.listen()
+    t = TrayService(tmp_path / "BB4", host="127.0.0.1", wanted_port=port)  # in use: another port
+    try:
+        url = t.start()["phone"]["url"]
+        assert url and f":{port}/" not in url
+    finally:
+        t.stop()
+        taken.close()

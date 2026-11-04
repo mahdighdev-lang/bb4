@@ -153,6 +153,12 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   land in `Downloads\BB4` and peek on the island. It stops after 10 minutes unused or when you
   press Stop; a small phone shows on the pill while it's on. The link carries a random token,
   but the files travel unencrypted over your Wi-Fi, so use it on networks you trust (ADR 0015).
+  If the phone opens the link but it never loads, Windows Firewall is blocking it (it blocks all
+  incoming connections on networks marked **Public**, which a phone's hotspot usually is). Mark
+  that network **Private** (Settings → Network & internet → Wi-Fi → the network → Private), then
+  allow the Tray's one port, in PowerShell as administrator:
+  `New-NetFirewallRule -DisplayName "BB4 Tray (phone)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -Profile Private`
+  (the port is 8765 unless `BB4_TRAY_PORT` says otherwise).
   **Open Quick Share** opens Windows' Quick Share for Android phones.
 - **Look** (Settings): **Solid** black with soft gradients that take the
   album cover's colour, or **Glass** (Mica-style, like Windows 11's own apps): your

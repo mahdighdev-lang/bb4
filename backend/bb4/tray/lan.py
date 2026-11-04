@@ -22,6 +22,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 IDLE_S = 10 * 60
+# One fixed port, so Windows Firewall can allow exactly this one (BB4_TRAY_PORT changes it). If
+# it's taken, any free port is used, which the firewall may then block.
+PORT = int(os.environ.get("BB4_TRAY_PORT", "8765"))
 MAX_BYTES = 4 * 1024**3  # one file from the phone
 KEEP_RECEIVED = 30       # how many received files the tray lists
 
@@ -127,6 +130,7 @@ class Offer:
 class TrayService:
     folder: Path                         # where files from the phone go (Downloads\BB4)
     host: str | None = None              # None: this PC's Wi-Fi address (tests pass 127.0.0.1)
+    wanted_port: int = PORT              # tests pass 0 (any free port)
     now: callable = time.monotonic
     offers: dict[str, Offer] = field(default_factory=dict)
     token: str | None = None
@@ -160,12 +164,18 @@ class TrayService:
                 return self.state()
             import uvicorn
 
-            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            try:
-                sock.bind((address, 0))
-            except OSError as exc:
-                sock.close()
-                self.error = f"Couldn't listen on {address} ({exc.strerror or exc})."
+            sock = None
+            for port in dict.fromkeys((self.wanted_port, 0)):
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                try:
+                    sock.bind((address, port))
+                    break
+                except OSError as exc:
+                    sock.close()
+                    sock = None
+                    problem = exc
+            if sock is None:
+                self.error = f"Couldn't listen on {address} ({problem.strerror or problem})."
                 return self.state()
             self.token = secrets.token_urlsafe(16)  # 128 bits
             self.port = sock.getsockname()[1]
