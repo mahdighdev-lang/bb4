@@ -192,3 +192,25 @@ What changed, and kept only where the numbers showed it helped:
 | The Tray's phone listener and the running Codex | Off until used; the Codex for chats keeps running until BB4 quits (about 100 MB, not measured precisely) |
 | Each new Codex conversation | Its first message takes about 10–15 s (Codex sets the conversation up); later ones 2–6 s |
 | The phone Tray on a network Windows calls Public | Blocked by Windows Firewall until you allow port 8765 (README) |
+
+## macOS (the `macos` branch, November 2026)
+Written and unit-tested on Linux with sample outputs of the macOS tools; **not yet run on a Mac**.
+Everything marked "to check" below is untested on real hardware.
+
+| Limitation | Status |
+|---|---|
+| What's playing: only **Spotify and Apple's Music app** can be read (osascript); browsers, VLC and other players can't | **By design of macOS**: no public system-wide "now playing" (the private MediaRemote framework is closed to other apps since macOS 15.4). The Music page says so |
+| Spotify's cover is fetched from Spotify's image server (`i.scdn.co`), the only new network request on a Mac | **Accepted**: the same picture the Spotify app loads, https only, that host only; `BB4_SPOTIFY_COVERS=off` stops it (then no cover for Spotify) |
+| osascript is started once a second while the island listens for media | Accepted; cost not measured on a Mac |
+| macOS asks for Automation (Spotify, Music, System Events), Screen & System Audio Recording (equalizer, App behind) and Microphone (voice), on behalf of the app that started BB4 (Terminal unless BB4 Agents.app is used) | **Documented** in the README; a refusal is shown (media) or quietly respected (the equalizer shows the clock and doesn't ask again) |
+| Equalizer through ScreenCaptureKit: relies on Chromium features switched on in `main.cjs` (`MacLoopbackAudioForScreenShare`...) | **To check**: if this Electron can't give the Mac's sound, the clock stays. BlackHole (`BB4_ISLAND_AUDIO_DEVICE`) is the documented alternative |
+| The notch: Electron doesn't report it, so it is recognised (internal display + notch-tall menu bar, or the notched shape) and its width estimated (an eighth of the screen width, 180-240 pt) | **To check** on 14"/16" MacBook Pro and 13"/15" Air; `BB4_ISLAND_NOTCH_WIDTH` corrects the width, `BB4_ISLAND_NOTCH=under/off` other placements. A menu bar set to hide itself is recognised by the screen's shape only |
+| Full screen from the CoreGraphics window list and idle time from `CGEventSourceSecondsSinceLastEventType`, both through koffi | **To check**; if koffi can't load them, nothing hides over full screen and idle time falls back to Electron's (whole seconds) |
+| Wi-Fi name hidden since macOS 14.4 without Location Services | Accepted: shows "Wi-Fi connected" with the signal |
+| No hibernate button | By design: macOS chooses hibernation itself |
+| Glass: the wallpaper can't be read | Accepted: the choice isn't offered on a Mac |
+| Keyboard focus: closing the island (Esc) doesn't hand the keyboard back to the app you were in | **To check**: click the app to continue typing there |
+| Codex's tool inside Codex.app: its exact place is guessed (`Contents/Resources/...`) | **To check**; `codex` on PATH or in Homebrew's folders is found first |
+| Antigravity's data folder on a Mac is assumed to be `~/.gemini/antigravity`, like on Windows | **To check**; if it isn't, it shows as not on this computer |
+| The island's "BB4 is gone" self-check throws on every check (already on `agents-only`, Windows too), so the island doesn't close by itself when the backend dies | **Open, separate fix**. On a Mac, `start-bb4.sh` stops the island when the backend stops anyway |
+| The .dmg is signed ad hoc and not notarized | **By choice**: Gatekeeper warns on a downloaded copy; a Developer ID and notarization would remove that. Running from source never needs it |

@@ -15,6 +15,129 @@ coding agents instead of a local model:
   a time, as both sit at the top of the screen.
 - Voice and speech use the models BB4 already downloaded (`.env` points at `E:\BB4\data\models`).
 - It's the `agents-only` branch of a clone of `E:\BB4`; the rest of this README describes BB4.
+- **On a Mac:** see [macOS](#macos) right below (the `macos` branch).
+
+## macOS
+
+BB4 Agents also runs on a Mac (macOS 13 Ventura or later), **from source**: no installer, nothing
+downloaded that Gatekeeper could stop. Windows keeps working exactly as before; the Mac uses its
+own versions of the parts that ask the system something. **Status:** written and unit-tested on
+Linux with sample outputs of the macOS tools; not yet run on a real Mac (see "What to check on a
+Mac" below).
+
+### Install and start
+
+Needs Python 3.11+ and Node 20+. macOS's own `/usr/bin/python3` is too old; Homebrew's is fine:
+
+```bash
+brew install python node
+git clone -b macos https://github.com/zeronotzero/BB4-agents.git ~/BB4-Agents
+cd ~/BB4-Agents
+scripts/start-bb4.sh
+```
+
+The first start creates `backend/.venv`, installs the island (Electron, about 100 MB) and builds
+it, then starts the backend on `127.0.0.1:8010` and the island. Later starts take seconds.
+**Ctrl+C** in Terminal, or **Quit BB4 Agents** in the island's menu-bar item (BB4's icon at the
+top right), stops both. `scripts/start-bb4.sh --help` lists the options (`--port`, `--no-island`).
+
+- **BB4 Agents.app (recommended):** `scripts/build-mac-app.sh` makes a double-clickable launcher
+  in the folder (it must stay there). Started from it, macOS's permission prompts say
+  "BB4 Agents" instead of "Terminal". Messages go to `~/Library/Logs/BB4 Agents/app.log`.
+- **Start at login:** in the island's Settings (or the menu-bar item). It adds a LaunchAgent,
+  `~/Library/LaunchAgents/com.bb4.agents.plist`, that opens BB4 Agents.app (or runs the start
+  script); macOS lists it under System Settings → General → Login Items. Turning it off deletes
+  the file.
+- The island's settings and `island.log` are in `~/Library/Application Support/bb4-agents-island`.
+- Settings in `.env` work as on Windows (`BB4_ISLAND=off`, `BB4_ISLAND_SHORTCUT`,
+  `BB4_ISLAND_KEEP_HIDDEN`), plus the Mac's own: `BB4_ISLAND_NOTCH`, `BB4_ISLAND_NOTCH_WIDTH`,
+  `BB4_ISLAND_EQUALIZER`, `BB4_ISLAND_AUDIO_DEVICE`, `BB4_SPOTIFY_COVERS` (below).
+
+### The notch
+
+On a MacBook with a camera notch, the island **grows out of the notch**: it sits at the very top,
+centred on the notch, every shape gets the notch's height on top with the content below it, and
+the resting pill is a little wider than the notch, so the camera never hides BB's eyes and no
+sliver of notch shows beside the pill. Electron doesn't report the notch, so BB4 recognises it
+(the Mac's own screen, with a notch-tall menu bar or the notched screens' shape) and estimates its
+width (about an eighth of the screen's width in points). `BB4_ISLAND_NOTCH=under` hangs a plain
+island just below the notch instead; `off` ignores it; `BB4_ISLAND_NOTCH_WIDTH=200` sets the width
+in points if the estimate is off. Macs and external displays without a notch get the island at the
+top, over the menu bar, like on Windows. The island is above the menu bar, on every Space, and has
+no Dock icon.
+
+### Permissions macOS asks for
+
+Each is asked once, for the app that started BB4 (BB4 Agents.app, Terminal or iTerm), and can be
+changed in System Settings → Privacy & Security:
+
+| What | Permission | Without it |
+|---|---|---|
+| What's playing (Spotify, Music) and their controls | **Automation** → Spotify / Music | Music shows "macOS didn't allow BB4 to read your music app" |
+| Restart and Shut down buttons | **Automation** → System Events | those two buttons do nothing (Sleep still works) |
+| The equalizer's bars (the Mac's own sound) | **Screen & System Audio Recording** | the clock stays instead of the bars; BB4 doesn't ask again once you said no |
+| Glass "App behind" | **Screen & System Audio Recording** | the glass shows no app |
+| Voice on the Chat page | **Microphone** | dictation and voice talk don't work |
+| The phone Tray | the **firewall** (only if it's on) asks whether Python may accept incoming connections | the phone can't connect |
+
+Nothing is recorded: the sound is only measured for the bars, as on Windows. After allowing Screen
+& System Audio Recording, quit BB4 Agents and start it again.
+
+### What works differently, and what doesn't
+
+- **What's playing** comes from **Spotify and Apple's Music app only**, through `osascript`
+  (they are never opened by BB4, only asked while running). macOS has no public "now playing" for
+  every app the way Windows' media controls have, so YouTube in a browser, VLC and others don't
+  show; the Music page says so. Music's artwork comes from the app. Spotify only gives an address
+  of its cover on its own image server (`i.scdn.co`), the same picture the Spotify app shows; BB4
+  fetches that one picture from there (nothing else is sent). `BB4_SPOTIFY_COVERS=off` stops it.
+- **Equalizer:** the Mac's sound comes through ScreenCaptureKit (macOS 13+). If this Electron or
+  macOS can't give it, or you'd rather not allow screen recording, the bars are hidden and the
+  clock stays (`BB4_ISLAND_EQUALIZER=off` never asks). **Option: a virtual audio driver.** Install
+  [BlackHole](https://github.com/ExistentialAudio/BlackHole) (`brew install blackhole-2ch`), open
+  Audio MIDI Setup, make a **Multi-Output Device** with your speakers and BlackHole 2ch, choose it
+  as the Mac's output, and set `BB4_ISLAND_AUDIO_DEVICE=BlackHole` in `.env`. The island then
+  measures that input (it asks for the Microphone permission instead) and never asks for screen
+  recording. With a Multi-Output Device the Mac's volume keys don't work; that's macOS.
+- **Power:** Sleep (`pmset sleepnow`), Restart and Shut down (through System Events, like the
+  Apple menu: apps with unsaved work may ask first). There is **no Hibernate** on a Mac.
+- **Home:** Wi-Fi from `system_profiler` and `networksetup`; since macOS 14.4 the network's name
+  needs Location Services, so it may show as "Wi-Fi connected" without a name. Bluetooth from
+  `system_profiler`, the battery from `pmset` (a Mac without a battery shows none).
+- **Tray (phone ↔ Mac):** works the same; the address is found with `networksetup`, `ipconfig`
+  and `route`, Wi-Fi first, never a VPN's tunnel. **Open AirDrop** replaces Quick Share (for
+  iPhones and other Macs; AirDrop saves into Downloads, not `Downloads/BB4`).
+- **Agents:** Claude Code (`~/.claude`) and Codex (`~/.codex`) are read the same way. The `claude`
+  and `codex` tools are looked for on your PATH, in Homebrew's folders and `~/.local/bin`, and
+  Codex also inside `/Applications/Codex.app`. Antigravity is looked for in `~/.gemini/antigravity`
+  and `/Applications/Antigravity.app`; if its Mac version keeps its data elsewhere, it shows as not
+  on this computer rather than guessing. Agent chats start in
+  `~/Library/Application Support/BB4/agent-chat`.
+- **Glass:** the wallpaper can't be read on a Mac, so that choice isn't offered; "App behind" and
+  the accent colour work.
+- **Keys:** the shortcut is ⌃⌥A (Control+Option+A) unless changed. ⌘W can't close the island.
+- **Not on a Mac yet:** BB4's voice models need `python -m bb4 voice-setup` in this folder (the
+  `.env` paths in the top section are Windows paths).
+
+### A .dmg (optional)
+
+`cd island && npm run dist:mac` (on a Mac) builds `island/release/BB4 Agents-*.dmg` with
+electron-builder (fetched by `npx` at a fixed version). The app in it holds only the island: run
+`scripts/start-bb4.sh` once in your BB4 Agents folder, and the app then finds that folder and
+starts the backend itself. It is **signed ad hoc only and not notarized**: built on your own Mac
+it opens normally, but a downloaded copy is stopped by Gatekeeper (right-click → Open, or System
+Settings → Privacy & Security → Open Anyway). A warning-free download needs an Apple **Developer
+ID** certificate (Apple Developer Program) and **notarization** (`notarytool`); neither is set up.
+Running from source, as above, never needs either.
+
+### What to check on a Mac
+
+These parts could only be unit-tested with sample outputs; the first run on a Mac is their real
+test: the window list and idle time through koffi (full-screen hiding, BB coming out), the
+equalizer through ScreenCaptureKit, the notch placement and its width estimate, AppleScript
+answers from Spotify and Music (and Music's artwork), the Wi-Fi/Bluetooth/battery parsers, Codex's
+place inside Codex.app, AirDrop's window, Start at login, and typing in the island (Chat) after
+clicking it.
 
 # BB4
 
