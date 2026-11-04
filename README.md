@@ -145,6 +145,16 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   `New-NetFirewallRule -DisplayName "BB4 Tray (phone)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -Profile Private`
   (the port is 8765 unless `BB4_TRAY_PORT` says otherwise).
   **Open Quick Share** opens Windows' Quick Share for Android phones.
+- **BB, the companion:** BB lives in the notch as the island's eyes, and sometimes leaves it.
+  After 90 seconds without the keyboard or mouse it comes out of the pill and flies about your
+  screen on little wings, hovering and looking around; after 10 minutes (with no music) it lands
+  in the bottom-right corner and sleeps. While music plays it dances instead: a bob on each beat,
+  now and then a hop, a spin or a wiggle, and when the song changes it zips to the notch as if it
+  pressed Next. It carries Tray files: one from your phone, it flies off the screen's edge and
+  comes back holding it; one for your phone, it takes it away. Any key or mouse move brings it
+  home. It's click-through and moves out of your pointer's way, never shows over a full-screen
+  app, and Settings → **BB flies around when you're away** turns it off. (Players don't tell
+  Windows a song's genre, so BB's moods don't follow it.)
 - **Look** (Settings): **Solid** black with soft gradients that take the
   album cover's colour, or **Glass** (Mica-style, like Windows 11's own apps): your
   wallpaper where the island sits, blurred and darkened, tinted by the wallpaper,
