@@ -3,6 +3,7 @@
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Clip, bridge } from "./bridge";
+import { whileDialog } from "./dialogs";
 
 export function useClips(): Clip[] {
   const [clips, setClips] = useState<Clip[]>([]);
@@ -221,7 +222,7 @@ export function NotePage({ note }: { note: NoteControl }) {
     note.edit("");
   };
   const save = async () => {
-    const r = await bridge().saveNote(note.body);
+    const r = await whileDialog(() => bridge().saveNote(note.body)); // the island stays open meanwhile
     if (r.ok && r.path) setSaved(`Saved to ${r.path.split(/[\\/]/).pop()}`);
     else if (!r.cancelled) setSaved("Couldn't save the file");
   };
