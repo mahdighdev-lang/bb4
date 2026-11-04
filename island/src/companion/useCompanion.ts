@@ -8,7 +8,8 @@ import { type BBMode, DEMAND_MS, type Errand, PARTY_MS, decide, isOut } from "./
 
 export const CHECK_MS = 1000; // how often BB's mode is looked at again
 export const BEAT_MS = 25;    // how often the bass is looked at while BB dances
-export const SKIP_AFTER_MS = 450; // after a song change, when BB goes to press Next (the pill has settled)
+export const SKIP_AFTER_MS = 450;
+export const HOME_WITHIN_MS = 4000; // BB says it's home by then, or the eyes come back anyway // after a song change, when BB goes to press Next (the pill has settled)
 
 export interface CompanionControl {
   mode: BBMode;
@@ -41,6 +42,7 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
   const lastInput = useRef(Date.now());
   const errand = useRef<Errand | null>(null);
   const partyUntil = useRef(0);
+  const lostTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const demandUntil = useRef(0);
   const sent = useRef<BBMode>("home");
   const inputs = useRef({ enabled, concealed, expanded, music });
@@ -61,6 +63,10 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
     setMode(next);
     if (isOut(next)) setOut(true);
     bridge().companion({ mode: next, home: homeRect(), end: endRect() });
+    // a safety net: if BB doesn't say it's home soon after being called home (its window gone,
+    // its page stopped), the eyes come back to the pill anyway, so BB is never lost
+    clearTimeout(lostTimer.current);
+    if (next === "home") lostTimer.current = setTimeout(() => setOut(false), HOME_WITHIN_MS);
   };
   const updateRef = useRef(update);
   updateRef.current = update;

@@ -1406,3 +1406,25 @@ describe("BB in the notch", () => {
     playSong(null);
   });
 });
+
+describe("BB is never lost", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    bridge.companion.mockClear();
+    setLook({ companion: true });
+  });
+
+  it("puts its eyes back on the pill if BB doesn't say it's home (its window gone)", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Tray" }));
+    await user.click(await screen.findByRole("button", { name: "Add files…" })); // BB takes a file
+    expect(island()).toHaveAttribute("data-bb", "out");
+    act(() => companionDone.forEach(l => l("send")));
+    expect(bridge.companion).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "home" }));
+    // ...and BB's window never answers
+    await act(() => new Promise(r => setTimeout(r, 4200)));
+    expect(island()).not.toHaveAttribute("data-bb");
+  }, 10_000);
+});
