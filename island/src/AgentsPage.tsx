@@ -1,0 +1,275 @@
+// The Agents tab: Claude, ChatGPT/Codex and Antigravity with their state and limits, the one you
+// prefer, and the Agent page (what one is doing right now). Also the pill's "working" part and
+// the strip on Home. The marks are simple shapes drawn for BB4, not the companies' logos.
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  type Agent, type AgentId, type AgentsControl, type Limit, PHASES, doing, elapsed, handoff, nextAgent,
+  phaseLine, phaseOf, stale, until,
+} from "./agents";
+import { bridge } from "./bridge";
+
+const COLORS: Record<AgentId, string> = { claude: "#e08a5f", codex: "#cfd3dc", antigravity: "#7aa7ff" };
+
+export function AgentMark({ id, size = 18, spin = false }: { id: AgentId; size?: number; spin?: boolean }) {
+  const shapes: Record<AgentId, ReactNode> = {
+    // a soft eight-pointed spark
+    claude: (
+      <g stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
+        {[0, 45, 90, 135].map(r => <path key={r} d="M12 4v16" transform={`rotate(${r} 12 12)`} />)}
+      </g>
+    ),
+    // a hexagon with a prompt inside
+    codex: (
+      <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M12 2.8 20 7.4v9.2L12 21.2 4 16.6V7.4z" />
+        <path d="m8.6 10 2.4 2-2.4 2M12.6 14.4h3" />
+      </g>
+    ),
+    // an arch with something floating above it
+    antigravity: (
+      <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d="M5 20v-5a7 7 0 0 1 14 0v5" />
+        <circle cx="12" cy="5.2" r="2" fill="currentColor" stroke="none" />
+      </g>
+    ),
+  };
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"
+      className={`agent-mark${spin ? " spin" : ""}`} style={{ color: COLORS[id] }}>
+      {shapes[id]}
+    </svg>
+  );
+}
+
+/** Re-renders every second while `on` (for the timers). */
+function useSeconds(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [on]);
+  return now;
+}
+
+const stateWords = (a: Agent) =>
+  !a.installed ? "Not on this PC" :
+  a.state === "working" ? "Working" :
+  a.state === "waiting" ? "Waiting for you" :
+  a.state === "idle" ? (a.open_sessions ? `Open · ${a.open_sessions === 1 ? "idle" : `${a.open_sessions} sessions`}` : "Idle") :
+  a.state === "off" ? "Not running" : "Unknown";
+
+const day = (ms: number) => new Date(ms).toLocaleDateString([], { day: "numeric", month: "short" });
+
+function Ring({ used }: { used: number }) {
+  const share = Math.min(1, Math.max(0, used / 100));
+  return (
+    <svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true" className={`usage-ring${used >= 90 ? " high" : ""}`}>
+      <circle cx="10" cy="10" r="7.5" className="ring-track" />
+      <circle cx="10" cy="10" r="7.5" className="ring-fill" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - share} />
+    </svg>
+  );
+}
+
+function Usage({ limit, now }: { limit: Limit; now: number }) {
+  if (!limit.readable || !limit.windows.length) {
+    return <div className="usage unknown muted small" title={limit.note}>{limit.limited ? "At its limit" : "Usage: can't be read"}</div>;
+  }
+  return (
+    <div className="usage">
+      {limit.windows.map(w => (
+        <span key={w.label} className="usage-window" role="meter" aria-label={`${w.label} limit`}
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={stale(w, now) ? undefined : Math.round(w.used)}>
+          <Ring used={stale(w, now) ? 0 : w.used} />
+          <span>
+            <b>{stale(w, now) ? "—" : `${Math.round(w.used)}%`}</b> <span className="muted">{w.label}</span>
+            <span className="muted small block">
+              {stale(w, now) ? "reset since; use it to refresh" : w.resets_at ? `resets ${until(w.resets_at, now)}` : ""}
+            </span>
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The list: one row per agent, the switcher, and a way to say one is at its limit. */
+export function AgentsPage({ agents, open, onOpen }: {
+  agents: AgentsControl;
+  open: AgentId | null;
+  onOpen: (id: AgentId | null) => void;
+}) {
+  const now = useSeconds(Boolean(agents.working));
+  const info = agents.info;
+  if (!info) {
+    return (
+      <div className="agents empty">
+        <p className="muted">{agents.reachable ? "Looking for your agents…" : "BB4 isn't answering, so the agents can't be read."}</p>
+      </div>
+    );
+  }
+  const shown = open ? info.agents.find(a => a.id === open) : null;
+  if (shown) return <AgentPage agent={shown} agents={agents} now={now} onBack={() => onOpen(null)} />;
+
+  const active = info.agents.find(a => a.id === info.active);
+  const preferred = info.agents.find(a => a.id === info.preferred)!;
+  return (
+    <div className="agents">
+      <div className="agent-switch" role="radiogroup" aria-label="Your agent">
+        {info.order.map(id => {
+          const a = info.agents.find(x => x.id === id)!;
+          return (
+            <button key={id} role="radio" aria-checked={id === info.preferred} className="agent-choice"
+              disabled={!a.installed} title={a.installed ? `Use ${a.name} first` : `${a.name} isn't on this PC`}
+              onClick={() => void agents.prefer(id)}>
+              <AgentMark id={id} size={16} />
+              <span>{a.name}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="agent-active small muted" role="status">
+        {active && active.id !== preferred.id
+          ? <>{preferred.name} is at its limit, so <b>{active.name}</b> is next.</>
+          : active ? <>BB4 uses <b>{active.name}</b> first, then the others in this order.</>
+          : "Every agent is at its limit or missing."}
+      </p>
+      <ul className="agent-list">
+        {info.agents.map(a => (
+          <li key={a.id} className={`agent-row${a.state === "working" ? " busy" : ""}${a.installed ? "" : " missing"}`}>
+            <button className="agent-open" onClick={() => onOpen(a.id)} aria-label={`${a.name}: ${stateWords(a)}`}>
+              <AgentMark id={a.id} size={26} spin={a.state === "working"} />
+              <span className="agent-text">
+                <span className="title-line">{a.name}</span>
+                <span className="muted small">
+                  {stateWords(a)}
+                  {a.task?.started_at && (a.state === "working" || a.state === "waiting") ? ` · ${elapsed(now - a.task.started_at)}` : ""}
+                  {a.limit.limited ? " · at its limit" : ""}
+                </span>
+              </span>
+            </button>
+            <Usage limit={a.limit} now={now} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** One agent: the task, a big timer, where it is (Read / Edit / Test / Done) and its last actions. */
+export function AgentPage({ agent, agents, now, onBack }: {
+  agent: Agent;
+  agents: AgentsControl;
+  now: number;
+  onBack: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const busyNow = agent.state === "working" || agent.state === "waiting";
+  // a task that finished stays on its page, marked Done, until another one starts
+  const justDone = !busyNow && agents.lastDone?.id === agent.id && Boolean(agents.lastDone.task);
+  const task = busyNow ? agent.task : justDone ? agents.lastDone!.task : null;
+  const phase = task ? phaseOf(task.steps, justDone) : -1;
+  const next = agents.info ? nextAgent(agents.info, agent.id) : null;
+  const copy = async () => {
+    setCopied(await bridge().copyClip(handoff({ ...agent, task: task ?? agent.task }, next)));
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="agent-page">
+      <div className="agent-head">
+        <button className="back" onClick={onBack} aria-label="All agents">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m14 6-6 6 6 6" /></svg>
+        </button>
+        <AgentMark id={agent.id} size={28} spin={agent.state === "working"} />
+        <div className="agent-text">
+          <div className="title-line">{agent.name}</div>
+          <div className="muted small">{task?.project ? `${task.project} · ` : ""}{stateWords(agent)}</div>
+        </div>
+        {busyNow && task?.started_at && <div className="agent-timer" aria-label="Working for">{elapsed(now - task.started_at)}</div>}
+      </div>
+
+      {task ? (
+        <>
+          <div className="agent-task" title={task.title}>{task.title}</div>
+          <div className="agent-phase muted small">
+            {agent.state === "waiting" ? "Waiting for your answer" : task.steps.length || justDone ? phaseLine(task.steps, justDone)
+              : task.step_count ? `${task.step_count} steps so far (Antigravity doesn't say which)` : "Thinking"}
+          </div>
+          <ol className="phase-bar" aria-label="Progress">
+            {PHASES.map((p, i) => (
+              <li key={p} className={i < phase ? "done" : i === phase ? "now" : ""} aria-current={i === phase ? "step" : undefined}>
+                <span className="bar" />
+                <span className="small">{p}</span>
+              </li>
+            ))}
+          </ol>
+          <ul className="agent-steps">
+            {task.steps.slice(-4).reverse().map((s, i) => (
+              <li key={`${s.at}-${i}`} className={i === 0 && busyNow ? "current" : ""}>
+                {i === 0 && busyNow ? <span className="dot-spin" aria-label="doing now" /> : (
+                  <svg viewBox="0 0 24 24" width="14" height="14" aria-label="done" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                )}
+                <span className="ellipsis">{s.text}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="muted agent-quiet">
+          {!agent.installed ? `${agent.name} isn't installed on this PC.` : "Not working on anything right now."}
+        </p>
+      )}
+
+      <div className="agent-foot">
+        <Usage limit={agent.limit} now={now} />
+        <span className="agent-actions">
+          {agent.installed && !agent.limit.readable && (
+            <button className="link small" onClick={() => void agents.mark(agent.id, agent.marked_until ? null : 5)}>
+              {agent.marked_until ? "It has room again" : "It's at its limit"}
+            </button>
+          )}
+          {(agent.limit.limited || task) && next && (
+            <button className="link small" onClick={() => void copy()} title={`A short note to paste into ${next.name}`}>
+              {copied ? "Copied" : `Hand off to ${next.name}`}
+            </button>
+          )}
+        </span>
+      </div>
+      {!agent.limit.readable && agent.installed && <p className="muted small agent-note">{agent.limit.note}</p>}
+      {agent.limit.readable && agent.limit.as_of && (
+        <p className="muted small agent-note">{agent.limit.note ? `${agent.limit.note} · ` : ""}numbers as of {day(agent.limit.as_of)}</p>
+      )}
+    </div>
+  );
+}
+
+/** On the resting pill while an agent works: its mark and what it's doing; the time goes at the end. */
+export function PillAgent({ agent }: { agent: Agent }) {
+  return (
+    <span className="pill-agent" role="status" aria-label={`${agent.name} is ${doing(agent).toLowerCase()}`}>
+      <AgentMark id={agent.id} size={15} spin={agent.state === "working"} />
+      <span key={doing(agent)} className="pill-agent-word">{doing(agent)}</span>
+    </span>
+  );
+}
+
+export function PillAgentTime({ agent }: { agent: Agent }) {
+  const now = useSeconds(true);
+  const start = agent.task?.started_at;
+  return <span className="time pill-agent-time">{start ? elapsed(now - start) : "…"}</span>;
+}
+
+/** Home's strip while an agent works; a click opens its Agent page. */
+export function HomeAgent({ agent, onOpen }: { agent: Agent; onOpen: () => void }) {
+  const now = useSeconds(true);
+  const start = agent.task?.started_at;
+  return (
+    <button className="home-agent" onClick={onOpen} aria-label={`${agent.name} is working: open its page`}>
+      <AgentMark id={agent.id} size={20} spin={agent.state === "working"} />
+      <span className="ellipsis"><b>{agent.name}</b> · {agent.task?.title ?? "working"}</span>
+      <span className="muted small nowrap">{agent.state === "waiting" ? "Waiting for you" : phaseLine(agent.task?.steps ?? [])}</span>
+      {start && <span className="time">{elapsed(now - start)}</span>}
+    </button>
+  );
+}

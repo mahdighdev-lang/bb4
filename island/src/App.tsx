@@ -18,6 +18,8 @@ import { GOODBYE_MAX_MS, GOODBYE_MS, type Line, POWER_LABELS, goodbye, hello, sp
 import { speak } from "./voice";
 import { type ChatControl, useChat } from "./chat";
 import { ChatPage } from "./ChatPage";
+import { type Agent, type AgentId, type AgentsControl, useAgents } from "./agents";
+import { AgentsPage, PillAgent, PillAgentTime } from "./AgentsPage";
 import { type VoiceSettings, useVoiceSettings } from "./voiceSettings";
 import { play, soundForTransition, soundSettings } from "./sound";
 import { PillLyric } from "./Lyrics";
@@ -60,7 +62,10 @@ export interface News {
 /** The focus timer is going (its countdown is on the pill, which then grows a little). */
 const timing = (timer: FocusControl) => timer.focus.phase === "running" || timer.focus.phase === "paused";
 
-function Content({ state, now, eyes, audio, media, look, home, timer, alarm, clips, note, chat, voice, news, whisper, onOpen, onTab, onClose, onPower }: {
+/** An agent working, shown on the resting pill (a hello line, while it shows, goes first). */
+const pillAgent = (agents: AgentsControl, whisper: string | null): Agent | null => (whisper ? null : agents.working);
+
+function Content({ state, now, eyes, audio, media, look, home, timer, alarm, clips, note, chat, voice, agents, agentOpen, onAgent, news, whisper, onOpen, onTab, onClose, onPower }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
@@ -74,6 +79,9 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
   note: NoteControl;
   chat: ChatControl;
   voice: VoiceSettings;
+  agents: AgentsControl;
+  agentOpen: AgentId | null; // the Agent page showing on the Agents tab (null: the list)
+  onAgent: (id: AgentId | null) => void;
   news: News | null;
   whisper: string | null; // a quiet line on the pill (the hello), where lyrics go
   onPower: (action: PowerAction) => void;
@@ -82,8 +90,9 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
   onClose: () => void;
 }) {
   const song = media.state;
-  const singing = Boolean(song?.playing && syncedLines(media)); // a line of lyrics on the pill
-  const shape = shapeFor(state.mode, singing || Boolean(whisper), timing(timer), alarm.alarm.on);
+  const working = pillAgent(agents, whisper); // its mark and word on the left, its time at the end
+  const singing = !working && Boolean(song?.playing && syncedLines(media)); // a line of lyrics on the pill
+  const shape = shapeFor(state.mode, singing || Boolean(whisper), timing(timer), alarm.alarm.on, Boolean(working));
   // Laid out at the mode's final size, so nothing reflows while the shape springs around it.
   const style = { width: shape.width, height: shape.height };
   const [powerOpen, setPowerOpen] = useState(false); // the power sheet under the header
@@ -140,9 +149,12 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
           {state.tab === "music" ? (
             <MusicPage media={media} />
           ) : state.tab === "home" ? (
-            <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")} />
+            <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")}
+              agent={agents.working} onAgent={() => { onAgent(agents.working?.id ?? null); onTab("agents"); }} />
           ) : state.tab === "settings" ? (
             <SettingsPage home={home} look={look} eyes={eyes} voice={voice} />
+          ) : state.tab === "agents" ? (
+            <AgentsPage agents={agents} open={agentOpen} onOpen={onAgent} />
           ) : state.tab === "chat" ? (
             <ChatPage chat={chat} clips={clips} eyes={eyes} readAloud={voice.readAloud} />
           ) : state.tab === "focus" ? (
@@ -173,6 +185,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
       aria-expanded={false}
       tabIndex={state.mode === "hidden" ? -1 : 0}
     >
+      {state.mode === "rest" && working && <PillAgent agent={working} />}
       <Eyes control={eyes} size={state.mode === "peek" ? "m" : "s"} />
       {state.mode === "peek" && news ? (
         <>
@@ -213,11 +226,18 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
             </span>
           ) : singing && <PillLyric media={media} />}
           <span className="pill-end">
-            {song?.playing && <Cover media={media} size={20} />}
-            {/* the clock and the bars trade places with a quick roll */}
-            <span className="swap" key={audio.playing ? "bars" : "clock"}>
-              {audio.playing ? <Equalizer meter={audio.meter} /> : <span className="time">{time(now)}</span>}
-            </span>
+            {working ? (
+              // while an agent works, its time takes the clock's place (and the song's cover)
+              <PillAgentTime agent={working} />
+            ) : (
+              <>
+                {song?.playing && <Cover media={media} size={20} />}
+                {/* the clock and the bars trade places with a quick roll */}
+                <span className="swap" key={audio.playing ? "bars" : "clock"}>
+                  {audio.playing ? <Equalizer meter={audio.meter} /> : <span className="time">{time(now)}</span>}
+                </span>
+              </>
+            )}
             {/* the focus countdown at the very end, in room of its own (morph.ts) */}
             {timing(timer) && <PillFocus timer={timer} />}
             {alarm.alarm.on && <PillAlarm alarm={alarm} />}
@@ -336,7 +356,25 @@ export function Island() {
     if (watchingChat.current) return;
     tell({ title: "BB4 answered", sub: answer.content.replace(/\s+/g, " ").slice(0, 80), tab: "chat" });
   });
-  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on));
+  // The agents: while one works the pill shows it; when it's done, BB tells you (like an answer).
+  const [agentOpen, setAgentOpen] = useState<AgentId | null>(null);
+  const watchingAgents = useRef(false);
+  watchingAgents.current = expanded && state.tab === "agents";
+  const agents = useAgents(expanded && (state.tab === "agents" || state.tab === "home"), agent => {
+    setAgentOpen(agent.id);
+    if (watchingAgents.current) {
+      play("done");
+      eyes.show("happy", 3000);
+      return;
+    }
+    setNews({ title: `${agent.name} is done`, sub: agent.task?.title ?? "Its task has finished.", tab: "agents" });
+    play("done");
+    eyes.show("happy", 4000);
+    dispatch({ type: "nudge" });
+  });
+  const agentLook = agents.finished ? (agents.finished.limit.limited ? "error" : "done") : agents.working ? "busy" : undefined;
+  const onPill = pillAgent(agents, whisper);
+  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (!onPill && media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on, Boolean(onPill)));
 
   useEffect(() => {
     bridge().setFocused(expanded);
@@ -457,6 +495,7 @@ export function Island() {
       className={`island${whisper ? " joyful" : ""}`}
       data-mode={state.mode}
       data-look={look.look}
+      data-agent={agentLook}
       style={{
         ...(coverColor ? { "--tint": css(coverColor) } : {}),
         ...(glass.tint ? { "--glass": css(glass.tint) } : {}),
@@ -481,6 +520,9 @@ export function Island() {
             note={note}
             chat={chat}
             voice={voice}
+            agents={agents}
+            agentOpen={agentOpen}
+            onAgent={setAgentOpen}
             news={news}
             whisper={whisper}
             onPower={a => void farewell(a)}

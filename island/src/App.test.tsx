@@ -58,6 +58,7 @@ let chatAsked: string[] = [];
 let clipsNow: Clip[] = [];
 let pinsNow: { id: number; text: string; created_at: string }[] = [];
 const clipListeners: Listener<Clip[]>[] = [];
+let agentsNow: any = null; // what BB4's /api/agents answers (null: not reachable)
 
 // BB4's Home API as the island sees it
 const homeState = { weather_city: "", calendar_url: "", note: "" };
@@ -119,6 +120,12 @@ function homeApi(method: string, path: string, body?: unknown) {
   }
   if (path === "/api/voice/tts/voice") return ok({});
   if (path === "/api/voice/status") return ok({ available: true });
+  if (path === "/api/agents") return agentsNow ? ok(agentsNow) : { ok: false, status: 0 };
+  if (path === "/api/agents/settings" && method === "PUT" && agentsNow) {
+    const preferred = (body as { preferred?: string }).preferred;
+    if (preferred) agentsNow = { ...agentsNow, order: [preferred, ...agentsNow.order.filter((i: string) => i !== preferred)], preferred };
+    return ok(agentsNow);
+  }
   if (path === "/api/home/system") {
     return ok({ wifi: { connected: true, name: "Galaxy S21", signal: 93 }, bluetooth: true });
   }
@@ -959,5 +966,93 @@ describe("Eyes", () => {
     act(() => listeners.forEach(l => l({ x: 5000, y: 0 })));
     const look = eyes().querySelector<SVGGElement>(".look")!;
     expect(look.style.transform).toMatch(/translate\(3\.\d+px/);
+  });
+});
+
+// ---------- Agents (agents.ts, AgentsPage.tsx) ----------
+
+const limit = (over: object = {}) => ({ readable: false, windows: [], as_of: null, limited: false, resets_at: null, note: "Can't be read.", ...over });
+function agentsInfo(claudeState: "working" | "idle") {
+  const started = Date.now() - 196_000; // 3:16 ago
+  return {
+    order: ["claude", "codex", "antigravity"], preferred: "claude", active: "claude",
+    working: claudeState === "working" ? "claude" : null,
+    agents: [
+      { id: "claude", name: "Claude", installed: true, state: claudeState, open_sessions: 1, marked_until: null, limit: limit(),
+        task: claudeState === "working" ? { title: "Build the agents tab", name: "", project: "BB4", started_at: started, steps: [
+          { kind: "read", text: "Read look.ts", at: started + 1000 },
+          { kind: "edit", text: "Edited bridge.ts", at: started + 2000 },
+        ] } : null },
+      { id: "codex", name: "ChatGPT · Codex", installed: true, state: "idle", open_sessions: 0, marked_until: null, task: null,
+        limit: limit({ readable: true, windows: [{ label: "30 days", used: 10, resets_at: Date.now() + 3 * 86_400_000 }], as_of: Date.now() - 86_400_000, note: "Free plan" }) },
+      { id: "antigravity", name: "Antigravity", installed: true, state: "idle", open_sessions: 0, marked_until: null, task: null, limit: limit() },
+    ],
+  };
+}
+
+describe("Agents", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    agentsNow = null;
+  });
+
+  it("shows a working agent on the pill: its mark, what it does, the eyes, its time", async () => {
+    agentsNow = agentsInfo("working");
+    render(<Island />);
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    const pill = screen.getByRole("button", { name: "Open BB4 Island" });
+    expect(screen.getByRole("status", { name: "Claude is editing" })).toBeInTheDocument();
+    expect(pill).toHaveTextContent("Editing");
+    expect(pill).toHaveTextContent(/3:1\d/);
+    expect(island()).toHaveAttribute("data-agent", "busy");
+  });
+
+  it("peeks and chatters when the agent is done", async () => {
+    agentsNow = agentsInfo("working");
+    render(<Island />);
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    vi.mocked(play).mockClear();
+    agentsNow = agentsInfo("idle");
+    await act(() => new Promise(r => setTimeout(r, 2700))); // a working agent is read every 2.5 s
+    expect(island()).toHaveAttribute("data-mode", "peek");
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("Claude is done");
+    expect(island()).toHaveAttribute("data-agent", "done");
+    expect(played()).toContain("done");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Open BB4 Island" }));
+    expect(screen.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Build the agents tab")).toBeInTheDocument(); // its page, marked Done
+    expect(screen.getByText("Done", { selector: ".agent-phase" })).toBeInTheDocument();
+  }, 10_000);
+
+  it("lists the agents with their state and limits, and switches the one to use", async () => {
+    agentsNow = agentsInfo("idle");
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Agents" }));
+    expect(await screen.findByRole("button", { name: "ChatGPT · Codex: Idle" })).toBeInTheDocument();
+    expect(screen.getByRole("meter", { name: "30 days limit" })).toHaveAttribute("aria-valuenow", "10");
+    expect(screen.getAllByText("Usage: can't be read")).toHaveLength(2); // honest about Claude and Antigravity
+    await user.click(screen.getByRole("radio", { name: "Antigravity" }));
+    expect(bridge.api).toHaveBeenCalledWith("PUT", "/api/agents/settings", { preferred: "antigravity" });
+    expect(screen.getByRole("radio", { name: "Antigravity" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("opens the Agent page from Home: the task, the timer, the step bar and its last actions", async () => {
+    agentsNow = agentsInfo("working");
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(await screen.findByRole("button", { name: "Claude is working: open its page" }));
+    expect(screen.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Build the agents tab")).toBeInTheDocument();
+    expect(screen.getByText("Making changes · step 2 of 4")).toBeInTheDocument();
+    expect(screen.getByLabelText("Working for")).toHaveTextContent(/3:1\d/);
+    expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("Edit");
+    expect(screen.getByText("Edited bridge.ts")).toBeInTheDocument();
+    expect(screen.getByText("Read look.ts")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Hand off to ChatGPT/ }));
+    expect(bridge.copyClip).toHaveBeenCalledWith(expect.stringContaining("Task: Build the agents tab"));
   });
 });

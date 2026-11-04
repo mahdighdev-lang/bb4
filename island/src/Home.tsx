@@ -4,6 +4,8 @@ import { type HomeData, type Weather, dayLabel, percent, timeLabel } from "./hom
 import { WeatherScene, skyGlow } from "./WeatherArt";
 import type { Media } from "./media";
 import { Cover } from "./Music";
+import type { Agent } from "./agents";
+import { HomeAgent } from "./AgentsPage";
 
 const line = {
   fill: "none",
@@ -44,12 +46,14 @@ function WeatherIcon({ w }: { w: Weather }) {
   }
 }
 
-export function HomePage({ home, media, now, onMusic, onSettings }: {
+export function HomePage({ home, media, now, onMusic, onSettings, agent, onAgent }: {
   home: HomeData;
   media: Media;
   now: Date;
   onMusic: () => void;
   onSettings: () => void;
+  agent?: Agent | null; // an agent at work: a strip that opens its page
+  onAgent?: () => void;
 }) {
   const w = home.weather?.weather;
   const song = media.state;
@@ -132,7 +136,8 @@ export function HomePage({ home, media, now, onMusic, onSettings }: {
         </section>
       </div>
 
-      {events && (
+      {/* while an agent works, its strip takes the events' row (there's no room for both) */}
+      {agent && onAgent ? <HomeAgent agent={agent} onOpen={onAgent} /> : events && (
         <section className="events" aria-label="Next events">
           {events.length === 0 ? (
             <span className="muted small">{home.events?.error ?? "Nothing in your calendar this week."}</span>

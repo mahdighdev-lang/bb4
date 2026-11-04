@@ -107,6 +107,9 @@ const API_PATHS = [
   { path: /^\/api\/chats\/\d+\/messages$/, methods: ['POST'], waitMs: 240000 }, // the local model can take a while
   { path: /^\/api\/voice\/(status|tts\/status)$/, methods: ['GET'] },
   { path: /^\/api\/voice\/tts\/voice$/, methods: ['PUT'] },
+  // the Agents tab: read from Claude Code's, Codex's and Antigravity's own files (backend/bb4/agents)
+  { path: /^\/api\/agents$/, methods: ['GET'] },
+  { path: /^\/api\/agents\/settings$/, methods: ['PUT'] },
 ];
 const allowed = (list, method, apiPath) => list.find(a => a.path.test(apiPath) && a.methods.includes(method));
 

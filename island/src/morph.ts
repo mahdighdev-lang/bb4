@@ -28,11 +28,14 @@ const WIDE_REST: Shape = { ...SHAPES.rest, width: 400 };
  *  they never take the lyrics' or the clock's space. */
 const BUSY_EXTRA = 76;
 const ALARM_EXTRA = 24;
+/** Room for an agent at work: its mark and a word on the left, its time on the right. */
+const WORKING_EXTRA = 112;
 const restShapes = new Map<string, Shape>(); // one object per width, so the spring isn't restarted
 
-export function shapeFor(mode: Mode, wide = false, busy = false, alarm = false): Shape {
+export function shapeFor(mode: Mode, wide = false, busy = false, alarm = false, working = false): Shape {
   if (mode !== "rest") return SHAPES[mode];
-  const width = (wide ? WIDE_REST : SHAPES.rest).width + (busy ? BUSY_EXTRA : 0) + (alarm ? ALARM_EXTRA : 0);
+  const width = (wide ? WIDE_REST : SHAPES.rest).width + (busy ? BUSY_EXTRA : 0) + (alarm ? ALARM_EXTRA : 0)
+    + (working ? WORKING_EXTRA : 0);
   const key = String(width);
   if (!restShapes.has(key)) restShapes.set(key, { ...SHAPES.rest, width });
   return restShapes.get(key)!;

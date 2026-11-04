@@ -34,7 +34,32 @@ _KEYS = {
     "calendar_url": lambda v: _validate_calendar_url(v),
     # The id of the island's quick note (bb4.home.note); "" = none yet.
     "island_note_id": lambda v: _validate_id(v),
+    # The island's Agents tab (bb4.agents): the order BB4 tries them in, e.g. "claude,codex,antigravity".
+    "agents_order": lambda v: _validate_agents_order(v),
+    # Agents you marked as out of use: "codex:1793790000000,antigravity:..." (id:until, ms since 1970).
+    "agents_limited": lambda v: _validate_agents_limited(v),
 }
+
+AGENT_IDS = ("claude", "codex", "antigravity")
+
+
+def _validate_agents_order(value: str) -> str:
+    ids = [p.strip() for p in (value or "").split(",") if p.strip()]
+    if sorted(ids) != sorted(AGENT_IDS):
+        raise ValidationError("order must list claude, codex and antigravity once each")
+    return ",".join(ids)
+
+
+def _validate_agents_limited(value: str) -> str:
+    out = []
+    for part in (value or "").split(","):
+        if not part.strip():
+            continue
+        name, _, until = part.strip().partition(":")
+        if name not in AGENT_IDS or not until.isdigit():
+            raise ValidationError("limited must look like 'codex:1793790000000'")
+        out.append(f"{name}:{int(until)}")
+    return ",".join(out)
 
 
 def _validate_id(value: str) -> str:

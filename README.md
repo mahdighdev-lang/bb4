@@ -77,6 +77,20 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   **voice conversation**: you speak, BB4 answers out loud in its voice (chosen in
   Settings), then listens again until you say "stop". Answers that arrive while you're
   elsewhere peek with "BB4 answered". Speech recognition and voices are BB4's own, on this PC.
+- **Agents:** Claude (Claude Code), ChatGPT · Codex and Antigravity, read only from the
+  files those apps keep on this PC (nothing is changed or sent anywhere). While one works,
+  the pill widens: its mark and what it's doing ("Reading", "Editing", "Testing") on the
+  left, the eyes (orange) in the middle, how long it has been working on the right. When it
+  finishes BB peeks with "Claude is done" and its happy chatter. The **Agent page** (tap the
+  agent on Home or in the list) shows the task, a big timer, Read / Edit / Test / Done and its
+  last actions. Pick the one you want first; when it's at its limit the next one with room is
+  used, and **Hand off** copies a short note (task, folder, what was done) to paste into it.
+  What can be read: Claude Code's live status and steps (`~/.claude/sessions`,
+  `~/.claude/projects`) and a limit error it showed, but not its usage numbers (Claude Code
+  gives those only to a status-line command); Codex's used % and reset time from its logs
+  (`~/.codex/sessions`, as of the last time you used it); Antigravity's current conversation
+  and its step count (`~/.gemini/antigravity`), but no usage, so say "It's at its limit"
+  when it tells you (it then counts as limited for 5 hours).
 - **Focus:** a timer with scroll wheels and 5/15/25/50 min presets; it keeps running
   with the island closed (a ring and the time left on the pill) and peeks when time is up.
 - **Clipboard:** your last 10 copied texts, in memory only (never saved; copies that
