@@ -11,7 +11,7 @@ import {
 } from "./flight";
 
 export interface CompanionApi {
-  onState(listener: (s: { mode: BBMode; home: Vec; area: Area }) => void): () => void;
+  onState(listener: (s: { mode: BBMode; home: Vec; end?: Vec; area: Area }) => void): () => void;
   onBeat(listener: (beat: { strength: number; interval: number; predicted: boolean }) => void): () => void;
   home(): void;
   done(errand: string): void;
@@ -27,7 +27,7 @@ const offline: CompanionApi = { onState: () => () => {}, onBeat: () => () => {},
 
 // How BB flies in each mode: top speed (px/s) and eagerness.
 const PACE: Record<string, [number, number]> = {
-  wander: [150, 2.5], dance: [220, 4], home: [420, 7], errand: [460, 7], skip: [700, 10], bed: [130, 2.5],
+  wander: [150, 2.5], dance: [220, 4], home: [480, 9], errand: [460, 7], skip: [1100, 40], bed: [130, 2.5],
 };
 
 /** Each mode in steps: where to go next, and what to do on arrival. */
@@ -123,7 +123,7 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
       s.body = step(b, target, dt, pace[0], pace[1]);
       draw();
 
-      if (arrived(s.body, s.target, s.leg === "wander" || s.leg === "dance" ? 12 : 4) && now >= s.until) {
+      if (arrived(s.body, s.target, s.leg === "wander" || s.leg === "dance" ? 12 : s.leg === "press" ? 10 : 4) && now >= s.until) {
         switch (s.leg) {
           case "wander":
             setLook("hovering");
@@ -163,7 +163,10 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
           case "back":
           case "press":
             if (s.leg === "back") eyesRef.current.show(s.mode === "fetch" ? "love" : "happy", 1800);
-            else move("press", 320);
+            else {
+              move("press", 320);
+              eyesRef.current.show("happy", 1200);
+            }
             setCarrying(false);
             api.done(s.mode);
             go("hover", s.body.pos, 400);
@@ -186,7 +189,7 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
       frame = requestAnimationFrame(tick);
     };
 
-    const offState = api.onState(({ mode, home, area }) => {
+    const offState = api.onState(({ mode, home, end, area }) => {
       s.home = home;
       s.area = area;
       const was = s.mode;
@@ -235,8 +238,8 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
           setCarrying(true); // it grabs the file from the notch
           go("away-edge", offscreen(s.body.pos, area));
           break;
-        case "skip":
-          go("press", home);
+        case "skip": // along the pill to its far end, to press Next there
+          go("press", end ?? { x: home.x + 150, y: home.y });
           break;
       }
       run();
