@@ -44,6 +44,7 @@ describe("the resting pill's width", () => {
     expect(shapeFor("rest", false, true).width).toBeGreaterThan(rest);
     expect(shapeFor("rest", true, true).width - shapeFor("rest", true).width).toBe(shapeFor("rest", false, true).width - rest);
     expect(shapeFor("rest", true, true)).toBe(shapeFor("rest", true, true)); // the same shape, so the spring isn't restarted
+    expect(shapeFor("rest", false, true, true).width).toBeGreaterThan(shapeFor("rest", false, true).width); // and for the alarm bell
     expect(shapeFor("expanded", true, true)).toBe(SHAPES.expanded);
   });
 });

@@ -10,7 +10,7 @@ import { shapeFor, useMorph } from "./morph";
 import { SettingsPage } from "./Settings";
 import { ClipboardPage, type NoteControl, NotePage, useClips, useNote } from "./ClipNote";
 import { type FocusControl, useFocus } from "./focus";
-import { FocusPage, PillFocus } from "./FocusPage";
+import { FocusPage, PillAlarm, PillFocus } from "./FocusPage";
 import { type AlarmControl, useAlarm } from "./alarm";
 import type { Clip, PowerAction } from "./bridge";
 import { GOODBYE_MAX_MS, GOODBYE_MS, type Line, POWER_LABELS, goodbye, hello, spoken } from "./greetings";
@@ -82,7 +82,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
 }) {
   const song = media.state;
   const singing = Boolean(song?.playing && syncedLines(media)); // a line of lyrics on the pill
-  const shape = shapeFor(state.mode, singing || Boolean(whisper), timing(timer));
+  const shape = shapeFor(state.mode, singing || Boolean(whisper), timing(timer), alarm.alarm.on);
   // Laid out at the mode's final size, so nothing reflows while the shape springs around it.
   const style = { width: shape.width, height: shape.height };
 
@@ -221,6 +221,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
             </span>
             {/* the focus countdown at the very end, in room of its own (morph.ts) */}
             {timing(timer) && <PillFocus timer={timer} />}
+            {alarm.alarm.on && <PillAlarm alarm={alarm} />}
           </span>
         </>
       )}
@@ -330,7 +331,7 @@ export function Island() {
     if (watchingChat.current) return;
     tell({ title: "BB4 answered", sub: answer.content.replace(/\s+/g, " ").slice(0, 80), tab: "chat" });
   });
-  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media))), timing(timer)));
+  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on));
 
   useEffect(() => {
     bridge().setFocused(expanded);

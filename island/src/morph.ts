@@ -24,16 +24,18 @@ export const SHAPES: Record<Mode, Shape> = {
 /** The resting pill while a song with timed lyrics plays: wide enough for a line, and it keeps
  *  this width for the whole song so nothing jumps between lines. */
 const WIDE_REST: Shape = { ...SHAPES.rest, width: 400 };
-/** Room the focus countdown adds at the pill's end (after the clock), so it never takes the
- *  lyrics' or the clock's space. */
+/** Room added at the pill's end (after the clock) for the focus countdown and the alarm bell, so
+ *  they never take the lyrics' or the clock's space. */
 const BUSY_EXTRA = 76;
-const BUSY_REST: Shape = { ...SHAPES.rest, width: SHAPES.rest.width + BUSY_EXTRA };
-const BUSY_WIDE_REST: Shape = { ...WIDE_REST, width: WIDE_REST.width + BUSY_EXTRA };
+const ALARM_EXTRA = 24;
+const restShapes = new Map<string, Shape>(); // one object per width, so the spring isn't restarted
 
-export function shapeFor(mode: Mode, wide = false, busy = false): Shape {
+export function shapeFor(mode: Mode, wide = false, busy = false, alarm = false): Shape {
   if (mode !== "rest") return SHAPES[mode];
-  if (wide) return busy ? BUSY_WIDE_REST : WIDE_REST;
-  return busy ? BUSY_REST : SHAPES.rest;
+  const width = (wide ? WIDE_REST : SHAPES.rest).width + (busy ? BUSY_EXTRA : 0) + (alarm ? ALARM_EXTRA : 0);
+  const key = String(width);
+  if (!restShapes.has(key)) restShapes.set(key, { ...SHAPES.rest, width });
+  return restShapes.get(key)!;
 }
 
 /** How far the inward curves reach beside the body, where the island meets the top edge. */

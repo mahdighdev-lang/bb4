@@ -249,6 +249,18 @@ function FocusView({ timer, onView }: { timer: FocusControl; onView: (v: "focus"
   );
 }
 
+/** On the pill while an alarm is set: a small bell (swinging while it rings). */
+export function PillAlarm({ alarm: control }: { alarm: AlarmControl }) {
+  const { alarm, ringing } = control;
+  const at = fmt(new Date(2000, 0, 1, alarm.hour, alarm.minute));
+  const label = ringing ? "Alarm ringing" : `Alarm set for ${at}${alarm.snoozeUntil ? " (snoozed)" : ""}`;
+  return (
+    <span className={`pill-alarm${ringing ? " ringing" : ""}`} role="img" aria-label={label} title={label}>
+      {BELL}
+    </span>
+  );
+}
+
 /** On the pill while the timer runs: a ring that empties, and the minutes left. */
 export function PillFocus({ timer }: { timer: FocusControl }) {
   const { focus, now } = timer;

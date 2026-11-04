@@ -481,8 +481,13 @@ describe("Focus, clipboard and note", () => {
     }
     expect(screen.getByRole("tabpanel")).toHaveTextContent(/Weekdays, rings in/);
     expect(JSON.parse(localStorage.getItem("bb4-island-alarm")!)).toMatchObject({ on: true, days: [1, 2, 3, 4, 5] });
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("img", { name: /Alarm set for 7:00/ })).toBeInTheDocument(); // the bell on the pill
+    await page(user, "Focus");
     await user.click(screen.getByRole("button", { name: "Turn off" }));
     expect(screen.getByRole("button", { name: "Set alarm" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("img", { name: /Alarm set/ })).toBeNull(); // and gone again
     localStorage.removeItem("bb4-island-alarm");
     localStorage.removeItem("bb4-island-focus-view");
   });
