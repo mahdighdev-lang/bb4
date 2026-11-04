@@ -255,9 +255,13 @@ function allowMicrophone() {
   const ours = wc => win && wc === win.webContents;
   session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
     const audioOnly = (details.mediaTypes || []).every(t => t === 'audio');
-    callback(ours(wc) && permission === 'media' && audioOnly);
+    // 'display-capture': the equalizer's loopback sound (allowLoopbackAudio below decides what it
+    // gets: the PC's sound, no picker, and a screen track the page stops at once). Refusing it here
+    // left the equalizer silent since the microphone came in.
+    callback(ours(wc) && ((permission === 'media' && audioOnly) || permission === 'display-capture'));
   });
-  session.defaultSession.setPermissionCheckHandler((wc, permission) => ours(wc) && permission === 'media');
+  session.defaultSession.setPermissionCheckHandler((wc, permission) =>
+    ours(wc) && (permission === 'media' || permission === 'display-capture'));
 }
 
 // CPU and memory use for the Home page, from Node's view of Windows. CPU is the share of time
