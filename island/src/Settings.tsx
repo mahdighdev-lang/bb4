@@ -104,6 +104,24 @@ function StartWithWindows() {
   );
 }
 
+/** BB, the companion: whether it leaves the notch (src/companion). */
+function CompanionControls({ look }: { look: Look }) {
+  return (
+    <>
+      <div className="row">
+        <button className="mood" aria-pressed={look.companion} onClick={() => setLook({ companion: !look.companion })}>
+          BB flies around when you're away
+        </button>
+      </div>
+      <p className="note">
+        {look.companion
+          ? "After a while without the keyboard or mouse, BB leaves the notch and flies about; it dances to music, sleeps when you're away long, and carries Tray files. Any key or mouse move brings it home. Never over a full-screen app."
+          : "BB stays in the notch."}
+      </p>
+    </>
+  );
+}
+
 /** One switch for BB's hello at start and goodbye before the PC goes: out loud in a peek, or
  *  quietly, as a line on the pill while BB dances. */
 function GreetControls({ look }: { look: Look }) {
@@ -248,6 +266,8 @@ export function SettingsPage({ home, look, eyes, voice }: { home: HomeData; look
       <h2>Starting</h2>
       <StartWithWindows />
       <GreetControls look={look} />
+      <h2>BB</h2>
+      <CompanionControls look={look} />
       <h2>BB4's voice</h2>
       <VoiceControls voice={voice} />
       <h2>Sounds</h2>

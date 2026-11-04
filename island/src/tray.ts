@@ -62,14 +62,17 @@ export function stopsIn(seconds: number | null): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** `visible`: the Tray tab is open. `onArrived`: a file came from the phone. */
-export function useTray(visible: boolean, onArrived: (file: TrayFile) => void): TrayControl {
+/** `visible`: the Tray tab is open. `onArrived`: a file came from the phone. `onOffered`: you
+ *  added files for the phone (BB carries them off). */
+export function useTray(visible: boolean, onArrived: (file: TrayFile) => void, onOffered: (count: number) => void = () => {}): TrayControl {
   const [state, setState] = useState<TrayState | null>(null);
   const [reachable, setReachable] = useState(true);
   const [starting, setStarting] = useState(false);
   const last = useRef<TrayFile[] | null>(null);
   const arrived = useRef(onArrived);
   arrived.current = onArrived;
+  const offered = useRef(onOffered);
+  offered.current = onOffered;
 
   const take = useCallback((r: { ok: boolean; status: number; data?: TrayState | null }) => {
     setReachable(r.status !== 0);
@@ -108,6 +111,7 @@ export function useTray(visible: boolean, onArrived: (file: TrayFile) => void): 
     addFiles: async () => {
       const paths = await whileDialog(() => bridge().trayPick());
       for (const path of paths) take(await bridge().api<TrayState>("POST", "/api/tray/offer", { path }));
+      if (paths.length) offered.current(paths.length);
     },
     withdraw: async id => take(await bridge().api<TrayState>("DELETE", `/api/tray/offer/${encodeURIComponent(id)}`)),
   };

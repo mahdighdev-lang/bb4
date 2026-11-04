@@ -5,6 +5,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   base: "./",
   plugins: [react()],
+  // two pages: the island, and BB's own window (electron/companion.cjs)
+  build: { rollupOptions: { input: { main: "index.html", companion: "companion.html" } } },
   server: {
     host: "127.0.0.1",
     port: 5174,

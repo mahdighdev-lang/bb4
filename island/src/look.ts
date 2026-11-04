@@ -20,10 +20,11 @@ export interface Look {
   tint: GlassTint;
   hide: HideMode;
   greet: GreetStyle;
+  companion: boolean; // BB leaves the notch: flies when you're away, dances, carries Tray files
 }
 
 const KEY = "bb4-island-look";
-let current: Look = { look: "solid", tint: "wallpaper", hide: "fullscreen", greet: "peek" };
+let current: Look = { look: "solid", tint: "wallpaper", hide: "fullscreen", greet: "peek", companion: true };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
   if (saved && typeof saved === "object") {
@@ -32,6 +33,7 @@ try {
       tint: ["wallpaper", "app", "accent", "none"].includes(saved.tint) ? saved.tint : current.tint,
       hide: ["fullscreen", "maximized", "always"].includes(saved.hide) ? saved.hide : current.hide,
       greet: ["peek", "line"].includes(saved.greet) ? saved.greet : current.greet,
+      companion: typeof saved.companion === "boolean" ? saved.companion : current.companion,
     };
   }
 } catch {

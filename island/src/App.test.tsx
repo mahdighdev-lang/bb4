@@ -22,6 +22,8 @@ type Listener<T> = (value: T) => void;
 const fullScreenListeners: Listener<boolean>[] = [];
 const shortcutListeners: Listener<void>[] = [];
 const wakeListeners: Listener<void>[] = [];
+const companionHome: Listener<void>[] = [];
+const companionDone: Listener<string>[] = [];
 const bridge = {
   setInteractive: vi.fn(),
   setFocused: vi.fn(),
@@ -29,6 +31,10 @@ const bridge = {
   onFullScreen: (l: Listener<boolean>) => (fullScreenListeners.push(l), () => {}),
   onShortcut: (l: Listener<void>) => (shortcutListeners.push(l), () => {}),
   onWake: (l: Listener<void>) => (wakeListeners.push(l), () => {}),
+  companion: vi.fn(),
+  companionBeat: vi.fn(),
+  onCompanionHome: (l: Listener<void>) => (companionHome.push(l), () => {}),
+  onCompanionDone: (l: Listener<string>) => (companionDone.push(l), () => {}),
   config: () => ({ shortcut: "Control+Alt+A", keepHidden: false }),
   onMedia: (l: Listener<MediaUpdate>) => (mediaListeners.push(l), () => {}),
   mediaNow: async (): Promise<MediaUpdate> => ({ state: null, cover: null }),
@@ -1278,4 +1284,52 @@ describe("Tray", () => {
     expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("voice memo.m4a");
     expect(played()).toContain("done");
   }, 10_000);
+});
+
+// ---------- BB, the companion (src/companion) ----------
+
+describe("BB the companion", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    trayNow = null;
+    bridge.companion.mockClear();
+    setLook({ companion: true });
+  });
+
+  it("fetches a file from the phone: out of the notch, then home again", async () => {
+    trayNow = trayFresh();
+    trayNow.phone.on = true;
+    render(<Island />);
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    expect(island()).not.toHaveAttribute("data-bb");
+    trayNow.received = [{ name: "photo.jpg", size: 1000, at: Date.now() }];
+    await act(() => new Promise(r => setTimeout(r, 2200))); // the Tray is read every 2 s while the phone is on
+    expect(bridge.companion).toHaveBeenCalledWith(expect.objectContaining({ mode: "fetch" }));
+    expect(island()).toHaveAttribute("data-bb", "out"); // its eyes left the pill
+    act(() => companionDone.forEach(l => l("fetch")));    // BB brought it
+    expect(bridge.companion).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "home" }));
+    act(() => companionHome.forEach(l => l()));           // and is back in the notch
+    expect(island()).not.toHaveAttribute("data-bb");
+  }, 10_000);
+
+  it("takes files you add for the phone", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Tray" }));
+    await user.click(await screen.findByRole("button", { name: "Add files…" }));
+    expect(bridge.companion).toHaveBeenCalledWith(expect.objectContaining({ mode: "send" }));
+  });
+
+  it("stays in the notch when switched off in Settings", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "BB flies around when you're away" }));
+    await user.click(screen.getByRole("tab", { name: "Tray" }));
+    await user.click(await screen.findByRole("button", { name: "Add files…" }));
+    expect(bridge.companion).not.toHaveBeenCalledWith(expect.objectContaining({ mode: "send" }));
+    setLook({ companion: true });
+  });
 });
