@@ -24,6 +24,12 @@ contextBridge.exposeInMainWorld('bb4Island', {
   onShortcut: listener => subscribe('island:shortcut', () => listener()),
   /** Back from sleep or hibernation (after you signed in, if it was locked). */
   onWake: listener => subscribe('island:wake', () => listener()),
+  /** BB, the companion (electron/companion.cjs): what it does now and where its home on the pill is,
+   *  the music's beat while it dances, and when it's back home or an errand is done. */
+  companion: state => ipcRenderer.send('island:companion', state),
+  companionBeat: strength => ipcRenderer.send('island:companion-beat', strength),
+  onCompanionHome: listener => subscribe('island:companion-home', () => listener()),
+  onCompanionDone: listener => subscribe('island:companion-done', listener),
   /** { shortcut, keepHidden } from the settings. */
   config: () => ipcRenderer.sendSync('island:config'),
   /** What's playing ({ state, cover }), whenever it changes. */

@@ -48,6 +48,11 @@ export interface IslandBridge {
   onShortcut(listener: () => void): () => void;
   /** Back from sleep or hibernation (after you signed in, if the PC was locked). */
   onWake(listener: () => void): () => void;
+  /** BB, the companion: what it does now, and its home (the eyes' centre on the pill, page px). */
+  companion(state: { mode: string; home?: { x: number; y: number } }): void;
+  companionBeat(strength: number): void;
+  onCompanionHome(listener: () => void): () => void;
+  onCompanionDone(listener: (errand: string) => void): () => void;
   config(): IslandConfig;
   onMedia(listener: (update: MediaUpdate) => void): () => void;
   mediaNow(): Promise<MediaUpdate>;
@@ -102,6 +107,10 @@ const offline: IslandBridge = {
   onFullScreen: () => () => {},
   onShortcut: () => () => {},
   onWake: () => () => {},
+  companion() {},
+  companionBeat() {},
+  onCompanionHome: () => () => {},
+  onCompanionDone: () => () => {},
   config: () => ({ shortcut: "Control+Alt+A", keepHidden: false }),
   onMedia: () => () => {},
   mediaNow: async () => ({ state: null, cover: null }),

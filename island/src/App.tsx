@@ -27,6 +27,7 @@ import { type Media, syncedLines, useMedia } from "./media";
 import { Cover, MusicPage } from "./Music";
 import { Shell } from "./Shell";
 import { dialogOpen } from "./dialogs";
+import { useCompanion } from "./companion/useCompanion";
 import { type TrayControl, useTray } from "./tray";
 import { PillPhone, TrayPage } from "./TrayPage";
 import { type IslandState, TABS, initialState, reduce, shouldAutoHide } from "./state";
@@ -407,13 +408,20 @@ export function Island() {
   // The Tray: a file from the phone peeks with its name (unless you're looking at the Tray).
   const watchingTray = useRef(false);
   watchingTray.current = expanded && state.tab === "tray";
+  // BB, the companion (src/companion): out of the notch when you're away, dancing to music,
+  // carrying Tray files
+  const bb = useCompanion({
+    enabled: look.companion, concealed: state.concealed, expanded, music: audio.playing, meter: audio.meter,
+    songId: media.state ? `${media.state.title}|${media.state.artist}` : null,
+  });
   const tray = useTray(expanded && state.tab === "tray", file => {
+    bb.errand("fetch"); // BB flies off and comes back with it
     if (watchingTray.current) {
       play("done");
       return;
     }
     tell({ title: "From your phone", sub: file.name, tab: "tray" });
-  });
+  }, () => bb.errand("send"));
   useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on, Boolean(onPill), Boolean(tray.state?.phone.on),
     Boolean(onPill) && audio.playing));
 
@@ -544,6 +552,7 @@ export function Island() {
       data-mode={state.mode}
       data-look={look.look}
       data-agent={agentLook}
+      data-bb={bb.out ? "out" : undefined}
       style={{
         ...(coverColor ? { "--tint": css(coverColor) } : {}),
         ...(glass.tint ? { "--glass": css(glass.tint) } : {}),

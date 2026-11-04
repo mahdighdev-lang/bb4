@@ -8,6 +8,7 @@ const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, net, scree
 const path = require('node:path');
 const fullscreen = require('./fullscreen.cjs');
 const glass = require('./glass.cjs');
+const companion = require('./companion.cjs');
 
 // The open island with its curves (708 px) plus room for its shadow to fade out on both sides;
 // any less and the window's edge cuts the shadow off in a straight line. src/morph.ts WINDOW too.
@@ -431,6 +432,7 @@ function watchCursor() {
     const point = screen.getCursorScreenPoint();
     if (last && point.x === last.x && point.y === last.y) return;
     last = point;
+    companion.cursor(point); // BB's eyes too, while it's out
     const bounds = win.getBounds();
     win.webContents.send('island:cursor', { x: point.x - bounds.x, y: point.y - bounds.y });
   }, 50);
@@ -701,6 +703,7 @@ if (!app.requestSingleInstanceLock()) {
     allowLoopbackAudio();
     allowMicrophone();
     create();
+    companion.init(() => win, { devUrl, note });
     screen.on('display-metrics-changed', () => win && place());
     screen.on('display-added', () => win && place());
     screen.on('display-removed', () => win && place());
