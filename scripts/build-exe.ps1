@@ -12,7 +12,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { throw "The Windows C# compiler was not found at $csc" }
 
-$out = Join-Path $root 'BB4.exe'
+$out = Join-Path $root 'BB4-Agents.exe'
 & $csc /nologo /target:winexe /optimize+ "/out:$out" "/win32icon:$root\assets\bb4.ico" `
     /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
     "$root\launcher\BB4Launcher.cs"

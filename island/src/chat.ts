@@ -1,6 +1,7 @@
-// The Chat page's conversation with BB4: the island keeps its own chat ("Island") in BB4, so
-// it also shows in BB4's chat list. Answers come from BB4's local model.
+// The Chat page's conversation. In BB4 Agents the answers come from your coding agents (Claude,
+// Codex), never from a local model.
 import { useCallback, useRef, useState } from "react";
+import type { AgentId } from "./agents";
 import { bridge } from "./bridge";
 
 export interface ChatMessage {
@@ -8,9 +9,11 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   created_at: string;
+  agent?: AgentId; // the agent that wrote this answer
+  skipped?: { agent: AgentId; why: string }[]; // agents passed over for it (at a limit, signed out...)
 }
 
-export const MAX_MESSAGE = 8000; // BB4's limit for one message
+export const MAX_MESSAGE = 8000; // the most one message can be
 
 /** Things BB4 can do with what you copied last. */
 export const QUICK_ACTIONS = [
@@ -40,58 +43,57 @@ export interface ChatControl {
   busy: boolean;
   error: string | null;
   send(text: string): Promise<ChatMessage | null>;
-  /** Starts a new conversation (the old one stays in BB4). */
+  /** Starts a new conversation with every agent. */
   restart(): void;
 }
 
-/** `onAnswer`: told about every answer (the island peeks with it when you're elsewhere). */
+interface AutoReply {
+  agent: AgentId;
+  reply: string;
+  session: string | null;
+  skipped: { agent: AgentId; why: string }[];
+}
+
+let ids = 0;
+
+/** BB4 Agents: the Chat tab asks your coding agents (backend POST /api/agents/chat), the first in
+ *  your order that has room, and the next one when it's at its limit. Each answer carries the
+ *  agent that wrote it. Like BB4's own chat, it starts fresh each time the island starts.
+ *  `onAnswer`: told about every answer (the island peeks with it when you're elsewhere). */
 export function useChat(onAnswer: (answer: ChatMessage) => void): ChatControl {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const answered = useRef(onAnswer);
   answered.current = onAnswer;
-  // Each time the island starts, its chat starts fresh: the conversation's id lives only as long
-  // as the island runs (the old conversations stay in BB4's chat list, titled "Island").
-  const current = useRef<number | null>(null);
-
-  const chatId = useCallback(async (fresh = false): Promise<number | null> => {
-    if (current.current && !fresh) return current.current;
-    const r = await bridge().api<{ id: number }>("POST", "/api/chats", { title: "Island" });
-    if (!r.ok || !r.data) return null;
-    current.current = r.data.id;
-    return r.data.id;
-  }, []);
+  const sessions = useRef<Partial<Record<AgentId, string>>>({}); // each agent's conversation so far
 
   const send = useCallback(async (text: string) => {
     const content = text.trim().slice(0, MAX_MESSAGE);
     if (!content) return null;
     setError(null);
     setBusy(true);
-    setMessages(m => [...m, { id: -Date.now(), role: "user", content, created_at: new Date().toISOString() }]);
+    setMessages(m => [...m, { id: ++ids, role: "user", content, created_at: new Date().toISOString() }]);
     try {
-      let id = await chatId();
-      let r = id ? await bridge().api<ChatMessage>("POST", `/api/chats/${id}/messages`, { content }) : null;
-      if (r && r.status === 404) { // the chat was deleted in BB4: start a new one
-        id = await chatId(true);
-        r = id ? await bridge().api<ChatMessage>("POST", `/api/chats/${id}/messages`, { content }) : null;
-      }
-      if (!r || !r.ok || !r.data) {
-        const detail = (r?.data as { detail?: unknown } | null | undefined)?.detail;
-        setError(typeof detail === "string" ? detail : r?.status === 0 || !r ? "BB4 isn't reachable" : "BB4 couldn't answer");
+      const r = await bridge().api<AutoReply & { detail?: string }>("POST", "/api/agents/chat", { content, sessions: sessions.current });
+      if (!r.ok || !r.data?.reply) {
+        setError(r.status === 0 ? "BB4 isn't reachable" : r.data?.detail ?? "No agent could answer");
         return null;
       }
-      const answer = r.data;
+      const { agent, reply, session } = r.data;
+      if (session) sessions.current = { ...sessions.current, [agent]: session };
+      const answer: ChatMessage = { id: ++ids, role: "assistant", content: reply, created_at: new Date().toISOString(), agent,
+        skipped: r.data.skipped?.length ? r.data.skipped : undefined };
       setMessages(m => [...m, answer]);
       answered.current(answer);
       return answer;
     } finally {
       setBusy(false);
     }
-  }, [chatId]);
+  }, []);
 
   const restart = useCallback(() => {
-    current.current = null;
+    sessions.current = {};
     setMessages([]);
     setError(null);
   }, []);

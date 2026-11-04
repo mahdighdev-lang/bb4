@@ -63,7 +63,6 @@ contextBridge.exposeInMainWorld('bb4Island', {
   /** Windows' accent colour ("#rrggbb"), or null. */
   accentColor: () => ipcRenderer.invoke('island:accent'),
   /** Opens BB4's full page in the default browser. */
-  openBB4: () => ipcRenderer.send('island:open-bb4'),
   /** Keeps one of the island's settings (a string, or null to forget it) on disk at once. */
   saveSetting: (key, value) => ipcRenderer.send('island:settings-save', String(key), typeof value === 'string' ? value : null),
 });

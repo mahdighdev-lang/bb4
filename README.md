@@ -1,3 +1,21 @@
+# BB4 Agents
+
+**This folder is BB4 Agents**, a copy of BB4 that is only the island, with chat through your
+coding agents instead of a local model:
+
+- **No Ollama, no browser page, no BB4 chat.** The web UI (`frontend/`) is gone, nothing starts
+  or waits for Ollama, and the island's globe button and the tray's "Open BB4" are gone.
+- **Chat** (the island's Chat tab, quick actions and voice included) asks your agents in the
+  order you set on the Agents tab: the first one with room answers, and when one is at its limit
+  or signed out the next one does. Each answer shows which agent wrote it. Claude needs a
+  one-time sign-in (`claude`, then `/login`); Codex uses the Codex app's own codex.exe.
+- **Runs beside BB4:** port 8010 (BB4 uses 8000), its own island settings
+  (`%APPDATA%\bb4-agents-island`), its own database in `data\`, and its own launcher,
+  `BB4-Agents.exe` (build it with `scripts\build-exe.ps1`). Only run one of the two islands at
+  a time, as both sit at the top of the screen.
+- Voice and speech use the models BB4 already downloaded (`.env` points at `E:\BB4\data\models`).
+- It's the `agents-only` branch of a clone of `E:\BB4`; the rest of this README describes BB4.
+
 # BB4
 
 Local-first personal AI desktop assistant for Windows. Runs as a local web app

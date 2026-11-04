@@ -2636,3 +2636,15 @@ kbd {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+
+/* BB4 Agents: who wrote each answer in Chat */
+.bubble-from {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: normal;
+}

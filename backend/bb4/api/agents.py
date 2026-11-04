@@ -2,6 +2,7 @@
 limits where they can be read, and the order BB4 tries them in. Read from local files only."""
 
 import os
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -114,6 +115,53 @@ async def chat_with(agent_id: AgentId, body: ChatIn, request: Request, db: sqlit
         return JSONResponse(status_code=STATUS.get(exc.kind, 502),
                             content={"detail": str(exc), "kind": exc.kind, "next": nxt})
     return {"agent": agent_id, "reply": reply.text, "session": reply.session}
+
+
+class AutoChatIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    content: str = Field(min_length=1, max_length=8000)
+    # each agent's conversation so far (from earlier replies), so switching agents keeps both
+    sessions: dict[AgentId, str] = Field(default_factory=dict)
+
+
+NAMES = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity"}
+
+
+def _mark_limited(db: sqlite3.Connection, agent_id: str, hours: float = 5) -> None:
+    marked = {k: v for k, v in _marked(db).items() if k != agent_id}
+    marked[agent_id] = int(time.time() * 1000) + int(hours * 3600 * 1000)
+    settings.set_value(db, "agents_limited", ",".join(f"{k}:{v}" for k, v in marked.items()))
+
+
+@router.post("/agents/chat")
+async def chat_auto(body: AutoChatIn, request: Request, db: sqlite3.Connection = Depends(get_db)):
+    """The island's Chat tab in BB4 Agents: asks the agents in your order, starting with the first
+    one that has room. One at its limit is marked limited for 5 hours and the next is asked; one
+    that needs a sign-in or isn't there is skipped. `skipped` says who was passed over, and why."""
+    for sid in body.sessions.values():
+        if not re.fullmatch(r"[A-Za-z0-9-]{8,80}", sid):
+            return JSONResponse(status_code=422, content={"detail": "bad session id"})
+    runner = getattr(request.app.state, "agent_chat_runner", None) or agent_chat.run
+    workdir = getattr(request.app.state, "agent_chat_dir", None) or _workdir()
+    info = await run_in_threadpool(_read, request, _order(db), _marked(db))
+    skipped = []
+    for a in info["agents"]:
+        why = ("not on this PC" if not a["installed"] else "at its limit" if a["limit"]["limited"]
+               else "can't chat from here" if not a["chat"]["available"] else None)
+        if why:
+            skipped.append({"agent": a["id"], "why": why})
+            continue
+        try:
+            reply = await run_in_threadpool(agent_chat.ask, a["id"], body.content, body.sessions.get(a["id"]),
+                                            workdir=workdir, tool=_tool(request, a["id"]), runner=runner)
+        except agent_chat.AgentChatError as exc:
+            if exc.kind == "limit":
+                _mark_limited(db, a["id"])
+            skipped.append({"agent": a["id"], "why": {"limit": "at its limit", "login": "needs you to sign in"}.get(exc.kind, str(exc))})
+            continue
+        return {"agent": a["id"], "reply": reply.text, "session": reply.session, "skipped": skipped}
+    detail = "No agent could answer: " + "; ".join(f"{NAMES[s['agent']]} {s['why']}" for s in skipped) + "."
+    return JSONResponse(status_code=503, content={"detail": detail, "skipped": skipped})
 
 
 @router.put("/agents/settings")

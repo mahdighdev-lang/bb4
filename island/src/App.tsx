@@ -355,7 +355,8 @@ export function Island() {
   watchingChat.current = expanded && state.tab === "chat";
   const chat = useChat(answer => {
     if (watchingChat.current) return;
-    tell({ title: "BB4 answered", sub: answer.content.replace(/\s+/g, " ").slice(0, 80), tab: "chat" });
+    const by = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" }[answer.agent ?? "claude"];
+    tell({ title: `${by} answered`, sub: answer.content.replace(/\s+/g, " ").slice(0, 80), tab: "chat" });
   });
   // The agents: while one works the pill shows it; when it's done, BB tells you (like an answer).
   const [agentView, setAgentView] = useState<AgentView>({ id: "claude", detail: false });

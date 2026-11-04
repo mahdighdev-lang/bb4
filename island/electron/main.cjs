@@ -102,9 +102,7 @@ const API_PATHS = [
   { path: /^\/api\/home\/pins$/, methods: ['GET', 'POST'] },
   { path: /^\/api\/home\/pins\/\d+$/, methods: ['DELETE'] },
   // the Chat page: its own conversation, and the voice settings
-  { path: /^\/api\/chats$/, methods: ['POST'] },
-  { path: /^\/api\/chats\/\d+$/, methods: ['GET'] },
-  { path: /^\/api\/chats\/\d+\/messages$/, methods: ['POST'], waitMs: 240000 }, // the local model can take a while
+  { path: /^\/api\/agents\/chat$/, methods: ['POST'], waitMs: 520000 }, // up to two agents, one after the other
   { path: /^\/api\/voice\/(status|tts\/status)$/, methods: ['GET'] },
   { path: /^\/api\/voice\/tts\/voice$/, methods: ['PUT'] },
   // the Agents tab: read from Claude Code's, Codex's and Antigravity's own files (backend/bb4/agents)
@@ -176,15 +174,11 @@ ipcMain.on('island:settings-save', (event, key, value) => {
 });
 
 // The globe in the island's header: BB4's full page in the default browser (only BB4's own address).
-ipcMain.on('island:open-bb4', event => {
-  if (!bb4Url || !win || event.sender !== win.webContents) return;
-  void require('electron').shell.openExternal(bb4Url);
-});
 
 // Start BB4 with Windows (Settings): BB4.exe --background at sign-in, which starts BB4 and the
 // island without opening the browser. Electron writes it under HKCU\...\Run as "BB4".
-const BB4_EXE = path.join(__dirname, '..', '..', 'BB4.exe');
-const loginItem = () => ({ path: BB4_EXE, args: ['--background'], name: 'BB4' });
+const BB4_EXE = path.join(__dirname, '..', '..', 'BB4-Agents.exe');
+const loginItem = () => ({ path: BB4_EXE, args: ['--background'], name: 'BB4 Agents' });
 
 // Electron's getLoginItemSettings().openAtLogin doesn't recognise the entry it wrote for another
 // exe, so read the Run key ourselves (and Task Manager's "Disabled" switch beside it).
@@ -201,9 +195,9 @@ function regValue(key, name) {
   }
 }
 function startsWithWindows() {
-  const command = regValue(RUN_KEY, 'BB4');
+  const command = regValue(RUN_KEY, 'BB4 Agents');
   if (!command || !command.toLowerCase().includes(BB4_EXE.toLowerCase())) return false;
-  const approved = regValue(APPROVED_KEY, 'BB4'); // REG_BINARY; an odd first byte means switched off
+  const approved = regValue(APPROVED_KEY, 'BB4 Agents'); // REG_BINARY; an odd first byte means switched off
   return !approved || parseInt(approved.slice(0, 2), 16) % 2 === 0;
 }
 
@@ -631,7 +625,7 @@ app.on('child-process-gone', (_event, details) => note(`${details.type} process 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.setName('BB4 Island');
+  app.setName('BB4 Agents');
   app.whenReady().then(() => {
     allowLoopbackAudio();
     allowMicrophone();

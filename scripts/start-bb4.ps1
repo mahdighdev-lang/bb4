@@ -1,20 +1,20 @@
 <#
-  Starts BB4 (API + web UI) and opens it in your browser.
-  Usually launched through BB4.bat in the project root.
+  Starts BB4 Agents: BB4's backend and the island, with chat through your coding agents
+  (Claude, Codex) instead of a local model. No Ollama, no browser page.
+  Usually launched through BB4-Agents.exe or BB4.bat in the project root.
 
-  First run: creates the Python environment and builds the UI if they are
-  missing. Also starts Ollama (the local model server) if it is installed but
-  not running. Closing this window stops BB4.
+  First run: creates the Python environment and sets up the island if they are missing.
+  Closing this window stops it.
 
-  -NoBrowser   don't open the browser (used for testing)
-  -NoIsland    don't start the island (the bar at the top of the screen);
-               BB4_ISLAND=off in the environment or in .env does the same
-  -Port        port to serve on (default 8000; always bound to 127.0.0.1)
+  -NoBrowser   kept so older shortcuts still work; there is no browser page
+  -NoIsland    don't start the island (then there is nothing to see: used for testing)
+  -Port        port to serve on (default 8010, so it never clashes with BB4 itself on 8000;
+               always bound to 127.0.0.1)
 #>
 param(
     [switch]$NoBrowser,
     [switch]$NoIsland,
-    [int]$Port = 8000
+    [int]$Port = 8010
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,8 +48,7 @@ $island = -not $NoIsland -and (Get-Setting 'BB4_ISLAND') -ne 'off'
 
 # 1. Already running? Just open it.
 if (Test-Url "$url/api/health") {
-    Say "BB4 is already running at $url"
-    if (-not $NoBrowser -and -not $island) { Start-Process $url }
+    Say "BB4 Agents is already running at $url"
     exit 0
 }
 # Try to take the port, the only reliable test: Windows' connection list can show a program that
@@ -59,7 +58,7 @@ function Test-PortFree($p) {
     try { $listener.Start(); return $true } catch { return $false } finally { $listener.Stop() }
 }
 if (-not (Test-PortFree $Port)) {
-    Fail "Port $Port is used by another program. Close it, or run: BB4.bat -Port 8001"
+    Fail "Port $Port is used by another program. Close it, or run: BB4.bat -Port 8011"
 }
 
 # 2. Python environment (first run only)
@@ -74,23 +73,7 @@ if (-not (Test-Path $py)) {
     if ($LASTEXITCODE -ne 0) { Fail "Installing the backend failed." }
 }
 
-# 3. Web UI (first run, or if it was removed)
-if (-not (Test-Path "$root\frontend\dist\index.html")) {
-    if (Get-Command npm -ErrorAction SilentlyContinue) {
-        Say "Building the web UI (first run only)..."
-        Push-Location "$root\frontend"
-        try {
-            & npm install --no-audit --no-fund
-            if ($LASTEXITCODE -ne 0) { Fail "npm install failed." }
-            & npm run build
-            if ($LASTEXITCODE -ne 0) { Fail "Building the UI failed." }
-        } finally { Pop-Location }
-    } else {
-        Fail "The web UI isn't built and Node.js wasn't found. Install Node 20+ from nodejs.org and run this again."
-    }
-}
-
-# 3b. Island (optional: BB4 works without it)
+# 3. Island (the only way in: there is no browser page)
 $electron = Join-Path $root 'island\node_modules\electron\dist\electron.exe'
 if ($island -and -not ((Test-Path $electron) -and (Test-Path "$root\island\dist\index.html"))) {
     if (Get-Command npm -ErrorAction SilentlyContinue) {
@@ -125,30 +108,11 @@ if ($island) {
     }
 }
 
-# 4. Local model server (optional: BB4 works without it, minus the assistant)
-if ($env:BB4_SKIP_OLLAMA) {
-    Say "Skipping the Ollama check (BB4_SKIP_OLLAMA is set)."
-} elseif (Test-Url "http://127.0.0.1:11434/api/version") {
-    Say "Ollama is running."
-} else {
-    $ollamaApp = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
-    if (Test-Path $ollamaApp) {
-        Say "Starting Ollama (the local model server)..."
-        Start-Process $ollamaApp -WindowStyle Hidden
-        $ready = $false
-        for ($i = 0; $i -lt 25; $i++) {
-            if (Test-Url "http://127.0.0.1:11434/api/version" 1) { $ready = $true; break }
-            Start-Sleep 1
-        }
-        if ($ready) { Say "Ollama is ready." }
-        else { Warn "Ollama didn't start in time. BB4 will still work; the assistant won't until it's running." }
-    } else {
-        Warn "Ollama isn't installed, so the assistant is unavailable. Everything else works."
-    }
-}
-
-# 5. Start BB4
+# 4. Start BB4. No local model here: chat goes to your agents, and nothing waits for Ollama
+# (its embedding search and coding model are switched off).
 $env:BB4_PORT = "$Port"
+$env:BB4_EMBED_MODEL = 'off'
+$env:BB4_CODE_MODEL = 'off'
 Say "Starting BB4 at $url  (close this window to stop)"
 $server = Start-Process -FilePath $py -ArgumentList '-m', 'bb4' -WorkingDirectory "$root\backend" `
     -NoNewWindow -PassThru
@@ -162,9 +126,7 @@ for ($i = 0; $i -lt 40; $i++) {
 if (-not $up) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue; Fail "BB4 did not start in time." }
 
 Say "Ready: $url"
-# With the island, BB4 lives at the top of the screen; the browser page opens from there (its
-# globe button) or from the tray. Without the island, the browser is the way in.
-if (-not $NoBrowser -and -not $island) { Start-Process $url }
+if (-not $island) { Warn "The island is off, and there is no browser page in BB4 Agents: nothing will show." }
 
 # The island closes itself if BB4 stops, also when this window is closed without the cleanup below.
 $islandProcess = $null

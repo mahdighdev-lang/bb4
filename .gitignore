@@ -25,6 +25,7 @@ island/snapshots/
 
 # Built launcher (rebuild with scripts\build-exe.ps1)
 /BB4.exe
+/BB4-Agents.exe
 
 # OS / editor
 .DS_Store

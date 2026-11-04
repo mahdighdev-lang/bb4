@@ -1,5 +1,5 @@
 {
-  "name": "bb4-island",
+  "name": "bb4-agents-island",
   "version": "0.1.0",
   "description": "BB4 Island: a small always-on-top bar at the top of the screen.",
   "main": "electron/main.cjs",

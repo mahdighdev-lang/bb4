@@ -1,5 +1,5 @@
-// BB4 launcher: a small tray app that starts BB4 (via scripts\start-bb4.ps1), opens it in the
-// browser and stops it again from the tray menu. It contains no BB4 logic of its own.
+// BB4 Agents launcher: a small tray app that starts BB4 Agents (via scripts\start-bb4.ps1) and
+// stops it again from the tray menu. It contains no BB4 logic of its own.
 //
 // Build (no downloads; uses the C# compiler that ships with Windows): scripts\build-exe.ps1
 using System;
@@ -17,7 +17,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         string root = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-        int port = 8000;
+        int port = 8010;
         // --background: started at sign-in (the island's "Start BB4 with Windows"): run BB4 and the
         // island, but don't open the browser.
         bool background = Array.IndexOf(args, "--background") >= 0;
@@ -30,21 +30,19 @@ internal static class Program
         string url = "http://127.0.0.1:" + port;
 
         bool created;
-        using (new Mutex(true, "BB4.Launcher." + port, out created))
+        using (new Mutex(true, "BB4Agents.Launcher." + port, out created))
         {
             if (!created || Tray.IsUp(url))
             {
-                // already running: just show it (with the island, it's already showing at the top)
-                if (!background && Tray.Setting(root, "BB4_ISLAND") == "off") Tray.OpenBrowser(url);
-                return 0;
+                return 0; // already running: the island is already at the top of the screen
             }
             string script = Path.Combine(root, "scripts", "start-bb4.ps1");
             if (!File.Exists(script))
             {
                 MessageBox.Show(
-                    "BB4.exe must stay in the BB4 project folder (next to the 'scripts' folder).\r\n\r\n" +
+                    "BB4-Agents.exe must stay in the BB4 Agents folder (next to the 'scripts' folder).\r\n\r\n" +
                     "Could not find: " + script,
-                    "BB4", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    "BB4 Agents", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
             Application.EnableVisualStyles();
@@ -93,15 +91,13 @@ internal sealed class Tray : ApplicationContext
         islandOn = Setting(root, "BB4_ISLAND") != "off";
 
         ContextMenuStrip menu = new ContextMenuStrip();
-        menu.Items.Add("Open BB4", null, delegate { OpenBrowser(url); });
-        menu.Items.Add("Quit BB4", null, delegate { Quit(); });
+        menu.Items.Add("Quit BB4 Agents", null, delegate { Quit(); });
 
         icon = new NotifyIcon();
         icon.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         icon.Text = "BB4: starting...";
         icon.ContextMenuStrip = menu;
         icon.Visible = true;
-        icon.DoubleClick += delegate { OpenBrowser(url); };
 
         ProcessStartInfo psi = new ProcessStartInfo();
         psi.FileName = "powershell.exe";
@@ -130,7 +126,7 @@ internal sealed class Tray : ApplicationContext
         server.BeginErrorReadLine();
 
         if (!background)
-            icon.ShowBalloonTip(3000, "BB4", "Starting BB4. The first start can take a moment.", ToolTipIcon.Info);
+            icon.ShowBalloonTip(3000, "BB4 Agents", "Starting BB4 Agents. The first start can take a moment.", ToolTipIcon.Info);
 
         timer.Interval = 700;
         timer.Tick += delegate { Poll(); };
@@ -153,12 +149,6 @@ internal sealed class Tray : ApplicationContext
         }
     }
 
-    internal static void OpenBrowser(string target)
-    {
-        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
-        catch { /* no default browser: nothing more to do */ }
-    }
-
     private void Poll()
     {
         if (server.HasExited)
@@ -170,7 +160,7 @@ internal sealed class Tray : ApplicationContext
                 (up ? "BB4 stopped unexpectedly." : "BB4 could not start.") +
                 "\r\n\r\n" + (text.Length > 0 ? text : "(no details)") +
                 "\r\n\r\nTip: double-click BB4.bat to see the full messages.",
-                "BB4", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                "BB4 Agents", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             Shutdown();
             return;
         }
@@ -179,15 +169,11 @@ internal sealed class Tray : ApplicationContext
             if (!opened)
             {
                 opened = true;
-                icon.Text = "BB4 is running";
-                // With the island, BB says hello at the top of the screen instead, and the browser
-                // page opens from the island or this icon's menu. Without it, the browser is the way in.
+                icon.Text = "BB4 Agents is running";
+                // BB says hello at the top of the screen; there is no browser page in this copy.
                 if (!background && !islandOn)
-                {
-                    icon.ShowBalloonTip(2500, "BB4 is ready", "Right-click this icon to open or quit.",
-                                        ToolTipIcon.Info);
-                    OpenBrowser(url);
-                }
+                    icon.ShowBalloonTip(4000, "BB4 Agents is running", "The island is off (BB4_ISLAND=off), so there is nothing to show.",
+                                        ToolTipIcon.Warning);
             }
             return;
         }

@@ -348,3 +348,47 @@ def test_chat_api_and_fallback_at_the_limit(tmp_path):
         assert c.post("/api/agents/antigravity/chat", json={"content": "hi"}).status_code == 503
         assert c.post("/api/agents/claude/chat", json={"content": "hi", "session": "../../x"}).status_code == 422
         assert c.post("/api/agents/claude/chat", json={"content": ""}).status_code == 422
+
+
+# ---------- BB4 Agents: the Chat tab asks the agents in your order, with fallback ----------
+
+def auto_app(tmp_path, runner, tools=None):
+    app = create_app(tmp_path / "bb4.db", media_source=None)
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".codex").mkdir()
+    app.state.agent_paths = paths(home, alive=lambda pid: False)
+    app.state.agent_tools = tools or {"claude": "claude.exe", "codex": "codex.exe"}
+    app.state.agent_chat_dir = tmp_path / "work"
+    app.state.agent_chat_runner = runner
+    return app
+
+
+def test_auto_chat_uses_the_first_with_room(tmp_path):
+    fake = FakeRunner(claude_out("Hi, Claude here"))
+    with TestClient(auto_app(tmp_path, fake), base_url="http://localhost") as c:
+        r = c.post("/api/agents/chat", json={"content": "hi"}).json()
+        assert (r["agent"], r["reply"], r["skipped"]) == ("claude", "Hi, Claude here", [])
+
+
+def test_auto_chat_falls_back_at_a_limit_and_keeps_each_conversation(tmp_path):
+    fake = FakeRunner(claude_out("You've hit your limit · resets 3pm", is_error=True), (0, CODEX_OK, ""),
+                      (0, CODEX_OK, ""))
+    with TestClient(auto_app(tmp_path, fake), base_url="http://localhost") as c:
+        r = c.post("/api/agents/chat", json={"content": "hi"}).json()
+        assert r["agent"] == "codex" and r["reply"] == "hi from codex"
+        assert r["skipped"] == [{"agent": "claude", "why": "at its limit"}]
+        # Claude now counts as limited: the next turn goes straight to Codex, continuing its thread
+        r = c.post("/api/agents/chat", json={"content": "more", "sessions": {"codex": r["session"]}}).json()
+        assert r["agent"] == "codex" and r["skipped"][0] == {"agent": "claude", "why": "at its limit"}
+        assert fake.calls[2][0][-3:] == ["resume", "01a1a5c9-e0a9-73f3-b005-26e22e0eeed5", "-"]
+
+
+def test_auto_chat_when_nobody_can_answer(tmp_path):
+    fake = FakeRunner(claude_out("Not logged in · Please run /login", is_error=True))
+    with TestClient(auto_app(tmp_path, fake, tools={"claude": "claude.exe", "codex": None}), base_url="http://localhost") as c:
+        r = c.post("/api/agents/chat", json={"content": "hi"})
+        assert r.status_code == 503
+        assert r.json()["detail"] == ("No agent could answer: Claude needs you to sign in; "
+                                      "Codex can't chat from here; Antigravity not on this PC.")
+        assert c.post("/api/agents/chat", json={"content": "hi", "sessions": {"codex": "../x"}}).status_code == 422

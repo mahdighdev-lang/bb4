@@ -39,7 +39,6 @@ const bridge = {
   apiAudio: vi.fn(async (_path: string, _payload: unknown) => ({ ok: false, status: 0 })),
   power: vi.fn(async (_action: string) => "ok" as const),
   autostart: vi.fn(async (on?: boolean) => ({ available: true, on: Boolean(on) })),
-  openBB4: vi.fn(),
   saveSetting: vi.fn(),
   appBehind: vi.fn(async () => null),
   onFrontChanged: () => () => {},
@@ -53,7 +52,6 @@ const bridge = {
 };
 const mediaListeners: Listener<MediaUpdate>[] = [];
 
-let chatLog: { id: number; role: string; content: string; created_at: string }[] = [];
 let chatAsked: string[] = [];
 let clipsNow: Clip[] = [];
 let pinsNow: { id: number; text: string; created_at: string }[] = [];
@@ -106,14 +104,12 @@ function homeApi(method: string, path: string, body?: unknown) {
     pinsNow = pinsNow.filter(p => p.id !== id);
     return { ok: true, status: 204, data: null };
   }
-  if (path === "/api/chats" && method === "POST") return ok({ id: 42 });
-  if (/^\/api\/chats\/\d+$/.test(path)) return ok({ messages: chatLog });
-  if (/^\/api\/chats\/\d+\/messages$/.test(path)) {
+  // BB4 Agents: the Chat tab's answers come from the agents (here Codex, Claude signed out)
+  if (path === "/api/agents/chat" && method === "POST") {
     const content = (body as { content: string }).content;
     chatAsked.push(content);
-    const answer = { id: chatLog.length + 1, role: "assistant", content: `You said: ${content.slice(0, 40)}`, created_at: "" };
-    chatLog.push({ id: chatLog.length + 100, role: "user", content, created_at: "" }, answer);
-    return ok(answer);
+    return ok({ agent: "codex", reply: `You said: ${content.slice(0, 40)}`, session: "thread-1234",
+      skipped: [{ agent: "claude", why: "needs you to sign in" }] });
   }
   if (path === "/api/voice/tts/status") {
     return ok({ available: true, voices: [{ id: "kokoro:af_heart", label: "Heart" }, { id: "kokoro:bm_george", label: "George" }], current: "kokoro:af_heart" });
@@ -594,7 +590,6 @@ describe("Focus, clipboard and note", () => {
 describe("Chat", () => {
   beforeEach(() => {
     window.bb4Island = bridge;
-    chatLog = [];
     chatAsked = [];
     clipsNow = [];
     vi.mocked(play).mockClear();
@@ -626,8 +621,13 @@ describe("Chat", () => {
     expect(screen.getAllByRole("img", { name: /BB4's eyes/ }).length).toBeGreaterThan(1);
     await user.type(screen.getByRole("textbox", { name: "Ask BB4" }), "hello there{Enter}");
     await act(() => new Promise(r => setTimeout(r, 50)));
-    expect(screen.getByRole("log", { name: "Conversation" })).toHaveTextContent("You said: hello there");
+    const log = screen.getByRole("log", { name: "Conversation" });
+    expect(log).toHaveTextContent("You said: hello there");
+    expect(log).toHaveTextContent("Codex · Claude needs you to sign in"); // who answered, who was passed over
     expect(chatAsked).toEqual(["hello there"]);
+    expect(bridge.api).toHaveBeenCalledWith("POST", "/api/agents/chat", { content: "hello there", sessions: {} });
+    await user.type(screen.getByRole("textbox", { name: "Ask BB4" }), "and again{Enter}");
+    expect(bridge.api).toHaveBeenCalledWith("POST", "/api/agents/chat", { content: "and again", sessions: { codex: "thread-1234" } });
   });
 
   it("stays on screen when you leave Chat (Chromium's scrollIntoView returns a Promise)", async () => {
@@ -675,7 +675,7 @@ describe("Chat", () => {
     await act(async () => release());
     await act(() => new Promise(r => setTimeout(r, 50)));
     expect(island()).toHaveAttribute("data-mode", "peek");
-    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("BB4 answered");
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("Codex answered");
     expect(played()).toContain("done");
     await user.click(screen.getByRole("button", { name: "Open BB4 Island" }));
     expect(screen.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
@@ -707,15 +707,6 @@ describe("Hello, goodbye and power", () => {
     expect(island()).toHaveAttribute("data-mode", "peek");
     expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent(/Good (morning|afternoon|evening)|Hello|Hi|Morning|Hey/);
     expect(played()).toContain("wake");
-  });
-
-  it("opens BB4's full page in the browser from the Chat page", async () => {
-    const user = userEvent.setup();
-    render(<Island />);
-    await open(user);
-    await user.click(screen.getByRole("tab", { name: "Chat" }));
-    await user.click(screen.getByRole("button", { name: "Open BB4 in the browser" }));
-    expect(bridge.openBB4).toHaveBeenCalled();
   });
 
   it("can say hello quietly: a line on the pill while BB dances, no peek, no sound", async () => {

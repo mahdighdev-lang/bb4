@@ -1,7 +1,9 @@
 // The Chat page: ask BB4 by typing or talking. Quick actions work on what you copied last. Live
 // talk: you speak, BB4 answers out loud in its voice, then listens again until you say "stop".
+import { AgentMark } from "./AgentsPage";
+const AGENT_NAMES = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" } as const;
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { type Clip, bridge } from "./bridge";
+import type { Clip } from "./bridge";
 import { type ChatControl, QUICK_ACTIONS, quickPrompt } from "./chat";
 import { type EyesControl, Eyes } from "./Eyes";
 import { type Listening, type Speaking, isGoodbye, listen, speak, transcribe } from "./voice";
@@ -30,7 +32,6 @@ const icon = (d: string, size = 16) => (
 const MIC = "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3";
 const WAVE = "M3 12h2M7 8v8M11 5v14M15 8v8M19 11v2";
 const SEND = "M12 19V5M5 12l7-7 7 7";
-const GLOBE = "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z";
 
 export function ChatPage({ chat, clips, eyes, readAloud }: {
   chat: ChatControl;
@@ -162,7 +163,7 @@ export function ChatPage({ chat, clips, eyes, readAloud }: {
         <div className="chat-hello">
           <Eyes control={eyes} size="l" />
           <h1>What can I do for you?</h1>
-          <p className="muted">Ask below, or let BB4 work on what you copied.</p>
+          <p className="muted">Your agents answer (Claude, Codex), or let them work on what you copied.</p>
           <div className="quick" role="group" aria-label="Do something with what you copied">
             {QUICK_ACTIONS.map(a => (
               <button key={a.id} className={`quick-action ${a.id}`} onClick={() => quick(a)} disabled={chat.busy}>
@@ -175,7 +176,13 @@ export function ChatPage({ chat, clips, eyes, readAloud }: {
       ) : (
         <div className="chat-log" aria-label="Conversation" role="log">
           {chat.messages.map(m => (
-            <div key={m.id} className={`bubble ${m.role}`}>
+            <div key={m.id} className={`bubble ${m.role}${m.agent ? " from-agent" : ""}`}>
+              {m.agent && (
+                <span className="bubble-from" title={m.skipped ? `Asked ${AGENT_NAMES[m.agent]}: ${m.skipped.map(x => `${AGENT_NAMES[x.agent]} ${x.why}`).join(", ")}` : undefined}>
+                  <AgentMark id={m.agent} size={12} /> {AGENT_NAMES[m.agent]}
+                  {m.skipped && <span className="muted"> · {m.skipped.map(x => `${AGENT_NAMES[x.agent]} ${x.why}`).join(", ")}</span>}
+                </span>
+              )}
               <span className="bubble-text">{m.content}</span>
               {m.role === "assistant" && (
                 <button className="speak-again" onClick={() => void say(m.content)} aria-label="Read aloud" title="Read aloud">
@@ -198,7 +205,7 @@ export function ChatPage({ chat, clips, eyes, readAloud }: {
       <form className="ask" onSubmit={submit}>
         <input
           aria-label="Ask BB4"
-          placeholder="Ask BB4 something…"
+          placeholder="Ask your agents something…"
           value={text}
           onChange={e => setText(e.target.value)}
           disabled={talk !== "off"}
@@ -225,15 +232,6 @@ export function ChatPage({ chat, clips, eyes, readAloud }: {
           style={talk === "listening" ? { boxShadow: `0 0 0 ${2 + level * 8}px hsl(var(--hue) 85% 60% / 0.35)` } : undefined}
         >
           {icon(WAVE)}
-        </button>
-        <button
-          type="button"
-          className="round browser"
-          aria-label="Open BB4 in the browser"
-          title="Open BB4's full page in your browser"
-          onClick={() => bridge().openBB4()}
-        >
-          {icon(GLOBE)}
         </button>
         <button type="submit" className="round send" aria-label="Send" disabled={!text.trim() || chat.busy || talk !== "off"}>
           {icon(SEND)}
