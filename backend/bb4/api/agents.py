@@ -1,7 +1,6 @@
 """The island's Agents tab (bb4.agents): what Claude Code, Codex and Antigravity are doing, their
 limits where they can be read, and the order BB4 tries them in. Read from local files only."""
 
-import os
 import re
 import sqlite3
 import time
@@ -13,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
-from bb4 import config
+from bb4 import config, platforms
 from bb4.agents import AgentPaths, read_all
 from bb4.agents import chat as agent_chat
 from bb4.api.deps import get_db
@@ -125,9 +124,10 @@ STATUS = {"limit": 429, "login": 401, "missing": 503, "failed": 502}
 
 
 def _workdir() -> Path:
-    """An empty folder of BB4's own for the agents to start in (not your projects)."""
-    local = os.environ.get("LOCALAPPDATA")
-    return Path(local) / "BB4" / "agent-chat" if local else config.REPO_ROOT / "data" / "agent-chat"
+    """An empty folder of BB4's own for the agents to start in (not your projects, and not inside
+    BB4's own git folder): %LOCALAPPDATA%\\BB4, ~/Library/Application Support/BB4 on a Mac."""
+    base = platforms.app_data_dir()
+    return base / "BB4" / "agent-chat" if base else config.REPO_ROOT / "data" / "agent-chat"
 
 
 @router.post("/agents/{agent_id}/chat")

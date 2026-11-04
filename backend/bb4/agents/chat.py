@@ -4,7 +4,7 @@ installed and signed in (so BB4 needs no API keys):
 - Claude: `claude -p --output-format json`, continued with `--resume <session id>`. The Claude
   desktop app signs in on its own; the command-line tool needs `claude` → `/login` once.
 - Codex: `codex exec --json`, continued with `codex exec resume <thread id>`. The Codex app brings
-  its own codex.exe.
+  its own codex.exe (Windows) or codex inside Codex.app (macOS); one on your PATH is used first.
 - Antigravity: its `agentapi` only works from inside the running app (it needs the app's
   language-server address), so it can't be asked from here.
 
@@ -23,6 +23,8 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+from bb4 import platforms
 
 TIMEOUT_S = 240
 CLAUDE_BLOCKED = "Bash,PowerShell,Edit,Write,MultiEdit,NotebookEdit"
@@ -48,11 +50,21 @@ class Reply:
 Runner = Callable[[list[str], str, Path, int], tuple[int, str, str]]
 
 
+def tool_env(env: dict | None = None) -> dict:
+    """The environment for an agent's tool: on a Mac, Homebrew's and your own tool folders are added
+    to PATH, since BB4 started at login gets only the system's (and `claude` may need `node`)."""
+    env = dict(os.environ if env is None else env)
+    extra = [str(d) for d in platforms.extra_tool_dirs()]
+    if extra:
+        have = env.get("PATH", "").split(os.pathsep)
+        env["PATH"] = os.pathsep.join([*have, *[d for d in extra if d not in have]])
+    return env
+
+
 def run(args: list[str], stdin: str, cwd: Path, timeout: int) -> tuple[int, str, str]:
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
         p = subprocess.run(args, input=stdin.encode("utf-8"), capture_output=True, cwd=cwd,
-                           timeout=timeout, creationflags=flags)
+                           timeout=timeout, env=tool_env(), **platforms.quiet())
     except subprocess.TimeoutExpired as exc:
         raise AgentChatError("failed", "It took too long to answer.") from exc
     except OSError as exc:
@@ -62,12 +74,12 @@ def run(args: list[str], stdin: str, cwd: Path, timeout: int) -> tuple[int, str,
 
 def _codex_from_store() -> str | None:
     """codex.exe inside the Codex app from the Microsoft Store (its folder name has the version)."""
-    if os.name != "nt":
+    if not platforms.is_windows():
         return None
     try:
         out = subprocess.run(
             ["powershell.exe", "-NoProfile", "-Command", "(Get-AppxPackage -Name OpenAI.Codex).InstallLocation"],
-            capture_output=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            capture_output=True, timeout=15, **platforms.quiet(),
         ).stdout.decode("utf-8", "replace").strip().splitlines()
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -75,6 +87,50 @@ def _codex_from_store() -> str | None:
         exe = Path(line.strip()) / "app" / "resources" / "codex.exe"
         if line.strip() and exe.is_file():
             return str(exe)
+    return None
+
+
+# Where Codex.app may keep its command-line tool (not checked on a Mac yet: the first one that
+# exists and can run is used; codex_in_app() also looks a little deeper).
+_CODEX_IN_APP = ("Contents/Resources/codex", "Contents/Resources/bin/codex",
+                 "Contents/Resources/app/resources/codex", "Contents/MacOS/codex")
+
+
+def _runnable(path: Path) -> bool:
+    return path.is_file() and os.access(path, os.X_OK)
+
+
+def codex_in_app(app: Path) -> str | None:
+    """The `codex` tool inside a Codex.app, or None."""
+    for rel in _CODEX_IN_APP:
+        if _runnable(app / rel):
+            return str(app / rel)
+    resources = app / "Contents" / "Resources"
+    if resources.is_dir():
+        for found in sorted(resources.glob("**/codex")):
+            if len(found.relative_to(resources).parts) <= 4 and _runnable(found):
+                return str(found)
+    return None
+
+
+def _codex_from_mac_app(home: Path) -> str | None:
+    if not platforms.is_macos():
+        return None
+    for folder in (Path("/Applications"), home / "Applications"):
+        found = codex_in_app(folder / "Codex.app")
+        if found:
+            return found
+    return None
+
+
+def _which(name: str, home: Path) -> str | None:
+    """`name` on PATH, else in the Mac's usual tool folders (a login item's PATH has none)."""
+    found = shutil.which(name)
+    if found:
+        return found
+    for folder in platforms.extra_tool_dirs(home):
+        if _runnable(folder / name):
+            return str(folder / name)
     return None
 
 
@@ -88,12 +144,12 @@ def find_tool(agent: str, home: Path | None = None) -> str | None:
     home = home or Path.home()
     path = None
     if agent == "claude":
-        path = shutil.which("claude")
+        path = _which("claude", home)
         for guess in (home / ".local" / "bin" / "claude.exe", home / ".local" / "bin" / "claude"):
             if not path and guess.is_file():
                 path = str(guess)
     elif agent == "codex":
-        path = shutil.which("codex") or _codex_from_store()
+        path = _which("codex", home) or _codex_from_store() or _codex_from_mac_app(home)
     _found[agent] = path
     return path
 
@@ -102,10 +158,12 @@ def availability(agent: str, tool: str | None) -> dict:
     if agent == "antigravity":
         return {"available": False, "note": "Antigravity can only be asked inside its own app; it has no way in from outside."}
     if not tool:
-        return {"available": False, "note": "Its command-line tool isn't on this PC."}
+        return {"available": False, "note": "Its command-line tool isn't on this computer."}
     if agent == "claude":
         return {"available": True, "note": "Uses Claude Code on this PC (sign in once: run claude, then /login)."}
-    return {"available": True, "note": "Uses the Codex app's own codex.exe."}
+    if platforms.is_windows():
+        return {"available": True, "note": "Uses the Codex app's own codex.exe."}
+    return {"available": True, "note": "Uses Codex's own command-line tool on this computer."}
 
 
 def _problem(text: str, fallback: str) -> AgentChatError:

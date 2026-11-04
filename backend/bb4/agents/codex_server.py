@@ -16,7 +16,8 @@ import threading
 import time
 from pathlib import Path
 
-from bb4.agents.chat import AgentChatError, Reply, _problem
+from bb4 import platforms
+from bb4.agents.chat import AgentChatError, Reply, _problem, tool_env
 
 TURN_TIMEOUT_S = 240
 START_TIMEOUT_S = 30
@@ -67,7 +68,7 @@ class CodexServer:
             [self.tool, "app-server", "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"',
              "-c", 'model_reasoning_effort="low"', *_switch_off_extras(self.config)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=self.cwd,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            env=tool_env(), **platforms.quiet(),
         )
         self.loaded.clear()
         self._replies.clear()

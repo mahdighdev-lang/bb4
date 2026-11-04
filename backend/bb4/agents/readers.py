@@ -53,11 +53,17 @@ class AgentPaths:
     programs: Path | None = None               # %LOCALAPPDATA%\Programs, where apps install
     alive: Callable[[int], bool] = _process_alive
     now: Callable[[], float] = field(default=lambda: datetime.now().timestamp())
+    applications: tuple[Path, ...] = ()        # macOS: /Applications and ~/Applications
 
     @classmethod
     def default(cls) -> AgentPaths:
+        from bb4 import platforms
+
+        home = Path.home()
+        if platforms.is_macos():
+            return cls(home=home, applications=(Path("/Applications"), home / "Applications"))
         local = os.environ.get("LOCALAPPDATA")
-        return cls(home=Path.home(), programs=Path(local) / "Programs" if local else None)
+        return cls(home=home, programs=Path(local) / "Programs" if local else None)
 
 
 # ---------- small helpers ----------
@@ -383,10 +389,14 @@ def _antigravity_rows(db: Path) -> list[sqlite3.Row]:
 
 
 def read_antigravity(p: AgentPaths) -> dict:
+    # Its data folder is under your home on every system (on a Mac it is assumed to be the same
+    # ~/.gemini/antigravity: not checked on a Mac yet; if it isn't there, it shows "not on this
+    # computer" rather than guessing). The app: Windows %LOCALAPPDATA%\Programs, macOS /Applications.
     base = p.home / ".gemini" / "antigravity"
-    app = p.programs / "antigravity" / "Antigravity.exe" if p.programs else None
+    apps = [p.programs / "antigravity" / "Antigravity.exe"] if p.programs else []
+    apps += [folder / "Antigravity.app" for folder in p.applications]
     agent = {"id": "antigravity", "name": AGENTS["antigravity"],
-             "installed": base.is_dir() or bool(app and app.is_file()), "state": "off", "task": None,
+             "installed": base.is_dir() or any(a.exists() for a in apps), "state": "off", "task": None,
              "open_sessions": 0,
              "limit": _limit(False, "Antigravity keeps no usage numbers on this PC. Mark it as limited when it says so.")}
     if not agent["installed"]:

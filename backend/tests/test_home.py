@@ -219,9 +219,10 @@ def test_settings_are_checked(api):
 def test_system_reports_wifi_and_bluetooth_shapes(api):
     c, _, _ = api
     body = c.get("/api/home/system").json()
-    assert set(body) == {"wifi", "bluetooth"}
+    assert set(body) == {"wifi", "bluetooth", "battery"}
     assert body["wifi"] is None or set(body["wifi"]) == {"connected", "name", "signal"}
     assert body["bluetooth"] in (True, False, None)
+    assert body["battery"] is None or set(body["battery"]) == {"present", "level", "charging"}
 
 
 def test_the_island_note_is_a_real_note_in_the_inbox(api):

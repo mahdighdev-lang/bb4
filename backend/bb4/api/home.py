@@ -131,9 +131,13 @@ def unpin(pin_id: int, db: sqlite3.Connection = Depends(get_db)):
 
 @router.get("/home/system")
 async def home_system():
-    """Wi-Fi (`null` without an adapter) and whether Bluetooth is on (`null` if unknown)."""
+    """Wi-Fi (`null` without an adapter), whether Bluetooth is on (`null` if unknown), and the
+    battery where BB4 reads it itself (a Mac, from pmset; `null` elsewhere: the island then asks
+    the browser engine)."""
     wifi = await run_in_threadpool(system.wifi)
+    battery = await run_in_threadpool(system.battery)
     return {
         "wifi": dataclasses.asdict(wifi) if wifi else None,
         "bluetooth": await system.bluetooth_on(),
+        "battery": dataclasses.asdict(battery) if battery else None,
     }

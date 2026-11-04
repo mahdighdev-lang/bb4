@@ -6,7 +6,7 @@ exception, and it is small:
 - Every address starts with a random 128-bit token that is only in the QR code the island shows,
   so nobody else on the network can guess it. A wrong token gets a plain 404.
 - It does three things: the small page your phone opens, receiving a file from the phone (saved
-  in Downloads\\BB4), and sending the files you chose on the PC. Nothing else of BB4 is reachable.
+  in Downloads/BB4), and sending the files you chose on the PC. Nothing else of BB4 is reachable.
 """
 
 from __future__ import annotations
@@ -23,7 +23,8 @@ from pathlib import Path
 
 IDLE_S = 10 * 60
 # One fixed port, so Windows Firewall can allow exactly this one (BB4_TRAY_PORT changes it). If
-# it's taken, any free port is used, which the firewall may then block.
+# it's taken, any free port is used, which the firewall may then block. (The macOS firewall
+# allows or blocks by app, not by port: it asks once about Python.)
 PORT = int(os.environ.get("BB4_TRAY_PORT", "8765"))
 MAX_BYTES = 4 * 1024**3  # one file from the phone
 KEEP_RECEIVED = 30       # how many received files the tray lists
@@ -34,18 +35,78 @@ def _windows_lan() -> list[str]:
     network. A VPN's tunnel (which often takes the default route) has none, so it's left out."""
     import subprocess
 
+    from bb4 import platforms
+
     script = ("Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and "
               "$_.IPv4DefaultGateway.NextHop -ne '0.0.0.0' -and $_.NetAdapter.Status -eq 'Up' } | "
               "ForEach-Object { \"$($_.IPv4Address.IPAddress)|$($_.InterfaceAlias)\" }")
     try:
         out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", script], capture_output=True, timeout=15,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("utf-8", "replace")
+                             **platforms.quiet()).stdout.decode("utf-8", "replace")
     except (OSError, subprocess.TimeoutExpired):
         return []
     rows = [line.strip().split("|", 1) for line in out.splitlines() if "|" in line]
     # Wi-Fi first (the phone is usually there), then any other adapter
     rows.sort(key=lambda r: 0 if re.search(r"wi-?fi|wlan|wireless", r[1], re.I) else 1)
     return [r[0].split()[0] for r in rows if r[0]]
+
+
+# ---------- macOS ----------
+
+# Interfaces a VPN or the system makes (utun: most VPNs and iCloud Private Relay; ipsec, ppp,
+# WireGuard...). A phone on the Wi-Fi can't reach this Mac through them.
+_TUNNEL = re.compile(r"^(utun|ipsec|ppp|tun|tap|wg|gif|stf|awdl|llw|bridge|anpi|ap)\d*$")
+
+
+def is_tunnel(device: str) -> bool:
+    return bool(_TUNNEL.match(device or ""))
+
+
+def parse_route(text: str) -> tuple[str | None, str | None]:
+    """`route -n get default` -> (gateway, interface)."""
+    gateway = re.search(r"^\s*gateway:\s*(\S+)", text, re.MULTILINE)
+    interface = re.search(r"^\s*interface:\s*(\S+)", text, re.MULTILINE)
+    return (gateway.group(1) if gateway else None), (interface.group(1) if interface else None)
+
+
+def mac_candidates(ports: list[tuple[str, str]], found: dict[str, tuple[str | None, str | None]],
+                   default_device: str | None) -> list[str]:
+    """This Mac's local-network addresses, best first: Wi-Fi, then other network ports (Ethernet,
+    USB), then the default route's interface if it isn't a tunnel. `found`: device -> (address,
+    router) from ipconfig. Only an interface with a router of its own counts (as on Windows): a
+    VPN's tunnel has none and is never offered."""
+    order = [d for p, d in ports if re.search(r"wi-?fi|airport", p, re.I)]
+    order += [d for p, d in ports if d not in order]
+    if default_device and default_device not in order:
+        order.append(default_device)
+    out = []
+    for device in order:
+        address, router = found.get(device, (None, None))
+        if is_tunnel(device) or not address or not router:
+            continue
+        if address not in out:
+            out.append(address)
+    return out
+
+
+def _mac_lan() -> list[str]:
+    import subprocess
+
+    from bb4.home.system import parse_hardware_ports
+
+    def out(*args: str) -> str:
+        try:
+            p = subprocess.run(list(args), capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return p.stdout.strip() if p.returncode == 0 else ""
+
+    ports = parse_hardware_ports(out("networksetup", "-listallhardwareports"))
+    _, default_device = parse_route(out("route", "-n", "get", "default"))
+    devices = [d for _, d in ports] + ([default_device] if default_device else [])
+    found = {d: (out("ipconfig", "getifaddr", d) or None, out("ipconfig", "getoption", d, "router") or None)
+             for d in dict.fromkeys(devices) if not is_tunnel(d)}
+    return mac_candidates(ports, found, default_device)
 
 
 def pick_address(candidates: list[str]) -> str | None:
@@ -69,8 +130,10 @@ def pick_address(candidates: list[str]) -> str | None:
 def lan_address() -> str | None:
     """This PC's address on your local network, for the phone. Not simply the default route's:
     with a VPN on, that is the VPN's tunnel, which the phone can't reach."""
-    if os.name == "nt":
-        found = _windows_lan()
+    from bb4 import platforms
+
+    if platforms.is_windows() or platforms.is_macos():
+        found = _windows_lan() if platforms.is_windows() else _mac_lan()
         if found:
             return found[0]
     try:

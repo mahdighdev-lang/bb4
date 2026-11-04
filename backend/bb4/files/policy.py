@@ -66,6 +66,12 @@ def forbidden_roots(data_dir: Path | None = None) -> list[Path]:
             roots.append(Path(value))
     home = Path.home()
     roots.append(home / "AppData")
+    from bb4 import platforms
+
+    if platforms.is_macos():
+        # the system, apps, and every app's own data (Library holds mail, keychains, browsers)
+        roots += [Path("/System"), Path("/Library"), Path("/Applications"), Path("/private/etc"),
+                  Path("/usr"), Path("/bin"), Path("/sbin"), Path("/opt"), home / "Library"]
     if data_dir is not None:
         roots.append(data_dir)  # BB4's own database, backups and snapshots
     return roots
