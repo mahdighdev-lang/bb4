@@ -1,6 +1,7 @@
 // The Focus page: two scroll wheels (hours, minutes), presets, Reset and Start, "Done at"; and
-// the little ring on the pill while it runs.
-import { type KeyboardEvent, type WheelEvent, useRef } from "react";
+// the little ring on the pill while it runs. Its Alarm side: a time of day, weekdays, Stop/Snooze.
+import { type KeyboardEvent, type WheelEvent, useRef, useState } from "react";
+import { type AlarmControl, DAY_LETTERS, DAY_NAMES, nextRing, repeatLabel, ringsIn } from "./alarm";
 import { type FocusControl, MINUTE, PRESETS, clock, doneAt, remaining, share } from "./focus";
 import { play } from "./sound";
 
@@ -73,9 +74,118 @@ function Wheel({ label, unit, value, max, onChange }: {
   );
 }
 
+/** A countdown whose digits roll in as they change (each digit is its own element, re-made
+ *  only when it changes, so only the digits that tick move). */
+function Ticking({ text, className }: { text: string; className: string }) {
+  return (
+    <span className={className} aria-label={text}>
+      {[...text].map((c, i) => (
+        <span key={`${text.length - i}:${c}`} className={/\d/.test(c) ? "digit" : undefined} aria-hidden="true">{c}</span>
+      ))}
+    </span>
+  );
+}
+
 const fmt = (d: Date) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-export function FocusPage({ timer }: { timer: FocusControl }) {
+/** Focus | Alarm, at the bottom left of the page. */
+function ViewSwitch({ view, onView }: { view: "focus" | "alarm"; onView: (v: "focus" | "alarm") => void }) {
+  return (
+    <div className="segmented" role="group" aria-label="Timer or alarm">
+      {(["focus", "alarm"] as const).map(v => (
+        <button key={v} aria-pressed={view === v} onClick={() => onView(v)}>
+          {v === "focus" ? "Focus" : "Alarm"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const BELL = (
+  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />
+  </svg>
+);
+
+function AlarmView({ alarm: control, onView }: { alarm: AlarmControl; onView: (v: "focus" | "alarm") => void }) {
+  const { alarm, now, ringing } = control;
+  const next = nextRing(alarm, now);
+  const order = [1, 2, 3, 4, 5, 6, 0]; // Monday first
+  return (
+    <div className="focus alarm">
+      <div className="focus-main">
+        <button className={`pill-button alarm-switch${alarm.on ? " on" : ""}`} aria-pressed={alarm.on} onClick={control.toggle} disabled={ringing}>
+          {BELL}
+          {alarm.on ? "On" : "Off"}
+        </button>
+
+        {ringing ? (
+          <div className="countdown ringing" role="alert">
+            <span className="alarm-bell">{BELL}</span>
+            <span className="countdown-time">{fmt(new Date(2000, 0, 1, alarm.hour, alarm.minute))}</span>
+          </div>
+        ) : (
+          <div className="picker">
+            <Wheel label="Alarm hour" unit="h" value={alarm.hour} max={23} onChange={h => control.set(h, alarm.minute)} />
+            <Wheel label="Alarm minute" unit="m" value={alarm.minute} max={59} onChange={m => control.set(alarm.hour, m)} />
+          </div>
+        )}
+
+        {ringing ? (
+          <div className="alarm-actions">
+            <button className="pill-button primary" onClick={control.stop}>Stop</button>
+            <button className="pill-button" onClick={control.snooze}>Snooze 5 min</button>
+          </div>
+        ) : (
+          <button className="pill-button primary" onClick={alarm.on ? control.toggle : () => control.set(alarm.hour, alarm.minute)}>
+            {alarm.on ? "Turn off" : "Set alarm"}
+          </button>
+        )}
+      </div>
+
+      <div className="focus-bottom">
+        <ViewSwitch view="alarm" onView={onView} />
+        <div className="presets" role="group" aria-label="Repeat on">
+          {order.map(d => (
+            <button key={d} className="mood day" title={DAY_NAMES[d]} aria-label={DAY_NAMES[d]} aria-pressed={alarm.days.includes(d)} onClick={() => control.toggleDay(d)}>
+              {DAY_LETTERS[d]}
+            </button>
+          ))}
+        </div>
+        <span className="muted small">
+          {ringing ? "Ringing" : next != null
+            ? `${alarm.snoozeUntil ? "Snoozed, rings" : repeatLabel(alarm.days) + ", rings"} ${ringsIn(next - now)}`
+            : "Off"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function FocusPage({ timer, alarm }: { timer: FocusControl; alarm: AlarmControl }) {
+  const [view, setView] = useState<"focus" | "alarm">(() => (alarm.ringing ? "alarm" : remembered()));
+  const onView = (v: "focus" | "alarm") => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* not remembered */
+    }
+  };
+  if (view === "alarm" || alarm.ringing) return <AlarmView alarm={alarm} onView={onView} />;
+  return <FocusView timer={timer} onView={onView} />;
+}
+
+const VIEW_KEY = "bb4-island-focus-view";
+function remembered(): "focus" | "alarm" {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "alarm" ? "alarm" : "focus";
+  } catch {
+    return "focus";
+  }
+}
+
+function FocusView({ timer, onView }: { timer: FocusControl; onView: (v: "focus" | "alarm") => void }) {
   const { focus, now } = timer;
   const minutes = Math.round(focus.durationMs / MINUTE);
   const h = Math.floor(minutes / 60), m = minutes % 60;
@@ -98,7 +208,9 @@ export function FocusPage({ timer }: { timer: FocusControl }) {
               <circle cx="60" cy="60" r="52" className="ring-track" />
               <circle cx="60" cy="60" r="52" className="ring-fill" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - share(focus, now)} />
             </svg>
-            <span className="countdown-time">{focus.phase === "done" ? "Done!" : clock(remaining(focus, now))}</span>
+            {focus.phase === "done"
+              ? <span className="countdown-time done">Done!</span>
+              : <Ticking className="countdown-time" text={clock(remaining(focus, now))} />}
           </div>
         ) : (
           <div className="picker">
@@ -121,6 +233,7 @@ export function FocusPage({ timer }: { timer: FocusControl }) {
       </div>
 
       <div className="focus-bottom">
+        <ViewSwitch view="focus" onView={onView} />
         <div className="presets" role="group" aria-label="Quick lengths">
           {PRESETS.map(p => (
             <button key={p} className="mood" disabled={going} aria-pressed={!going && minutes === p} onClick={() => timer.set(p * MINUTE)}>
@@ -145,7 +258,7 @@ export function PillFocus({ timer }: { timer: FocusControl }) {
         <circle cx="10" cy="10" r="7.5" className="ring-track" />
         <circle cx="10" cy="10" r="7.5" className="ring-fill" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - share(focus, now)} />
       </svg>
-      <span className="time">{clock(remaining(focus, now))}</span>
+      <Ticking className="time" text={clock(remaining(focus, now))} />
     </span>
   );
 }

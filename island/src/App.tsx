@@ -11,6 +11,7 @@ import { SettingsPage } from "./Settings";
 import { ClipboardPage, type NoteControl, NotePage, useClips, useNote } from "./ClipNote";
 import { type FocusControl, useFocus } from "./focus";
 import { FocusPage, PillFocus } from "./FocusPage";
+import { type AlarmControl, useAlarm } from "./alarm";
 import type { Clip, PowerAction } from "./bridge";
 import { GOODBYE_MAX_MS, GOODBYE_MS, type Line, POWER_LABELS, goodbye, hello, spoken } from "./greetings";
 import { speak } from "./voice";
@@ -55,7 +56,10 @@ export interface News {
   tab?: IslandState["tab"];
 }
 
-function Content({ state, now, eyes, audio, media, look, home, timer, clips, note, chat, voice, news, whisper, onOpen, onTab, onClose, onPower }: {
+/** The focus timer is going (its countdown is on the pill, which then grows a little). */
+const timing = (timer: FocusControl) => timer.focus.phase === "running" || timer.focus.phase === "paused";
+
+function Content({ state, now, eyes, audio, media, look, home, timer, alarm, clips, note, chat, voice, news, whisper, onOpen, onTab, onClose, onPower }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
@@ -64,6 +68,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
   look: Look;
   home: HomeData;
   timer: FocusControl;
+  alarm: AlarmControl;
   clips: Clip[];
   note: NoteControl;
   chat: ChatControl;
@@ -77,7 +82,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
 }) {
   const song = media.state;
   const singing = Boolean(song?.playing && syncedLines(media)); // a line of lyrics on the pill
-  const shape = shapeFor(state.mode, singing || Boolean(whisper));
+  const shape = shapeFor(state.mode, singing || Boolean(whisper), timing(timer));
   // Laid out at the mode's final size, so nothing reflows while the shape springs around it.
   const style = { width: shape.width, height: shape.height };
 
@@ -105,7 +110,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
             ))}
           </div>
           {audio.playing && <Equalizer meter={audio.meter} />}
-          <button className="close" aria-label="Open BB4 in the browser" title="Open BB4 in the browser" onClick={() => bridge().openBB4()}>
+          <button className="close browser-button" aria-label="Open BB4 in the browser" title="Open BB4 in the browser" onClick={() => bridge().openBB4()}>
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
               <circle cx="12" cy="12" r="9" />
               <path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z" />
@@ -143,7 +148,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
           ) : state.tab === "chat" ? (
             <ChatPage chat={chat} clips={clips} eyes={eyes} readAloud={voice.readAloud} />
           ) : state.tab === "focus" ? (
-            <FocusPage timer={timer} />
+            <FocusPage timer={timer} alarm={alarm} />
           ) : state.tab === "clipboard" ? (
             <ClipboardPage clips={clips} note={note} />
           ) : state.tab === "note" ? (
@@ -209,7 +214,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, clips, not
             </span>
           ) : singing && <PillLyric media={media} />}
           <span className="pill-end">
-            {(timer.focus.phase === "running" || timer.focus.phase === "paused") && <PillFocus timer={timer} />}
+            {timing(timer) && <PillFocus timer={timer} />}
             {song?.playing && <Cover media={media} size={20} />}
             {/* the clock and the bars trade places with a quick roll */}
             <span className="swap" key={audio.playing ? "bars" : "clock"}>
@@ -246,6 +251,17 @@ export function Island() {
     dispatch({ type: "nudge" });
   };
   const timer = useFocus(() => tell({ title: "Time's up!", sub: "Your focus time is done. Nice work!", tab: "focus" }));
+  // The alarm: a peek that stays (and BB calling out, below) until you stop or snooze it.
+  const alarm = useAlarm(ringing => {
+    if (ringing) {
+      setNews({ title: "Alarm", sub: "Click to stop or snooze", tab: "focus" });
+      eyes.show("surprised", 3000);
+      dispatch({ type: "nudge" });
+    } else {
+      setNews(null);
+      if (!inside.current) dispatch({ type: "settle" });
+    }
+  });
 
   // BB says it out loud too, in BB4's voice, when sounds are on and a voice is installed.
   const hasVoice = useRef(false);
@@ -313,7 +329,7 @@ export function Island() {
     if (watchingChat.current) return;
     tell({ title: "BB4 answered", sub: answer.content.replace(/\s+/g, " ").slice(0, 80), tab: "chat" });
   });
-  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media)))));
+  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media))), timing(timer)));
 
   useEffect(() => {
     bridge().setFocused(expanded);
@@ -383,13 +399,24 @@ export function Island() {
 
   // A peek with news goes back after 5 s, unless the pointer is on it; the news is then over.
   useEffect(() => {
-    if (!news) return;
+    if (!news || alarm.ringing) return; // a ringing alarm stays until Stop or Snooze
     const t = setTimeout(() => {
       if (!inside.current) dispatch({ type: "settle" });
       setNews(null);
     }, 5000);
     return () => clearTimeout(t);
-  }, [news]);
+  }, [news, alarm.ringing]);
+
+  // While the alarm rings: BB calls out every 1.6 s (it gives up after a minute, alarm.ts).
+  useEffect(() => {
+    if (!alarm.ringing) return;
+    play("attention");
+    const t = setInterval(() => {
+      play("attention");
+      eyes.show("surprised", 1200);
+    }, 1600);
+    return () => clearInterval(t);
+  }, [alarm.ringing]);
 
   // ...and once you leave it alone for 2 s, it slides away again.
   const stateRef = useRef(state);
@@ -441,6 +468,7 @@ export function Island() {
           look={look}
           home={home}
           timer={timer}
+          alarm={alarm}
           clips={clips}
           note={note}
           chat={chat}

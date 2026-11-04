@@ -24,9 +24,12 @@ export const SHAPES: Record<Mode, Shape> = {
 /** The resting pill while a song with timed lyrics plays: wide enough for a line, and it keeps
  *  this width for the whole song so nothing jumps between lines. */
 const WIDE_REST: Shape = { ...SHAPES.rest, width: 400 };
+/** The resting pill with more to show at its end (the focus countdown beside the clock). */
+const BUSY_REST: Shape = { ...SHAPES.rest, width: 264 };
 
-export function shapeFor(mode: Mode, wide = false): Shape {
-  return wide && mode === "rest" ? WIDE_REST : SHAPES[mode];
+export function shapeFor(mode: Mode, wide = false, busy = false): Shape {
+  if (mode !== "rest") return SHAPES[mode];
+  return wide ? WIDE_REST : busy ? BUSY_REST : SHAPES.rest;
 }
 
 /** How far the inward curves reach beside the body, where the island meets the top edge. */

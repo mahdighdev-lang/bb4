@@ -64,6 +64,11 @@ app.whenReady().then(async () => {
     for (const name of ['Chat', 'Focus', 'Clipboard', 'Note']) {
       await tab(name);
       await shot('4-' + name.toLowerCase());
+      if (name === 'Focus') { // its other side, and back
+        await js(`[...document.querySelectorAll('.segmented button')].find(b => b.textContent === 'Alarm').click()`);
+        await shot('4-alarm');
+        await js(`[...document.querySelectorAll('.segmented button')].find(b => b.textContent === 'Focus').click()`);
+      }
     }
   }
   await js(`document.getElementById('settings-button').click()`);

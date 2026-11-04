@@ -469,6 +469,42 @@ describe("Focus, clipboard and note", () => {
     expect(screen.getByRole("tabpanel")).toHaveTextContent(/Done at/);
   });
 
+  it("switches to the alarm, sets it for weekdays, and says when it rings", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await page(user, "Focus");
+    await user.click(screen.getByRole("button", { name: "Alarm" }));
+    expect(screen.getByRole("spinbutton", { name: "Alarm hour" })).toHaveAttribute("aria-valuenow", "7");
+    await user.click(screen.getByRole("button", { name: "Set alarm" }));
+    for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]) {
+      await user.click(screen.getByRole("button", { name: day }));
+    }
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(/Weekdays, rings in/);
+    expect(JSON.parse(localStorage.getItem("bb4-island-alarm")!)).toMatchObject({ on: true, days: [1, 2, 3, 4, 5] });
+    await user.click(screen.getByRole("button", { name: "Turn off" }));
+    expect(screen.getByRole("button", { name: "Set alarm" })).toBeInTheDocument();
+    localStorage.removeItem("bb4-island-alarm");
+    localStorage.removeItem("bb4-island-focus-view");
+  });
+
+  it("rings: a peek that stays, BB calling out, and Stop on the alarm page", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("bb4-island-alarm", JSON.stringify({ on: true, hour: 7, minute: 0, days: [], snoozeUntil: Date.now() + 1200 }));
+    try {
+      render(<Island />);
+      await act(() => new Promise(r => setTimeout(r, 2600)));
+      expect(island()).toHaveAttribute("data-mode", "peek");
+      expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("Alarm");
+      expect(played()).toContain("attention");
+      await user.click(screen.getByRole("button", { name: "Open BB4 Island" }));
+      await user.click(screen.getByRole("button", { name: "Stop" }));
+      expect(screen.getByRole("button", { name: "Set alarm" })).toBeInTheDocument(); // a one-off turns itself off
+    } finally {
+      localStorage.removeItem("bb4-island-alarm");
+      localStorage.removeItem("bb4-island-focus-view");
+    }
+  });
+
   it("runs, pauses and shows the countdown on the pill", async () => {
     const user = userEvent.setup();
     render(<Island />);
