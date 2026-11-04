@@ -10,7 +10,8 @@ export interface AudioLevels {
 }
 
 /** `active`: false while the island is hidden, which pauses the analysis to save CPU. */
-export function useAudioLevels(active: boolean): AudioLevels {
+/** `run`: a new number starts listening afresh (after the PC wakes, its sound devices may differ). */
+export function useAudioLevels(active: boolean, run = 0): AudioLevels {
   const meter = useRef<Meter>(newMeter());
   const [playing, setPlaying] = useState(false);
   const analyser = useRef<AnalyserNode | null>(null);
@@ -44,7 +45,7 @@ export function useAudioLevels(active: boolean): AudioLevels {
       stream?.getTracks().forEach(t => t.stop());
       void context?.close();
     };
-  }, []);
+  }, [run]);
 
   // Measure every frame while the island is on screen.
   useEffect(() => {

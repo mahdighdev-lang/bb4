@@ -14,7 +14,7 @@ import { FocusPage, PillAlarm, PillFocus } from "./FocusPage";
 import { PowerButton, PowerSheet } from "./Power";
 import { type AlarmControl, useAlarm } from "./alarm";
 import type { Clip, PowerAction } from "./bridge";
-import { GOODBYE_MAX_MS, GOODBYE_MS, type Line, POWER_LABELS, goodbye, hello, spoken } from "./greetings";
+import { GOODBYE_MAX_MS, GOODBYE_MS, type Line, POWER_LABELS, goodbye, hello, spoken, welcomeBack } from "./greetings";
 import { speak } from "./voice";
 import { type ChatControl, useChat } from "./chat";
 import { ChatPage } from "./ChatPage";
@@ -268,7 +268,8 @@ export function Island() {
   const [state, dispatch] = useReducer(reduce, initialState);
   const shapeRef = useRef<HTMLDivElement>(null);
   const now = useClock();
-  const audio = useAudioLevels(state.mode !== "hidden");
+  const [audioRun, setAudioRun] = useState(0); // a new number listens to the PC's sound afresh
+  const audio = useAudioLevels(state.mode !== "hidden", audioRun);
   const media = useMedia();
   const eyes = useEyes(state.mode, Boolean(media.state?.playing) || audio.playing);
   const coverColor = useCoverColor(media.state ? media.cover : null); // tints the gradients
@@ -317,29 +318,35 @@ export function Island() {
     const t = setTimeout(() => setWhisper(null), 3600); // each line stays a moment, then the pill settles
     return () => clearTimeout(t);
   }, [whisper]);
+  const greetLater = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const greet = (line: Line) => {
+    clearTimeout(greetLater.current);
+    if (lookRef.current.greet === "line") {
+      // quietly (no voice, no chirp): the words on the pill, where lyrics go, two lines one
+      // after the other, while BB hops about happily (styles.css "joyful")
+      eyes.show("happy", 6500);
+      setWhisper(line.title);
+      greetLater.current = setTimeout(() => setWhisper(line.sub), 2600);
+      return;
+    }
+    play("wake");
+    eyes.show("happy", 4000);
+    setNews({ ...line, tab: "chat" });
+    dispatch({ type: "nudge" });
+    void sayAloud(line);
+  };
+  // ...and again when the PC wakes from sleep or hibernation (main.cjs waits for you to sign in)
+  useEffect(() => bridge().onWake(() => {
+    setAudioRun(n => n + 1); // the sound devices may have changed while it slept
+    greet(welcomeBack(new Date()));
+  }), []);
   useEffect(() => {
     if (greeted.current) return;
     greeted.current = true;
-    let later: ReturnType<typeof setTimeout> | undefined;
-    const t = setTimeout(() => {
-      const line = hello(new Date());
-      if (lookRef.current.greet === "line") {
-        // quietly (no voice, no chirp): the words on the pill, where lyrics go, two lines one
-        // after the other, while BB hops about happily (styles.css "joyful")
-        eyes.show("happy", 6500);
-        setWhisper(line.title);
-        later = setTimeout(() => setWhisper(line.sub), 2600);
-        return;
-      }
-      play("wake");
-      eyes.show("happy", 4000);
-      setNews({ ...line, tab: "chat" });
-      dispatch({ type: "nudge" });
-      void sayAloud(line);
-    }, 1800);
+    const t = setTimeout(() => greet(hello(new Date())), 1800);
     return () => {
       clearTimeout(t);
-      clearTimeout(later);
+      clearTimeout(greetLater.current);
     };
   }, []);
 
