@@ -125,45 +125,48 @@ export function AssistantSettings() {
         </p>
       )}
 
-      {status && (
-        <section aria-label="Model status">
-          <p role="status" className={ready ? undefined : "error"}>
-            {ready
-              ? `Ready to go: ${status.model} is installed and Ollama is running.`
-              : (status.error ?? "Something isn't quite ready yet.")}
-          </p>
-          <p className="muted">
-            Server: {status.base_url} ({status.reachable ? "reachable" : "not reachable"})
-          </p>
-          {status.installed_models.length > 0 && (
-            <p className="muted">Installed models: {status.installed_models.join(", ")}</p>
-          )}
-        </section>
-      )}
+      <section aria-label="Model">
+        <h2>Model</h2>
+        {status && (
+          <section aria-label="Model status">
+            <p role="status" className={ready ? undefined : "error"}>
+              {ready
+                ? `Ready to go: ${status.model} is installed and Ollama is running.`
+                : (status.error ?? "Something isn't quite ready yet.")}
+            </p>
+            <p className="muted">
+              Server: {status.base_url} ({status.reachable ? "reachable" : "not reachable"})
+            </p>
+            {status.installed_models.length > 0 && (
+              <p className="muted">Installed models: {status.installed_models.join(", ")}</p>
+            )}
+          </section>
+        )}
 
-      <div className="row">
-        <label>
-          Model{" "}
-          <input
-            aria-label="Model name"
-            list="installed-models"
-            value={model}
-            maxLength={100}
-            onChange={(e) => setModel(e.target.value)}
-          />
-        </label>
-        <datalist id="installed-models">
-          {status?.installed_models.map((m) => (
-            <option key={m} value={m} />
-          ))}
-        </datalist>
-        <button onClick={() => void save()} disabled={busy || !model.trim()}>
-          Use this model
-        </button>
-        <button onClick={() => void check()} disabled={busy}>
-          Check again
-        </button>
-      </div>
+        <div className="row">
+          <label>
+            Model{" "}
+            <input
+              aria-label="Model name"
+              list="installed-models"
+              value={model}
+              maxLength={100}
+              onChange={(e) => setModel(e.target.value)}
+            />
+          </label>
+          <datalist id="installed-models">
+            {status?.installed_models.map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+          <button onClick={() => void save()} disabled={busy || !model.trim()}>
+            Use this model
+          </button>
+          <button onClick={() => void check()} disabled={busy}>
+            Check again
+          </button>
+        </div>
+      </section>
       {code && (
         <section aria-label="Coding model" className="voice-settings">
           <h2>Coding model</h2>

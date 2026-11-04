@@ -12,6 +12,7 @@ import type {
 import { micSupported, startRecording, type Recording } from "../voice/recorder";
 import { stopTalking, talk, talkKind } from "../voice/talk";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { Eyes } from "./Eyes";
 import { RichText } from "./RichText";
 
 interface Props {
@@ -156,7 +157,7 @@ function Reply({
   return (
     <div className="bubble reply">
       <span className="avatar" aria-hidden="true">
-        B
+        <Eyes size={20} />
       </span>
       <div className="reply-body">
       <RichText text={msg.content} />
@@ -701,6 +702,11 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
               </select>
             </label>
           )}
+          {chatId !== null && (
+            <button className="link" onClick={() => setConfirmDelete(true)} disabled={phase !== null}>
+              Delete this chat…
+            </button>
+          )}
         </div>
         {project && (
           <details className="ai-sources">
@@ -713,19 +719,14 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
             <a href={`#/projects/${project.id}`}>Edit on the project page</a>
           </details>
         )}
-        {chatId !== null && (
-          <div className="row">
-            <span className="spacer" />
-            <button className="link" onClick={() => setConfirmDelete(true)} disabled={phase !== null}>
-              Delete this chat…
-            </button>
-          </div>
-        )}
 
         <div className="messages" role="log" aria-live="polite">
           <div className="thread-col">
           {messages.length === 0 && !pending && (
             <div className="empty chat-empty">
+              <span className="hello-eyes" aria-hidden="true">
+                <Eyes size={36} />
+              </span>
               <h2>{project ? `Working on ${project.name}` : "How can I help?"}</h2>
               <p>
                 Ask me about your projects, notes and shared folders. For example:
@@ -775,8 +776,8 @@ export function ChatView({ chatId, newChatProjectId = null, projects, onOpenChat
                 <p className="note-body">{pending}</p>
               </div>
               <div className="bubble reply">
-                <span className="avatar" aria-hidden="true">
-                  B
+                <span className="avatar thinking" aria-hidden="true">
+                  <Eyes size={20} />
                 </span>
                 <div className="reply-body">
                   <span role="status" className="muted">

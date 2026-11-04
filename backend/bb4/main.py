@@ -198,8 +198,9 @@ def create_app(
             if full_path == "api" or full_path.startswith("api/"):
                 raise HTTPException(404, "Not found")
             candidate = (root / full_path).resolve()
-            if candidate.is_file() and candidate.is_relative_to(root):
-                return FileResponse(candidate)
-            return FileResponse(root / "index.html")  # client-side routes
+            if candidate.is_file() and candidate.is_relative_to(root) and candidate.name != "index.html":
+                return FileResponse(candidate)  # hashed asset names: a new build gets new names
+            # client-side routes; asked afresh each time so a new build shows without a hard reload
+            return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app

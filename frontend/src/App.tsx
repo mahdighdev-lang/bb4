@@ -4,6 +4,7 @@ import { AssistantSettings } from "./components/AssistantSettings";
 import { ChatView } from "./components/ChatView";
 import { CommandBar } from "./components/CommandBar";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { Eyes } from "./components/Eyes";
 import { FoldersPanel } from "./components/FoldersPanel";
 import { ProjectDetail } from "./components/ProjectDetail";
 import { ProjectList } from "./components/ProjectList";
@@ -66,6 +67,52 @@ function useTheme(): [Theme, (t: Theme) => void] {
     }
   }, [theme]);
   return [theme, setTheme];
+}
+
+function ThemeIcon({ theme }: { theme: Theme }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {theme === "light" ? (
+        <>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+        </>
+      ) : theme === "dark" ? (
+        <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+      ) : (
+        <>
+          <rect x="3" y="4.5" width="18" height="12" rx="2" />
+          <path d="M8.5 20h7M12 16.5V20" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** The Projects page with nothing open: every project as a card. */
+function ProjectsOverview({ projects, onSelect }: { projects: Project[]; onSelect: (id: number) => void }) {
+  return (
+    <main className="detail">
+      <div className="overview-head">
+        <h2 className="page-title">Projects</h2>
+        <p className="muted">{projects.length} in all · Ctrl+K searches everything</p>
+      </div>
+      {projects.length === 0 ? (
+        <p className="empty">No projects yet. Name your first one in the list on the left.</p>
+      ) : (
+        <ul className="overview">
+          {projects.map((p) => (
+            <li key={p.id}>
+              <button onClick={() => onSelect(p.id)}>
+                <span className="name">{p.name}</span>
+                <span className={`badge status-${p.status}`}>{p.status}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
 }
 
 export default function App() {
@@ -133,7 +180,9 @@ export default function App() {
     <div className="app">
       <header>
         <h1>
-          <img className="brand-mark" src="/logo.png" alt="" width={28} height={28} />
+          <span className="brand-mark">
+            <Eyes size={26} />
+          </span>
           BB4
         </h1>
         <nav className="topnav" aria-label="Main">
@@ -172,9 +221,10 @@ export default function App() {
         <button
           className="theme-toggle"
           onClick={() => setTheme(NEXT_THEME[theme])}
-          title="Switch between system, light and dark appearance"
+          title={`Appearance: ${theme} (click to switch between system, light and dark)`}
         >
-          Theme: {theme}
+          <span className="visually-hidden">Theme: {theme}</span>
+          <ThemeIcon theme={theme} />
         </button>
       </header>
       {error && (
@@ -182,7 +232,9 @@ export default function App() {
           {error}
         </p>
       )}
-      <div className={route.view === "chat" ? "layout is-chat" : "layout"}>
+      {/* the projects list is only beside the projects; chat has its own list, and the
+          Folders and Assistant pages get the whole width */}
+      <div className={route.view === "home" || route.view === "project" ? "layout" : "layout no-sidebar"}>
         <ProjectList
           projects={projects}
           selectedId={selectedId}
@@ -209,7 +261,7 @@ export default function App() {
         ) : route.view === "assistant" ? (
           <AssistantSettings />
         ) : route.view === "home" ? (
-          <main className="detail empty">Pick a project from the list, or press Ctrl+K to search.</main>
+          <ProjectsOverview projects={projects} onSelect={selectProject} />
         ) : (
           <ProjectDetail
             key={route.id}
