@@ -26,18 +26,63 @@ MAX_BYTES = 4 * 1024**3  # one file from the phone
 KEEP_RECEIVED = 30       # how many received files the tray lists
 
 
+def _windows_lan() -> list[str]:
+    """Windows: the IPv4 addresses of adapters that are up and have a real gateway on the local
+    network. A VPN's tunnel (which often takes the default route) has none, so it's left out."""
+    import subprocess
+
+    script = ("Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and "
+              "$_.IPv4DefaultGateway.NextHop -ne '0.0.0.0' -and $_.NetAdapter.Status -eq 'Up' } | "
+              "ForEach-Object { \"$($_.IPv4Address.IPAddress)|$($_.InterfaceAlias)\" }")
+    try:
+        out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", script], capture_output=True, timeout=15,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    rows = [line.strip().split("|", 1) for line in out.splitlines() if "|" in line]
+    # Wi-Fi first (the phone is usually there), then any other adapter
+    rows.sort(key=lambda r: 0 if re.search(r"wi-?fi|wlan|wireless", r[1], re.I) else 1)
+    return [r[0].split()[0] for r in rows if r[0]]
+
+
+def pick_address(candidates: list[str]) -> str | None:
+    """The likeliest home-network address among this PC's IPv4 addresses: 192.168.x first, then
+    10.x, then 172.16-31.x; never loopback or 169.254.x (no network)."""
+    def rank(ip: str) -> int:
+        a = [int(x) for x in ip.split(".")]
+        if a[0] == 192 and a[1] == 168:
+            return 0
+        if a[0] == 10:
+            return 1
+        if a[0] == 172 and 16 <= a[1] <= 31:
+            return 2
+        return 3
+
+    usable = [ip for ip in candidates if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", ip)
+              and not ip.startswith(("127.", "169.254.", "0."))]
+    return min(usable, key=rank) if usable else None
+
+
 def lan_address() -> str | None:
-    """This PC's address on the local network (the one its default route uses). A UDP "connect"
-    sends nothing; it only asks Windows which interface would be used."""
+    """This PC's address on your local network, for the phone. Not simply the default route's:
+    with a VPN on, that is the VPN's tunnel, which the phone can't reach."""
+    if os.name == "nt":
+        found = _windows_lan()
+        if found:
+            return found[0]
+    try:
+        names = {a[4][0] for a in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
+    except OSError:
+        names = set()
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        s.connect(("192.0.2.1", 9))  # TEST-NET-1: never routed anywhere real
-        ip = s.getsockname()[0]
+        s.connect(("192.0.2.1", 9))  # TEST-NET-1: sends nothing, only asks which interface
+        names.add(s.getsockname()[0])
     except OSError:
-        return None
+        pass
     finally:
         s.close()
-    return None if ip.startswith("127.") or ip == "0.0.0.0" else ip
+    return pick_address(sorted(names))
 
 
 _RESERVED = re.compile(r"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", re.I)
