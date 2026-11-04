@@ -81,6 +81,9 @@ def create_app(
         tray = getattr(app.state, "tray", None)  # the phone listener (bb4.tray) stops with BB4
         if tray is not None:
             tray.stop()
+        codex = getattr(app.state, "codex_server", None)  # and the Codex kept for chats
+        if codex is not None:
+            codex.close()
 
     app = FastAPI(title="BB4", version="0.1.0", lifespan=lifespan)
     app.state.db_path = path

@@ -168,8 +168,10 @@ def parse_codex(code: int, out: str, err: str) -> Reply:
 
 
 def ask(agent: str, message: str, session: str | None, *, workdir: Path, tool: str | None = None,
-        runner: Runner = run, home: Path | None = None) -> Reply:
-    """One turn with the agent; `session` continues an earlier conversation."""
+        runner: Runner = run, home: Path | None = None, codex=None) -> Reply:
+    """One turn with the agent; `session` continues an earlier conversation. `codex`: a running
+    Codex (bb4/agents/codex_server.py) to ask instead of starting one; if it fails for a reason
+    other than a limit or the sign-in, the one-shot way is tried."""
     if agent == "antigravity":
         raise AgentChatError("missing", availability(agent, None)["note"])
     tool = tool or find_tool(agent, home)
@@ -181,6 +183,12 @@ def ask(agent: str, message: str, session: str | None, *, workdir: Path, tool: s
         if session:
             args += ["--resume", session]
         return parse_claude(*runner(args, message, workdir, TIMEOUT_S))
+    if agent == "codex" and codex is not None:
+        try:
+            return codex.ask(message, session)
+        except AgentChatError as exc:
+            if exc.kind in ("limit", "login"):
+                raise
     if agent == "codex":
         args = [tool, "exec", "--json", "--skip-git-repo-check",
                 "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"']
