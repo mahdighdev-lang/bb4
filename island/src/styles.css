@@ -2576,15 +2576,21 @@ kbd {
 }
 
 /* Home: the events and the Agents card share the bottom row */
+/* the same columns as the cards above, so the edges line up: the events under the clock, the
+   Agents card under the music and PC cards */
 .home-bottom {
   display: grid;
-  grid-template-columns: 0.9fr 2fr;
+  grid-template-columns: 1.15fr 1fr 1fr;
   gap: 12px;
   flex: none;
 }
 
-.home-bottom.alone {
-  grid-template-columns: 1fr;
+.home-bottom .agents-card {
+  grid-column: span 2;
+}
+
+.home-bottom.alone .agents-card {
+  grid-column: 1 / -1;
 }
 
 .home-bottom .events {
@@ -2623,4 +2629,10 @@ kbd {
 
 .agents-card-row .agent-text {
   flex: 1;
+}
+
+/* what it's doing and its time, a size down so "Thinking · 12:16" fits beside the mark */
+.agents-card-row .agent-text .small {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
