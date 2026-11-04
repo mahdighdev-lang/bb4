@@ -27,7 +27,7 @@ contextBridge.exposeInMainWorld('bb4Island', {
   /** BB, the companion (electron/companion.cjs): what it does now and where its home on the pill is,
    *  the music's beat while it dances, and when it's back home or an errand is done. */
   companion: state => ipcRenderer.send('island:companion', state),
-  companionBeat: strength => ipcRenderer.send('island:companion-beat', strength),
+  companionBeat: beat => ipcRenderer.send('island:companion-beat', beat),
   onCompanionHome: listener => subscribe('island:companion-home', () => listener()),
   onCompanionDone: listener => subscribe('island:companion-done', listener),
   /** { shortcut, keepHidden } from the settings. */

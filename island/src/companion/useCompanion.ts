@@ -4,20 +4,19 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { bridge } from "../bridge";
 import type { Meter } from "../levels";
-import { type BBMode, type Errand, decide, isOut } from "./brain";
+import { BeatTracker } from "./beat";
+import { type BBMode, DEMAND_MS, type Errand, PARTY_MS, decide, isOut } from "./brain";
 
 export const CHECK_MS = 1000; // how often BB's mode is looked at again
-export const BEAT_MS = 50;    // how often the bass is looked at while BB dances
+export const BEAT_MS = 25;    // how often the bass is looked at while BB dances
 
 export interface CompanionControl {
   mode: BBMode;
   out: boolean;        // BB is out of the notch (its eyes aren't on the pill)
   errand(e: Errand): void;
-}
-
-/** A beat: the bass jumping up after a dip. */
-export function isBeat(previous: number, now: number): boolean {
-  return now > 0.55 && now - previous > 0.18;
+  /** "Dance, BB!": with music BB dances for PARTY_MS; without, it comes out cross wanting some.
+   *  Returns which. */
+  dance(): "dance" | "demand";
 }
 
 export function useCompanion({ enabled, concealed, expanded, music, meter, songId }: {
@@ -32,6 +31,8 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
   const [out, setOut] = useState(false);
   const lastInput = useRef(Date.now());
   const errand = useRef<Errand | null>(null);
+  const partyUntil = useRef(0);
+  const demandUntil = useRef(0);
   const sent = useRef<BBMode>("home");
   const inputs = useRef({ enabled, concealed, expanded, music });
   inputs.current = { enabled, concealed, expanded, music };
@@ -44,7 +45,9 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
 
   const update = () => {
     const i = inputs.current;
-    const next = decide({ ...i, idleMs: Date.now() - lastInput.current, errand: errand.current });
+    const now = Date.now();
+    const next = decide({ ...i, idleMs: now - lastInput.current, errand: errand.current,
+      party: now < partyUntil.current && i.music, demand: now < demandUntil.current });
     if (next === sent.current) return;
     sent.current = next;
     setMode(next);
@@ -54,14 +57,15 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
   const updateRef = useRef(update);
   updateRef.current = update;
 
-  // any key or mouse move: you're there (main.cjs tells the page at most once a second)
+  // any key or mouse move: you're there. Only Windows' own last-input time counts (main.cjs tells
+  // the page at most once a second): the page's pointer events also come when a window appears
+  // over the island (BB's own, coming out), which brought BB straight home again, over and over.
   useEffect(() => {
     const seen = () => {
       lastInput.current = Date.now();
       if (sent.current === "away" || sent.current === "dance" || sent.current === "sleep") updateRef.current();
     };
     const offInput = bridge().onInput(seen);
-    window.addEventListener("pointermove", seen);
     const t = setInterval(() => updateRef.current(), CHECK_MS);
     const offHome = bridge().onCompanionHome(() => setOut(false));
     const offDone = bridge().onCompanionDone(done => {
@@ -70,7 +74,6 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
     });
     return () => {
       offInput();
-      window.removeEventListener("pointermove", seen);
       clearInterval(t);
       offHome();
       offDone();
@@ -80,36 +83,44 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
   // full screen, the island opening, switching it off: BB comes home at once
   useEffect(() => update(), [enabled, concealed, expanded, music]);
 
-  // the song changed while BB was out: it zips to the music controls as if it pressed Next
+  // the song changed while BB was out: it zips to the music controls as if it pressed Next. The
+  // player reports no song for a moment between two, so the last real one is remembered across it.
   const lastSong = useRef(songId);
   useEffect(() => {
-    if (songId && lastSong.current && songId !== lastSong.current && (sent.current === "away" || sent.current === "dance")) {
+    if (!songId) return;
+    if (lastSong.current && songId !== lastSong.current && (sent.current === "away" || sent.current === "dance")) {
       errand.current = "skip";
       update();
     }
     lastSong.current = songId;
   }, [songId]);
 
-  // the beat, while BB dances: the bass band jumping
+  // the beat, while BB dances: the bass band, through a tracker that learns the song's tempo
   useEffect(() => {
     if (mode !== "dance") return;
-    let previous = 0;
-    let lastBeat = 0;
+    const tracker = new BeatTracker();
     const t = setInterval(() => {
-      const bass = meter.current?.shown[0] ?? 0;
-      const now = Date.now();
-      if (isBeat(previous, bass) && now - lastBeat > 200) {
-        lastBeat = now;
-        bridge().companionBeat(bass);
-      }
-      previous = bass;
+      const beat = tracker.feed(meter.current?.shown[0] ?? 0, performance.now());
+      if (beat) bridge().companionBeat(beat);
     }, BEAT_MS);
     return () => clearInterval(t);
   }, [mode, meter]);
 
+  const later = useRef<ReturnType<typeof setTimeout>>(undefined);
   return {
     mode,
     out,
+    dance: () => {
+      const now = Date.now();
+      const music = inputs.current.music;
+      // a new press replaces the last one: music now means dancing, even if BB was still cross
+      partyUntil.current = music ? now + PARTY_MS : 0;
+      demandUntil.current = music ? 0 : now + DEMAND_MS;
+      update();
+      clearTimeout(later.current); // home (or back to what it did) right when it's over
+      later.current = setTimeout(() => updateRef.current(), (music ? PARTY_MS : DEMAND_MS) + 50);
+      return music ? "dance" : "demand";
+    },
     errand: e => {
       const i = inputs.current;
       if (!i.enabled || i.concealed) return; // not now: nobody to see it, or it's switched off

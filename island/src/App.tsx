@@ -69,7 +69,7 @@ const timing = (timer: FocusControl) => timer.focus.phase === "running" || timer
 /** An agent working, shown on the resting pill (a hello line, while it shows, goes first). */
 const pillAgent = (agents: AgentsControl, whisper: string | null): Agent | null => (whisper ? null : agents.working);
 
-function Content({ state, now, eyes, audio, media, look, home, timer, alarm, clips, note, chat, voice, agents, tray, agentChats, agentView, onAgent, news, whisper, onOpen, onTab, onClose, onPower }: {
+function Content({ state, now, eyes, audio, media, look, home, timer, alarm, clips, note, chat, voice, agents, tray, agentChats, onDance, agentView, onAgent, news, whisper, onOpen, onTab, onClose, onPower }: {
   state: IslandState;
   now: Date;
   eyes: EyesControl;
@@ -86,6 +86,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
   agents: AgentsControl;
   tray: TrayControl;
   agentChats: AgentChatsControl;
+  onDance: () => void; // "Dance, BB!"
   agentView: AgentView; // which agent the Agents tab shows, its chat or its Agent page
   onAgent: (view: AgentView) => void;
   news: News | null;
@@ -157,12 +158,12 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
           key={state.tab}
         >
           {state.tab === "music" ? (
-            <MusicPage media={media} />
+            <MusicPage media={media} onDance={onDance} />
           ) : state.tab === "home" ? (
             <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")}
               agents={agents} onAgent={(id, working) => { onAgent({ id, detail: working }); onTab("agents"); }} />
           ) : state.tab === "settings" ? (
-            <SettingsPage home={home} look={look} eyes={eyes} voice={voice} />
+            <SettingsPage home={home} look={look} eyes={eyes} voice={voice} onDance={onDance} />
           ) : state.tab === "tray" ? (
             <TrayPage tray={tray} />
           ) : state.tab === "agents" ? (
@@ -272,9 +273,16 @@ export function Island() {
   const [audioRun, setAudioRun] = useState(0); // a new number listens to the PC's sound afresh
   const audio = useAudioLevels(state.mode !== "hidden", audioRun);
   const media = useMedia();
-  const eyes = useEyes(state.mode, Boolean(media.state?.playing) || audio.playing);
-  const coverColor = useCoverColor(media.state ? media.cover : null); // tints the gradients
   const look = useLook();
+  // BB, the companion (src/companion): out of the notch when you're away, dancing to music,
+  // carrying Tray files
+  const bb = useCompanion({
+    enabled: look.companion, concealed: state.concealed, expanded: state.mode === "expanded", music: audio.playing,
+    meter: audio.meter, songId: media.state ? `${media.state.title}|${media.state.artist}` : null,
+  });
+  // while BB is out the eyes you see are BB's: the island's own don't doze off (and yawn) meanwhile
+  const eyes = useEyes(state.mode, Boolean(media.state?.playing) || audio.playing || bb.out);
+  const coverColor = useCoverColor(media.state ? media.cover : null); // tints the gradients
   const glass = useGlass(look.look === "glass", look.tint);
   const expanded = state.mode === "expanded";
   const home = useHome(expanded && state.tab === "home");
@@ -409,12 +417,6 @@ export function Island() {
   // The Tray: a file from the phone peeks with its name (unless you're looking at the Tray).
   const watchingTray = useRef(false);
   watchingTray.current = expanded && state.tab === "tray";
-  // BB, the companion (src/companion): out of the notch when you're away, dancing to music,
-  // carrying Tray files
-  const bb = useCompanion({
-    enabled: look.companion, concealed: state.concealed, expanded, music: audio.playing, meter: audio.meter,
-    songId: media.state ? `${media.state.title}|${media.state.artist}` : null,
-  });
   const tray = useTray(expanded && state.tab === "tray", file => {
     bb.errand("fetch"); // BB flies off and comes back with it
     if (watchingTray.current) {
@@ -442,12 +444,24 @@ export function Island() {
       bridge().setInteractive(now);
       dispatch({ type: now ? "pointerEnter" : "pointerLeave" });
     };
+    // Chromium also sends pointer events when a window appears or goes away over this one (BB's,
+    // when it comes out or flies home) without the mouse moving: those aren't you arriving or
+    // leaving, so a real event at the very same screen spot as the last one is let go.
+    let lastAt: { x: number; y: number } | null = null;
+    const unmoved = (e: PointerEvent) => {
+      const same = e.isTrusted && lastAt !== null && e.screenX === lastAt.x && e.screenY === lastAt.y;
+      lastAt = { x: e.screenX, y: e.screenY };
+      return same;
+    };
     const onMove = (e: PointerEvent) => {
+      if (unmoved(e)) return;
       const over = Boolean(shapeRef.current?.contains(e.target as Node));
       if (over) lastActivity.current = Date.now();
       set(over);
     };
-    const onLeaveWindow = () => set(false);
+    const onLeaveWindow = (e: PointerEvent) => {
+      if (!unmoved(e)) set(false);
+    };
     document.addEventListener("pointerover", onMove);
     document.addEventListener("pointermove", onMove);
     document.documentElement.addEventListener("pointerleave", onLeaveWindow);
@@ -580,6 +594,10 @@ export function Island() {
             voice={voice}
             agents={agents}
             tray={tray}
+            onDance={() => {
+              const what = bb.dance();
+              play(what === "dance" ? "happy" : "angry"); // cross without music to dance to
+            }}
             agentChats={agentChats}
             agentView={agentView}
             onAgent={setAgentView}

@@ -12,7 +12,7 @@ import {
 
 export interface CompanionApi {
   onState(listener: (s: { mode: BBMode; home: Vec; area: Area }) => void): () => void;
-  onBeat(listener: (strength: number) => void): () => void;
+  onBeat(listener: (beat: { strength: number; interval: number; predicted: boolean }) => void): () => void;
   home(): void;
   done(errand: string): void;
 }
@@ -31,7 +31,11 @@ const PACE: Record<string, [number, number]> = {
 };
 
 /** Each mode in steps: where to go next, and what to do on arrival. */
-type Leg = "out" | "wander" | "hover" | "dance" | "to-bed" | "asleep" | "away-edge" | "at-edge" | "back" | "press" | "home";
+type Leg = "out" | "wander" | "hover" | "dance" | "to-bed" | "asleep" | "away-edge" | "at-edge" | "back" | "press" | "home" | "demand";
+
+/** The bigger moves, in turn, one on the first beat of every 8 (in beats: how long each lasts). */
+export const MOVES = ["hop", "twerk", "spin", "wiggle", "twerk"] as const;
+const MOVE_BEATS: Record<(typeof MOVES)[number], number> = { hop: 1, twerk: 4, spin: 2, wiggle: 2 };
 
 function useMood(): EyesControl {
   const [mood, setMood] = useState<Mood>("happy");
@@ -56,6 +60,8 @@ function useMood(): EyesControl {
 export function Companion({ api = window.bb4Companion ?? offline }: { api?: CompanionApi }) {
   const el = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
+  const butt = useRef<HTMLSpanElement>(null);
+  const [wants, setWants] = useState(false); // the music note over its head: "music, please!"
   const eyes = useMood();
   const eyesRef = useRef(eyes);
   eyesRef.current = eyes;
@@ -67,6 +73,7 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
     mode: "home" as BBMode, home: { x: 0, y: 0 }, area: { width: 1920, height: 1080 },
     body: { pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 } } as Body, target: { x: 0, y: 0 } as Vec,
     leg: "home" as Leg, until: 0, pointer: null as Vec | null, running: false, out: false, nextMove: 0,
+    beats: 0, moveUntil: 0, moveIndex: 0,
   });
 
   useEffect(() => {
@@ -105,7 +112,7 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
       last = now;
       const b = s.body;
       const pace = PACE[
-        s.leg === "wander" || s.leg === "hover" ? "wander" : s.leg === "dance" ? "dance" : s.leg === "to-bed" ? "bed"
+        s.leg === "wander" || s.leg === "hover" ? "wander" : s.leg === "dance" || s.leg === "demand" ? "dance" : s.leg === "to-bed" ? "bed"
           : s.leg === "press" ? "skip" : s.mode === "skip" && s.leg === "home" ? "skip"
             : s.leg === "away-edge" || s.leg === "back" ? "errand" : "home"
       ];
@@ -126,13 +133,9 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
             setLook("flying");
             go("wander", nextWaypoint(s.area, s.body.pos, s.pointer));
             break;
-          case "dance":
+          case "dance": // on the spot; the moves come with the beats (onBeat below)
+          case "demand":
             setLook("hovering");
-            if (now > s.nextMove) { // now and then a little dance
-              const pick = (["hop", "spin", "wiggle"] as const)[Math.floor(Math.random() * 3)];
-              move(pick, pick === "spin" ? 800 : 650);
-              s.nextMove = now + 6000 + Math.random() * 5000;
-            }
             break;
           case "to-bed":
             setLook("asleep");
@@ -190,6 +193,7 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
       const mood = eyesRef.current as EyesControl & { base: Mood };
       setLook("flying");
       if (mode !== "send") setCarrying(false); // a new plan: whatever it held is put down
+      setWants(mode === "demand");
       switch (mode) {
         case "home":
           mood.base = "happy";
@@ -202,11 +206,17 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
         case "dance":
           mood.base = "happy";
           go("dance", { x: area.width / 2 + (Math.random() - 0.5) * area.width * 0.3, y: area.height * 0.62 });
-          s.nextMove = performance.now() + 2500;
+          s.beats = 0;
           break;
         case "sleep":
           mood.base = "sleepy";
           go("to-bed", bed(area));
+          break;
+        case "demand": // "Dance, BB!" with no music: out, cross, a note over its head
+          mood.base = "angry";
+          go("demand", { x: Math.min(area.width - 60, home.x + 40), y: home.y + 130 });
+          setTimeout(() => inner.current?.animate(
+            [0, -7, 7, -6, 6, -3, 0].map(x => ({ translate: `${x}px 0` })), { duration: 520, easing: "ease-in-out" }), 700);
           break;
         case "fetch":
           setCarrying(false);
@@ -230,13 +240,59 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
       if (s.out) run();
     }) ?? (() => {});
 
-    // a beat: a little bob (only while it dances)
-    const offBeat = api.onBeat(strength => {
-      if (s.mode !== "dance" || !inner.current) return;
-      const d = Math.min(10, 4 + strength * 6);
-      inner.current.animate([{ translate: "0 0" }, { translate: `0 ${d}px` }, { translate: "0 0" }],
-        { duration: 220, easing: "ease-out", composite: "add" });
+    // A beat (only while it dances on its spot): every beat a groove, a sway to alternating sides
+    // with a squash; on the first beat of every 8 a bigger move, timed to the tempo.
+    const offBeat = api.onBeat(({ strength, interval }) => {
+      const body = inner.current;
+      if (s.mode !== "dance" || s.leg !== "dance" || !body) return;
+      const now = performance.now();
+      s.beats++;
+      if (now < s.moveUntil) return; // a bigger move is still going
+      if (s.beats % 8 === 1 && s.beats > 1) {
+        const name = MOVES[s.moveIndex++ % MOVES.length];
+        const ms = interval * MOVE_BEATS[name];
+        s.moveUntil = now + ms - 40;
+        dance(name, ms, interval);
+        return;
+      }
+      const side = s.beats % 2 ? 1 : -1;
+      const drop = 3 + strength * 7;
+      body.animate([
+        { translate: "0 0", rotate: "0deg", scale: "1 1" },
+        { translate: `${side * 7}px ${drop}px`, rotate: `${side * 8}deg`, scale: "1.07 0.9", offset: 0.35 },
+        { translate: "0 0", rotate: "0deg", scale: "1 1" },
+      ], { duration: Math.min(560, interval * 0.9), easing: "cubic-bezier(0.3, 1.3, 0.6, 1)" });
     });
+
+    // the bigger moves, each `ms` long (whole beats of the song)
+    const dance = (name: (typeof MOVES)[number], ms: number, beat: number) => {
+      const body = inner.current;
+      if (!body) return;
+      const ease = "cubic-bezier(0.34, 1.4, 0.64, 1)";
+      if (name === "hop") {
+        body.animate([{ translate: "0 0", scale: "1 1" }, { translate: "0 4px", scale: "1.12 0.85", offset: 0.15 },
+          { translate: "0 -42px", scale: "0.92 1.1", offset: 0.55 }, { translate: "0 0", scale: "1.1 0.88", offset: 0.88 },
+          { translate: "0 0", scale: "1 1" }], { duration: ms, easing: "ease-in-out" });
+      } else if (name === "spin") {
+        body.animate([{ rotate: "0deg", scale: "1 1" }, { rotate: "200deg", scale: "0.9 0.9", offset: 0.5 }, { rotate: "360deg", scale: "1 1" }],
+          { duration: ms, easing: ease });
+      } else if (name === "wiggle") {
+        const steps = Math.max(4, Math.round(ms / (beat / 2)));
+        body.animate(Array.from({ length: steps + 1 }, (_, i) => ({
+          rotate: `${i === 0 || i === steps ? 0 : i % 2 ? 14 : -14}deg`, translate: `${i % 2 ? 5 : -5}px 0` })),
+        { duration: ms, easing: "ease-in-out" });
+      } else {
+        // twerk: it leans forward and shakes its butt twice a beat
+        body.animate([{ rotate: "0deg", translate: "0 0" }, { rotate: "-22deg", translate: "0 10px", offset: 0.12 },
+          { rotate: "-22deg", translate: "0 10px", offset: 0.88 }, { rotate: "0deg", translate: "0 0" }],
+        { duration: ms, easing: "ease-in-out" });
+        const shakes = Math.max(4, Math.round(ms / (beat / 2)));
+        butt.current?.animate(Array.from({ length: shakes * 2 + 1 }, (_, i) => ({
+          translate: i % 2 ? "0 -8px" : "0 0", rotate: i % 2 ? `${(i % 4 === 1 ? 1 : -1) * 16}deg` : "0deg",
+          scale: i % 2 ? "1.08 0.92" : "1 1" })),
+        { duration: ms, easing: "ease-in-out" });
+      }
+    };
 
     return () => {
       offState();
@@ -251,9 +307,17 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
       <div ref={inner} className="bb-inner">
         <span className="wing left" />
         <span className="wing right" />
+        <span ref={butt} className="bb-butt"><i /><i /></span>
         <div className="bb-body">
           <Eyes control={eyes} size="m" />
         </div>
+        {wants && (
+          <span className="bb-wants" title="Play some music">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" fill="currentColor" /><circle cx="16.5" cy="16" r="2.5" fill="currentColor" />
+            </svg>
+          </span>
+        )}
         {carrying && (
           <span className="bb-file">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">

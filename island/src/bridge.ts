@@ -50,7 +50,7 @@ export interface IslandBridge {
   onWake(listener: () => void): () => void;
   /** BB, the companion: what it does now, and its home (the eyes' centre on the pill, page px). */
   companion(state: { mode: string; home?: { x: number; y: number } }): void;
-  companionBeat(strength: number): void;
+  companionBeat(beat: { strength: number; interval: number; predicted: boolean }): void;
   onCompanionHome(listener: () => void): () => void;
   onCompanionDone(listener: (errand: string) => void): () => void;
   config(): IslandConfig;
