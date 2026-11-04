@@ -585,8 +585,20 @@ describe("Chat", () => {
     chatLog = [];
     chatAsked = [];
     clipsNow = [];
-    localStorage.removeItem("bb4-island-chat");
     vi.mocked(play).mockClear();
+  });
+
+  it("starts fresh each time the island starts", async () => {
+    const user = userEvent.setup();
+    const first = render(<Island />);
+    await openChat(user);
+    await user.type(screen.getByRole("textbox", { name: "Ask BB4" }), "hello there{Enter}");
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    expect(screen.getByRole("log", { name: "Conversation" })).toHaveTextContent("hello there");
+    first.unmount(); // the island closes; next time...
+    render(<Island />);
+    await openChat(user);
+    expect(screen.getByRole("heading", { name: "What can I do for you?" })).toBeInTheDocument();
   });
 
   const openChat = async (user: ReturnType<typeof userEvent.setup>) => {

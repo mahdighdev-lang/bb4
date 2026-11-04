@@ -254,6 +254,7 @@ button {
 
 .panel {
   flex: 1;
+  min-height: 0; /* never taller than the island: a long chat scrolls inside, the ask box stays */
   margin-top: 12px;
   padding: 20px 22px;
   border-radius: 22px;
@@ -771,6 +772,7 @@ kbd {
 }
 
 .ask {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;

@@ -1,6 +1,6 @@
 // The Chat page's conversation with BB4: the island keeps its own chat ("Island") in BB4, so
 // it also shows in BB4's chat list. Answers come from BB4's local model.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { bridge } from "./bridge";
 
 export interface ChatMessage {
@@ -35,8 +35,6 @@ export function quickPrompt(action: (typeof QUICK_ACTIONS)[number], copied: stri
   return action.prompt(text);
 }
 
-const KEY = "bb4-island-chat";
-
 export interface ChatControl {
   messages: ChatMessage[];
   busy: boolean;
@@ -53,34 +51,15 @@ export function useChat(onAnswer: (answer: ChatMessage) => void): ChatControl {
   const [error, setError] = useState<string | null>(null);
   const answered = useRef(onAnswer);
   answered.current = onAnswer;
-
-  const savedId = () => {
-    try {
-      return Number(localStorage.getItem(KEY)) || null;
-    } catch {
-      return null;
-    }
-  };
-
-  // Show the conversation so far.
-  useEffect(() => {
-    const id = savedId();
-    if (!id) return;
-    void bridge().api<{ messages: ChatMessage[] }>("GET", `/api/chats/${id}`).then(r => {
-      if (r.ok && r.data) setMessages(r.data.messages);
-    });
-  }, []);
+  // Each time the island starts, its chat starts fresh: the conversation's id lives only as long
+  // as the island runs (the old conversations stay in BB4's chat list, titled "Island").
+  const current = useRef<number | null>(null);
 
   const chatId = useCallback(async (fresh = false): Promise<number | null> => {
-    const id = fresh ? null : savedId();
-    if (id) return id;
+    if (current.current && !fresh) return current.current;
     const r = await bridge().api<{ id: number }>("POST", "/api/chats", { title: "Island" });
     if (!r.ok || !r.data) return null;
-    try {
-      localStorage.setItem(KEY, String(r.data.id));
-    } catch {
-      /* a new chat next time */
-    }
+    current.current = r.data.id;
     return r.data.id;
   }, []);
 
@@ -112,11 +91,7 @@ export function useChat(onAnswer: (answer: ChatMessage) => void): ChatControl {
   }, [chatId]);
 
   const restart = useCallback(() => {
-    try {
-      localStorage.removeItem(KEY);
-    } catch {
-      /* fine */
-    }
+    current.current = null;
     setMessages([]);
     setError(null);
   }, []);
