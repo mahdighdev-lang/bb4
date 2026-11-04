@@ -14,7 +14,7 @@ export interface TrayState {
   phone: {
     on: boolean;
     url: string | null;
-    qr: string | null;  // an SVG of the QR code for `url`
+    qr: string | null;  // the QR code for `url`: a data: address of an SVG, for an <img>
     address: string | null;
     stops_in: number | null; // seconds without use until it stops by itself
     busy: boolean;      // a file is on its way

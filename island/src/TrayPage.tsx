@@ -20,7 +20,7 @@ export function TrayPage({ tray }: { tray: TrayControl }) {
       <section className="tray-phone" aria-label="Phone">
         {phone?.on && phone.qr ? (
           <>
-            <img className="qr" alt={`QR code for ${phone.url}`} src={`data:image/svg+xml;utf8,${encodeURIComponent(phone.qr)}`} />
+            <img className="qr" alt={`QR code for ${phone.url}`} src={phone.qr} />
             <div className="small">Scan with your phone's camera</div>
             <div className="muted small tray-address" title={phone.url ?? ""}>{phone.address} · same Wi-Fi</div>
             <div className="tray-phone-end">

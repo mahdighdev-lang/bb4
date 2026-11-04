@@ -243,9 +243,11 @@ class TrayService:
 
 
 def qr_svg(url: str) -> str:
+    """The QR code for `url` as a data: address of an SVG, ready for an <img> (a full SVG with its
+    namespace: without one, browsers draw nothing)."""
     import segno
 
-    return segno.make(url, error="m").svg_inline(scale=5, border=2, dark="#111", light="#fff")
+    return segno.make(url, error="m").svg_data_uri(scale=5, border=2, dark="#111", light="#fff")
 
 
 # ---------- the phone's side ----------

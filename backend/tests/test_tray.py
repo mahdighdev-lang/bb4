@@ -88,7 +88,7 @@ def test_really_listens_and_stops(tmp_path):
     t = TrayService(tmp_path / "BB4", host="127.0.0.1")
     state = t.start()
     try:
-        assert state["phone"]["on"] and state["phone"]["qr"].startswith("<svg")
+        assert state["phone"]["on"] and state["phone"]["qr"].startswith("data:image/svg+xml")
         url = state["phone"]["url"]
         assert url.startswith("http://127.0.0.1:") and len(t.token) >= 22
         for _ in range(50):
