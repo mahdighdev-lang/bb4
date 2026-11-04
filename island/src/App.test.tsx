@@ -837,6 +837,23 @@ describe("Lyrics", () => {
     expect(island().style.width).toBe("400px");
   });
 
+  it("keep the line with an agent at work: its mark and the eyes on the left, its time at the end", async () => {
+    agentsNow = agentsInfo("working");
+    render(<Island />);
+    await act(() => new Promise(r => setTimeout(r, 50)));
+    playSong(song({ position_ms: 60_000 }), { lyrics: LYRICS, lyricsOn: true });
+    const pill = screen.getByRole("button", { name: "Open BB4 Island" });
+    expect(pill).toHaveTextContent("We're gonna celebrate");
+    expect(pill).toHaveTextContent("Editing");
+    // in order: the agent, the eyes, the line, the agent's time
+    const parts = [...pill.children].map(c => c.getAttribute("class") ?? "");
+    expect(parts.slice(0, 3)).toEqual(["pill-agent", expect.stringContaining("eyes"), "pill-lyric"]);
+    expect(pill.querySelector(".pill-end")).toHaveTextContent(/3:1\d/);
+    await settle();
+    expect(island().style.width).toBe("512px");
+    agentsNow = null;
+  });
+
   it("show nothing in a pause, and leave the pill narrow when paused or without timed lyrics", async () => {
     render(<Island />);
     playSong(song({ position_ms: 68_000 }), { lyrics: LYRICS, lyricsOn: true });

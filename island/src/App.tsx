@@ -95,7 +95,9 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
 }) {
   const song = media.state;
   const working = pillAgent(agents, whisper); // its mark and word on the left, its time at the end
-  const singing = !working && Boolean(song?.playing && syncedLines(media)); // a line of lyrics on the pill
+  // a line of lyrics on the pill; with an agent at work too, its mark and the eyes sit together on
+  // the left and the line keeps the middle (the pill widens for both, morph.ts)
+  const singing = Boolean(song?.playing && syncedLines(media));
   const phoneOn = Boolean(tray.state?.phone.on);
   const shape = shapeFor(state.mode, singing || Boolean(whisper), timing(timer), alarm.alarm.on, Boolean(working), phoneOn);
   // Laid out at the mode's final size, so nothing reflows while the shape springs around it.
@@ -399,7 +401,7 @@ export function Island() {
     }
     tell({ title: "From your phone", sub: file.name, tab: "tray" });
   });
-  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (!onPill && media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on, Boolean(onPill), Boolean(tray.state?.phone.on)));
+  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on, Boolean(onPill), Boolean(tray.state?.phone.on)));
 
   useEffect(() => {
     bridge().setFocused(expanded);
