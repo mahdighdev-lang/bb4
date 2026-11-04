@@ -62,8 +62,13 @@ def test_starts_on_loopback_and_stops_on_ctrl_c(tmp_path):
     port = _free_port()
     proc = subprocess.Popen([str(SCRIPT), "--no-island", "--port", str(port)], env=_env(tmp_path),
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    out = []
     try:
-        assert _wait(lambda: _up(port), 60), "BB4 didn't come up"
+        for line in proc.stdout:  # the script says Ready once its own check saw BB4 answer
+            out.append(line)
+            if "Ready: http://127.0.0.1:" in line:
+                break
+        assert _up(port), "BB4 didn't come up:\n" + "".join(out)
         # loopback only: not reachable on another address of this machine
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             try:
@@ -80,7 +85,7 @@ def test_starts_on_loopback_and_stops_on_ctrl_c(tmp_path):
     finally:
         if proc.poll() is None:
             proc.kill()
-    assert "Ready: http://127.0.0.1:" in proc.stdout.read()
+    assert any("Ready: http://127.0.0.1:" in line for line in out)
 
 
 def test_a_taken_port_is_refused(tmp_path):
