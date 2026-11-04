@@ -9,8 +9,11 @@ export interface AudioLevels {
   playing: boolean; // something is audible right now (silence for over a second = false)
 }
 
-/** `active`: false while the island is hidden, which pauses the analysis to save CPU. */
-/** `run`: a new number starts listening afresh (after the PC wakes, its sound devices may differ). */
+/** How often the sound is checked while it is silent. */
+export const SILENT_MS = 100;
+
+/** `active`: false while the island is hidden, which pauses the analysis to save CPU. `run`: a new
+ *  number starts listening afresh (after the PC wakes, its sound devices may differ). */
 export function useAudioLevels(active: boolean, run = 0): AudioLevels {
   const meter = useRef<Meter>(newMeter());
   const [playing, setPlaying] = useState(false);
@@ -47,15 +50,19 @@ export function useAudioLevels(active: boolean, run = 0): AudioLevels {
     };
   }, [run]);
 
-  // Measure every frame while the island is on screen.
+  // Measure while the island is on screen: every frame (at most 60 a second) while something
+  // plays, so the bars move smoothly, and 10 times a second in silence, just to notice when sound
+  // starts. Measuring every frame all the time kept the page busy 144 times a second for nothing.
   useEffect(() => {
     if (!active) return;
     let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let last = performance.now();
     let spectrum: Float32Array<ArrayBuffer> | null = null;
     const levels = new Float32Array(6);
     let wasPlaying = isPlaying(meter.current);
-    const tick = (now: number) => {
+    const tick = () => {
+      const now = performance.now();
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const node = analyser.current;
@@ -70,10 +77,24 @@ export function useAudioLevels(active: boolean, run = 0): AudioLevels {
           setPlaying(playingNow);
         }
       }
-      frame = requestAnimationFrame(tick);
+      schedule();
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    const schedule = () => {
+      if (wasPlaying) {
+        // the next frame, but no more than 60 a second (this screen draws 144)
+        frame = requestAnimationFrame(t => {
+          if (t - last < 1000 / 61) schedule();
+          else tick();
+        });
+      } else {
+        timer = setTimeout(tick, SILENT_MS);
+      }
+    };
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   }, [active]);
 
   return { meter, playing };
