@@ -10,7 +10,7 @@ from starlette.testclient import TestClient as PhoneClient
 from bb4.main import create_app
 from bb4.tray import TrayService
 from bb4.tray import lan
-from bb4.tray.lan import phone_app, safe_name, unique
+from bb4.tray.lan import phone_app, pick_address, safe_name, unique
 
 
 def tray(tmp_path, clock=None):
@@ -137,3 +137,15 @@ def test_api(tmp_path, monkeypatch):
         assert c.post("/api/tray/offer", json={"path": str(tmp_path / "nope.txt")}).status_code == 404
         assert c.delete(f"/api/tray/offer/{offered[0]['id']}").json()["offered"] == []
         assert c.delete("/api/tray/phone").json()["phone"]["on"] is False
+
+
+def test_picks_the_home_network_not_a_vpn_tunnel():
+    assert pick_address(["172.19.0.1", "192.168.1.101"]) == "192.168.1.101"  # Happ's tunnel and the Wi-Fi
+    assert pick_address(["10.0.0.7", "172.20.1.2"]) == "10.0.0.7"
+    assert pick_address(["169.254.3.4", "127.0.0.1"]) is None
+    assert pick_address([]) is None
+
+
+def test_finds_this_pcs_address():
+    ip = lan.lan_address()
+    assert ip is None or (not ip.startswith(("127.", "169.254.")) and ip.count(".") == 3)
