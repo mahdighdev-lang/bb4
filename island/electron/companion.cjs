@@ -32,7 +32,7 @@ function create(devUrl) {
     fullscreenable: false,
     focusable: false,
     skipTaskbar: true,
-    type: 'toolbar',
+    ...(process.platform === 'darwin' ? { enableLargerThanScreen: true } : { type: 'toolbar' }),
     alwaysOnTop: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload-companion.cjs'),
@@ -77,6 +77,7 @@ function show() {
   if (!bb || shown) return;
   bb.setBounds(area());
   bb.setAlwaysOnTop(true, 'screen-saver', 1); // above the island, so it can fly into the notch
+  if (process.platform === 'darwin') bb.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   bb.showInactive();
   shown = true;
 }

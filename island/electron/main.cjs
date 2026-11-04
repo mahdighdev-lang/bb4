@@ -9,6 +9,13 @@ const path = require('node:path');
 const fullscreen = require('./fullscreen.cjs');
 const glass = require('./glass.cjs');
 const companion = require('./companion.cjs');
+const power = require('./power.cjs');
+const mac = require('./mac.cjs');
+const macAutostart = require('./autostart-mac.cjs');
+
+// The same island on Windows and macOS; where they differ, `MAC` picks the Mac's way (mac.cjs).
+const MAC = process.platform === 'darwin';
+const ROOT = path.join(__dirname, '..', '..'); // the BB4 Agents folder
 
 // The open island with its curves (708 px) plus room for its shadow to fade out on both sides;
 // any less and the window's edge cuts the shadow off in a straight line. src/morph.ts WINDOW too.
@@ -24,14 +31,48 @@ const bb4Url = arg('bb4-url');
 const config = {
   shortcut: arg('shortcut') || 'Control+Alt+A',
   keepHidden: ['on', '1', 'true'].includes(arg('keep-hidden').toLowerCase()),
+  platform: process.platform,
+  // macOS: an input device to measure instead of the Mac's own sound (BB4_ISLAND_AUDIO_DEVICE,
+  // e.g. "BlackHole"); see src/audio.ts
+  audioDevice: arg('audio-device'),
+  notch: null, // macOS: { top, width } the page draws the island around (place() sets it)
 };
+const equalizerOff = ['off', '0', 'false'].includes(arg('equalizer').toLowerCase());
+
+// macOS 13+: Chromium can capture the Mac's own sound for a screen share through ScreenCaptureKit
+// (macOS asks for Screen & System Audio Recording once). These switch that on; elsewhere they do
+// nothing. The equalizer only measures the sound, it never records it.
+if (MAC && !equalizerOff) {
+  app.commandLine.appendSwitch('enable-features',
+    'MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride,MacCatapLoopbackAudioForScreenShare');
+}
 
 let win = null;
 
 function place() {
+  if (MAC) return placeOnMac();
   const area = screen.getPrimaryDisplay().bounds;
   win.setBounds({ x: Math.round(area.x + (area.width - WIDTH) / 2), y: area.y, width: WIDTH, height: HEIGHT });
   win.setAlwaysOnTop(true, 'screen-saver');
+}
+
+// macOS: centred at the top of the main screen, above the menu bar; on a MacBook with a notch the
+// island grows out of the notch (mac.placement): the page is told the notch's size and draws
+// every shape around it, so the camera never hides the eyes. BB4_ISLAND_NOTCH=under|off changes it.
+const macWhere = () => mac.placement(screen.getPrimaryDisplay(), WIDTH,
+  (process.env.BB4_ISLAND_NOTCH || arg('notch')).toLowerCase(), process.env.BB4_ISLAND_NOTCH_WIDTH || arg('notch-width'));
+
+function placeOnMac() {
+  const where = macWhere();
+  const height = HEIGHT + (where.notch ? where.notch.top : 0);
+  win.setBounds({ x: where.x, y: where.y, width: WIDTH, height });
+  win.setAlwaysOnTop(true, 'screen-saver'); // above the menu bar, like over the taskbar on Windows
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  if (JSON.stringify(where.notch) !== JSON.stringify(config.notch)) {
+    config.notch = where.notch;
+    win.webContents.send('island:notch', config.notch);
+    note(`notch: ${where.hasNotch ? JSON.stringify(where.notch) || 'island under it' : 'none'}`);
+  }
 }
 
 function create() {
@@ -49,7 +90,9 @@ function create() {
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: true,
-    type: 'toolbar', // keeps it out of Alt+Tab
+    ...(MAC
+      ? { enableLargerThanScreen: true } // lets it sit over the menu bar
+      : { type: 'toolbar' }), // keeps it out of Alt+Tab
     alwaysOnTop: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -78,8 +121,10 @@ function create() {
   // stopping (or Windows shutting down) closes it.
   win.webContents.on('before-input-event', (event, input) => {
     if (input.alt && input.key === 'F4') event.preventDefault();
+    if (MAC && input.meta && input.key.toLowerCase() === 'w') event.preventDefault(); // ⌘W, the same
   });
 
+  if (MAC) config.notch = macWhere().notch; // the page reads it as it starts
   if (devUrl) win.loadURL(devUrl);
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 
@@ -135,20 +180,15 @@ ipcMain.handle('island:api', async (event, method, apiPath, body) => {
   }
 });
 
-// Power buttons on the Home page (after BB has said goodbye there). Only these four, only from
-// the island's own page. Hibernate answers "off" when Windows has hibernation switched off.
-const POWER = {
-  sleep: ['powershell.exe', ['-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState("Suspend", $false, $false)']],
-  hibernate: ['shutdown.exe', ['/h']],
-  restart: ['shutdown.exe', ['/r', '/t', '0']],
-  shutdown: ['shutdown.exe', ['/s', '/t', '0']],
-};
-
+// Power buttons on the Home page (after BB has said goodbye there). Only the commands in
+// power.cjs, only from the island's own page. Hibernate answers "off" when Windows has
+// hibernation switched off; a Mac has no hibernate button.
 ipcMain.handle('island:power', (event, action) => new Promise(resolve => {
-  if (!win || event.sender !== win.webContents || !Object.hasOwn(POWER, action)) return resolve('refused');
-  const [file, args] = POWER[action];
+  const command = power.powerCommand(process.platform, action);
+  if (!win || event.sender !== win.webContents || !command) return resolve('refused');
+  const [file, args] = command;
   require('node:child_process').execFile(file, args, { windowsHide: true, timeout: 15000 }, error => {
-    resolve(!error ? 'ok' : action === 'hibernate' ? 'off' : 'failed');
+    resolve(!error ? 'ok' : power.failure(process.platform, action));
   });
 }));
 
@@ -208,6 +248,13 @@ function startsWithWindows() {
 }
 
 ipcMain.handle('island:autostart', (event, on) => {
+  if (MAC) { // "Start at login": a LaunchAgent (autostart-mac.cjs)
+    if (!macAutostart.available(ROOT)) return { available: false, on: false };
+    if (typeof on === 'boolean' && win && event.sender === win.webContents) {
+      try { macAutostart.set(ROOT, on); } catch (error) { note(`login item: ${error.message}`); }
+    }
+    return { available: true, on: macAutostart.isOn(ROOT) };
+  }
   const exists = require('node:fs').existsSync(BB4_EXE);
   if (!exists) return { available: false, on: false };
   if (typeof on === 'boolean' && win && event.sender === win.webContents) {
@@ -285,6 +332,14 @@ ipcMain.handle('island:wallpaper', () => {
 ipcMain.handle('island:accent', () => glass.accentColor());
 ipcMain.handle('island:app-behind', async () => {
   if (!win) return null;
+  if (MAC) { // macOS: everything in points, no conversion (desktopCapturer needs Screen Recording)
+    const b = win.getBounds();
+    try {
+      return await glass.appBehind(front, { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height }, 1);
+    } catch {
+      return null;
+    }
+  }
   const physical = screen.dipToScreenRect(win, win.getBounds());
   const islandRect = { left: physical.x, top: physical.y, right: physical.x + physical.width, bottom: physical.y + physical.height };
   try {
@@ -300,6 +355,7 @@ ipcMain.on('island:config', event => {
 
 ipcMain.on('island:focus', (event, on) => {
   if (!win || event.sender !== win.webContents) return;
+  if (on && MAC) app.focus({ steal: true }); // a menu-bar app has to come forward to take keys
   if (on) win.focus();
   else if (win.isFocused()) win.blur();
 });
@@ -309,7 +365,9 @@ ipcMain.on('island:focus', (event, on) => {
 // private (Windows' clipboard-history opt-out formats) are never kept.
 const CLIPS = 10;
 const CLIP_MAX = 10_000;  // characters kept of one copy
-const PRIVATE_FORMATS = ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'Clipboard Viewer Ignore'];
+const PRIVATE_FORMATS = MAC
+  ? mac.PRIVATE_FORMATS // nspasteboard.org's marks, used by Mac password managers
+  : ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'Clipboard Viewer Ignore'];
 let clips = [];           // { text, at }, newest first
 let lastClip = '';
 
@@ -381,7 +439,8 @@ ipcMain.handle('island:save-note', async (event, text) => {
   });
   if (res.canceled || !res.filePath) return { ok: false, cancelled: true };
   try {
-    await require('node:fs').promises.writeFile(res.filePath, text.replace(/\r?\n/g, '\r\n'), 'utf8'); // Windows line ends, for Notepad
+    // Windows line ends for Notepad; plain ones on a Mac
+    await require('node:fs').promises.writeFile(res.filePath, MAC ? text.replace(/\r\n/g, '\n') : text.replace(/\r?\n/g, '\r\n'), 'utf8');
   } catch {
     return { ok: false };
   }
@@ -415,6 +474,11 @@ ipcMain.handle('island:tray-open', async (event, name, folderOnly) => {
 ipcMain.handle('island:quick-share', event => new Promise(resolve => {
   if (!win || event.sender !== win.webContents) return resolve(false);
   const cp = require('node:child_process');
+  if (MAC) { // AirDrop's window, the Mac's way to share with an iPhone or another Mac
+    const airdrop = mac.airdropApp();
+    if (!airdrop) return resolve(false);
+    return cp.execFile('/usr/bin/open', [airdrop], { timeout: 15000 }, error => resolve(!error));
+  }
   // Quick Share's app id, as Windows lists it, then open it like the Start menu does
   cp.execFile('powershell.exe', ['-NoProfile', '-Command', "(Get-StartApps | Where-Object Name -eq 'Quick Share' | Select-Object -First 1).AppID"],
     { windowsHide: true, timeout: 15000 }, (error, out) => {
@@ -462,14 +526,19 @@ let hideMaximized = false;   // Settings → "Hide the island": also over maximi
 let lastHidden = false;      // what the page was last told (null: tell it again)
 let front = null;            // { hwnd, rect } of the last app in front that isn't the island
 
+function probeFullScreen() {
+  const display = screen.getDisplayMatching(win.getBounds());
+  if (MAC) return mac.probe(display, hideMaximized); // from the window list, in points
+  const physical = screen.dipToScreenRect(win, display.bounds);
+  const monitor = { left: physical.x, top: physical.y, right: physical.x + physical.width, bottom: physical.y + physical.height };
+  const own = Number(win.getNativeWindowHandle().readBigUInt64LE(0));
+  return fullscreen.probe(own, monitor, hideMaximized);
+}
+
 function watchFullScreen() {
   setInterval(() => {
     if (!win) return;
-    const display = screen.getDisplayMatching(win.getBounds());
-    const physical = screen.dipToScreenRect(win, display.bounds);
-    const monitor = { left: physical.x, top: physical.y, right: physical.x + physical.width, bottom: physical.y + physical.height };
-    const own = Number(win.getNativeWindowHandle().readBigUInt64LE(0));
-    const now = fullscreen.probe(own, monitor, hideMaximized);
+    const now = probeFullScreen();
     if (!now) return;
     if (!now.own && (!front || front.hwnd !== now.hwnd)) {
       front = now.shell ? null : { hwnd: now.hwnd, rect: now.rect };
@@ -493,10 +562,31 @@ ipcMain.on('island:hide-maximized', (event, on) => {
 function allowLoopbackAudio() {
   session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
     if (!win || request.frame !== win.webContents.mainFrame) return callback({});
+    if (MAC && !macSoundAllowed()) return callback({}); // the clock stays instead of the bars
     desktopCapturer.getSources({ types: ['screen'] })
-      .then(([screenSource]) => callback(screenSource ? { video: screenSource, audio: 'loopback' } : {}))
+      .then(([screenSource]) => {
+        try {
+          callback(screenSource ? { video: screenSource, audio: 'loopback' } : {});
+        } catch (error) { // this Electron or macOS can't give the system's sound
+          note(`equalizer: no system sound (${error.message})`);
+          callback({});
+        }
+      })
       .catch(() => callback({}));
   });
+}
+
+// macOS: ask for the Mac's sound only if it may still be allowed. Once you said no in System
+// Settings, the island doesn't ask again (it shows the clock); BB4_ISLAND_EQUALIZER=off never asks.
+// With BB4_ISLAND_AUDIO_DEVICE (BlackHole) the page measures that device instead and never asks.
+function macSoundAllowed() {
+  if (equalizerOff || config.audioDevice) return false;
+  try {
+    const { systemPreferences } = require('electron');
+    return systemPreferences.getMediaAccessStatus('screen') !== 'denied';
+  } catch {
+    return true;
+  }
 }
 
 // What's playing, from BB4 (its backend reads Windows' media controls). The main process holds
@@ -712,11 +802,41 @@ app.on('render-process-gone', (_event, contents, details) => {
 });
 app.on('child-process-gone', (_event, details) => note(`${details.type} process gone: ${details.reason}`));
 
+// macOS: the island's item in the menu bar (there is no tray launcher as on Windows): show the
+// island, Start at login, and Quit BB4 Agents, which closes the island; scripts/start-bb4.sh
+// then stops BB4's backend too.
+let menuBarItem = null;
+function macMenuBar() {
+  const { Menu, Tray, nativeImage } = require('electron');
+  const image = nativeImage.createFromPath(path.join(ROOT, 'assets', 'bb4-512.png'));
+  menuBarItem = new Tray(image.isEmpty() ? nativeImage.createEmpty() : image.resize({ width: 18, height: 18, quality: 'best' }));
+  menuBarItem.setToolTip('BB4 Agents');
+  const build = () => Menu.buildFromTemplate([
+    { label: 'BB4 Agents', enabled: false },
+    { type: 'separator' },
+    { label: 'Show the island', click: () => win && win.webContents.send('island:shortcut') },
+    {
+      label: 'Start at login', type: 'checkbox', enabled: macAutostart.available(ROOT), checked: macAutostart.isOn(ROOT),
+      click: item => {
+        try { macAutostart.set(ROOT, item.checked); } catch (error) { note(`login item: ${error.message}`); }
+        menuBarItem.setContextMenu(build());
+      },
+    },
+    { type: 'separator' },
+    { label: 'Quit BB4 Agents', click: () => app.quit() },
+  ]);
+  menuBarItem.setContextMenu(build());
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.setName('BB4 Agents');
   app.whenReady().then(() => {
+    if (MAC) {
+      app.dock?.hide(); // a menu-bar app: no Dock icon, like the tray launcher on Windows
+      macMenuBar();
+    }
     allowLoopbackAudio();
     allowMicrophone();
     create();

@@ -30,8 +30,10 @@ contextBridge.exposeInMainWorld('bb4Island', {
   companionBeat: beat => ipcRenderer.send('island:companion-beat', beat),
   onCompanionHome: listener => subscribe('island:companion-home', () => listener()),
   onCompanionDone: listener => subscribe('island:companion-done', listener),
-  /** { shortcut, keepHidden } from the settings. */
+  /** { shortcut, keepHidden, platform, audioDevice, notch } from the settings and the screen. */
   config: () => ipcRenderer.sendSync('island:config'),
+  /** macOS: the notch to draw the island around ({ top, width }) or null, when the screens change. */
+  onNotch: listener => subscribe('island:notch', listener),
   /** What's playing ({ state, cover }), whenever it changes. */
   onMedia: listener => subscribe('island:media', listener),
   /** What's playing right now (for a page that just loaded). */
@@ -47,9 +49,11 @@ contextBridge.exposeInMainWorld('bb4Island', {
   /** BB4's voice routes: { bytes, contentType } of a recording to transcribe, or { json } to
    *  speak. Resolves to { ok, status, data } or, for speech, { ok, status, contentType, bytes }. */
   apiAudio: (path, payload) => ipcRenderer.invoke('island:api-audio', path, payload),
-  /** sleep | hibernate | restart | shutdown. Resolves to 'ok', 'off' (hibernation is off) or 'failed'. */
+  /** sleep | hibernate | restart | shutdown (no hibernate on a Mac). Resolves to 'ok', 'off'
+   *  (hibernation is off), 'failed' or 'refused'. */
   power: action => ipcRenderer.invoke('island:power', action),
-  /** Start BB4 with Windows: pass true/false to change, nothing to ask. Resolves to { available, on }. */
+  /** Start BB4 with Windows (on a Mac: at login): pass true/false to change, nothing to ask.
+   *  Resolves to { available, on }. */
   autostart: on => ipcRenderer.invoke('island:autostart', on),
   /** { cpu: 0..1 or null the first time, memory: 0..1, memoryTotal: bytes }. */
   usage: () => ipcRenderer.invoke('island:usage'),
@@ -64,7 +68,7 @@ contextBridge.exposeInMainWorld('bb4Island', {
   copyClip: text => ipcRenderer.invoke('island:clip-copy', text),
   /** The Note page: Windows' Save dialog, then the note as a file where you chose. */
   saveNote: text => ipcRenderer.invoke('island:save-note', text),
-  /** The Tray tab: files to offer the phone, opening one that came from it, Quick Share. */
+  /** The Tray tab: files to offer the phone, opening one that came from it, Quick Share (AirDrop on a Mac). */
   trayPick: () => ipcRenderer.invoke('island:tray-pick'),
   trayOpen: (name, folderOnly) => ipcRenderer.invoke('island:tray-open', name, folderOnly),
   quickShare: () => ipcRenderer.invoke('island:quick-share'),

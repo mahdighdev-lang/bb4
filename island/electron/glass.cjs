@@ -6,12 +6,15 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const WALLPAPER = () => path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper');
+// Windows keeps the current wallpaper as one file. macOS has no such file BB4 can read without
+// asking for more permissions, so there the glass shows the app behind or a neutral tint.
+const WALLPAPER = () => (process.platform === 'win32' && process.env.APPDATA
+  ? path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper') : null);
 
 function readWallpaper() {
   try {
     const file = WALLPAPER();
-    if (!fs.existsSync(file)) return null;
+    if (!file || !fs.existsSync(file)) return null;
     const image = nativeImage.createFromBuffer(fs.readFileSync(file));
     return image.isEmpty() ? null : image;
   } catch {

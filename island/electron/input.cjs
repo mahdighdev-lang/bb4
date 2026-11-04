@@ -1,4 +1,5 @@
-// When you last used the keyboard or mouse, from Windows (GetLastInputInfo): only the time of the
+// When you last used the keyboard or mouse, from Windows (GetLastInputInfo; on a Mac, mac.cjs asks
+// CoreGraphics): only the time of the
 // last input, never which keys or where. The eyes stay awake while you type, not only while the
 // mouse moves.
 let api;
@@ -22,6 +23,7 @@ function load() {
 
 /** Milliseconds since the last keyboard or mouse input anywhere, or null if unknown. */
 function idleMs() {
+  if (process.platform === 'darwin') return require('./mac.cjs').idleMs(); // CoreGraphics
   const w = load();
   if (!w) return null;
   const info = { cbSize: 8, dwTime: 0 };
