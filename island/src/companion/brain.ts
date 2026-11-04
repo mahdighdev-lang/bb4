@@ -5,7 +5,10 @@
 /** One-off trips: a file from the phone (BB fetches it), a file to the phone (BB takes it off),
  *  and the song changing while BB is out (BB zips to the music controls as if it pressed Next). */
 export type Errand = "fetch" | "send" | "skip";
-export type BBMode = "home" | "away" | "dance" | "sleep" | Errand;
+export type BBMode = "home" | "away" | "dance" | "sleep" | "demand" | Errand;
+
+export const PARTY_MS = 10_000;  // "Dance, BB!": how long BB dances for you
+export const DEMAND_MS = 3_500;  // ...or, with no music, how long it stays out asking for some
 
 export const AWAY_MS = 90_000;      // no keyboard or mouse for this long: BB goes for a fly
 export const SLEEP_MS = 10 * 60_000; // ...and after this, without music, lands and sleeps
@@ -17,11 +20,15 @@ export interface BrainInput {
   idleMs: number;     // since your last key or mouse move
   music: boolean;     // something is playing (the equalizer hears it)
   errand: Errand | null;
+  party: boolean;     // you pressed "Dance, BB!" and music plays: it dances even while you're there
+  demand: boolean;    // you pressed it with no music: BB comes out cross, wanting some
 }
 
 export function decide(i: BrainInput): BBMode {
   if (!i.enabled || i.concealed) return "home";
   if (i.errand) return i.errand; // a file is on its way: BB goes even while you work
+  if (i.demand) return "demand";
+  if (i.party) return "dance";
   if (i.expanded) return "home";
   if (i.idleMs >= SLEEP_MS && !i.music) return "sleep";
   if (i.idleMs >= AWAY_MS) return i.music ? "dance" : "away";

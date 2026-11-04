@@ -83,8 +83,13 @@ function init(getIsland, options = {}) {
     if (!shown) return;
     bb.webContents.send('companion:state', { mode: state.mode, home, area: { width: a.width, height: a.height } });
   });
-  ipcMain.on('island:companion-beat', (event, strength) => {
-    if (fromIsland(event) && shown && bb) bb.webContents.send('companion:beat', Number(strength) || 1);
+  ipcMain.on('island:companion-beat', (event, beat) => {
+    if (!fromIsland(event) || !shown || !bb || !beat) return;
+    bb.webContents.send('companion:beat', {
+      strength: Math.min(1, Math.max(0, Number(beat.strength) || 0.5)),
+      interval: Math.min(2000, Math.max(200, Number(beat.interval) || 500)),
+      predicted: Boolean(beat.predicted),
+    });
   });
 
   // From BB's page: back in the notch (the window goes away), or an errand done.

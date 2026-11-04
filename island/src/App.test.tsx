@@ -22,6 +22,7 @@ type Listener<T> = (value: T) => void;
 const fullScreenListeners: Listener<boolean>[] = [];
 const shortcutListeners: Listener<void>[] = [];
 const wakeListeners: Listener<void>[] = [];
+const inputListeners: Listener<void>[] = [];
 const companionHome: Listener<void>[] = [];
 const companionDone: Listener<string>[] = [];
 const bridge = {
@@ -51,7 +52,7 @@ const bridge = {
   saveSetting: vi.fn(),
   appBehind: vi.fn(async () => null),
   onFrontChanged: () => () => {},
-  onInput: () => () => {},
+  onInput: (l: Listener<void>) => (inputListeners.push(l), () => {}),
   clips: async () => clipsNow,
   onClips: (l: Listener<Clip[]>) => (clipListeners.push(l), () => {}),
   copyClip: vi.fn(async (_text: string) => true),
@@ -1304,5 +1305,56 @@ describe("BB the companion", () => {
     await user.click(await screen.findByRole("button", { name: "Add files…" }));
     expect(bridge.companion).not.toHaveBeenCalledWith(expect.objectContaining({ mode: "send" }));
     setLook({ companion: true });
+  });
+});
+
+describe("BB the companion, away and dancing", () => {
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    trayNow = null;
+    agentsNow = null;
+    bridge.companion.mockClear();
+    vi.mocked(play).mockClear();
+    setLook({ companion: true });
+  });
+
+  it("goes out when you're away and isn't fooled back home by pointer events alone", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    try {
+      render(<Island />);
+      await act(async () => { vi.advanceTimersByTime(91_000); });
+      expect(bridge.companion).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "away" }));
+      expect(island()).toHaveAttribute("data-bb", "out");
+      const sounds = vi.mocked(play).mock.calls.length;
+      // a window appearing over the island makes Chromium send pointer events: not you
+      act(() => { window.dispatchEvent(new PointerEvent("pointermove")); document.dispatchEvent(new PointerEvent("pointerover")); });
+      await act(async () => { vi.advanceTimersByTime(30_000); });
+      expect(bridge.companion).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "away" }));
+      // and the island's own eyes (hidden while BB is out) don't keep yawning and waking
+      const later = vi.mocked(play).mock.calls.slice(sounds).map(c => c[0]);
+      expect(later.filter(s => s === "sleepy" || s === "wake")).toEqual([]);
+      // a real key or mouse move (Windows says so): home
+      act(() => inputListeners.forEach(l => l()));
+      expect(bridge.companion).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "home" }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("dances for you on the Music page, or wants music when nothing plays", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Music" }));
+    await user.click(screen.getByRole("button", { name: "Dance, BB!" }));
+    expect(bridge.companion).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "demand" }));
+    expect(played()).toContain("angry");
+    audio.playing = true;
+    playSong(song());
+    await user.click(screen.getByRole("button", { name: "Dance, BB!" }));
+    expect(bridge.companion).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "dance" }));
+    expect(played()).toContain("happy");
+    audio.playing = false;
+    playSong(null);
   });
 });

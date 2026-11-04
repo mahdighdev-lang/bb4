@@ -83,13 +83,26 @@ const icon = (d: string, fill = false) => (
   </svg>
 );
 
-export function MusicPage({ media }: { media: Media }) {
+/** "Dance, BB!": BB comes out and dances for 10 s, or, with nothing playing, asks for music. */
+export function DanceButton({ onDance }: { onDance: () => void }) {
+  return (
+    <button className="dance-bb" onClick={onDance} title="BB dances for 10 seconds (it needs music)">
+      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" />
+      </svg>
+      Dance, BB!
+    </button>
+  );
+}
+
+export function MusicPage({ media, onDance }: { media: Media; onDance?: () => void }) {
   const s = media.state;
   if (!s) {
     return (
       <div className="music empty-music">
         <h1>Music</h1>
         <p>Nothing is playing. Start a song in Spotify, YouTube or any player, and it shows up here.</p>
+        {onDance && <DanceButton onDance={onDance} />}
       </div>
     );
   }
@@ -112,6 +125,7 @@ export function MusicPage({ media }: { media: Media }) {
           <button aria-label="Next" onClick={() => media.control("next")}>
             {icon("M18 5v14M5 5l10 7-10 7z", true)}
           </button>
+          {onDance && <DanceButton onDance={onDance} />}
         </div>
       </div>
     </div>

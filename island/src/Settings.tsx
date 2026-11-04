@@ -5,6 +5,7 @@ import type { HomeData } from "./homeData";
 import { bridge, shortcutLabel } from "./bridge";
 import { type GlassTint, type HideMode, type Look, setLook } from "./look";
 import { MOODS, MOOD_LABELS } from "./mood";
+import { DanceButton } from "./Music";
 import { onSoundSettings, play, setSoundSettings, soundSettings } from "./sound";
 import { type Speaking, speak } from "./voice";
 import type { VoiceSettings } from "./voiceSettings";
@@ -105,13 +106,14 @@ function StartWithWindows() {
 }
 
 /** BB, the companion: whether it leaves the notch (src/companion). */
-function CompanionControls({ look }: { look: Look }) {
+function CompanionControls({ look, onDance }: { look: Look; onDance?: () => void }) {
   return (
     <>
       <div className="row">
         <button className="mood" aria-pressed={look.companion} onClick={() => setLook({ companion: !look.companion })}>
           BB flies around when you're away
         </button>
+        {onDance && look.companion && <DanceButton onDance={onDance} />}
       </div>
       <p className="note">
         {look.companion
@@ -234,7 +236,13 @@ function VoiceControls({ voice }: { voice: VoiceSettings }) {
   );
 }
 
-export function SettingsPage({ home, look, eyes, voice }: { home: HomeData; look: Look; eyes: EyesControl; voice: VoiceSettings }) {
+export function SettingsPage({ home, look, eyes, voice, onDance }: {
+  home: HomeData;
+  look: Look;
+  eyes: EyesControl;
+  voice: VoiceSettings;
+  onDance?: () => void; // "Dance, BB!"
+}) {
   const s = home.settings;
   return (
     <div className="settings">
@@ -267,7 +275,7 @@ export function SettingsPage({ home, look, eyes, voice }: { home: HomeData; look
       <StartWithWindows />
       <GreetControls look={look} />
       <h2>BB</h2>
-      <CompanionControls look={look} />
+      <CompanionControls look={look} onDance={onDance} />
       <h2>BB4's voice</h2>
       <VoiceControls voice={voice} />
       <h2>Sounds</h2>
