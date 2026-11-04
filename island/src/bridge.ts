@@ -1,5 +1,6 @@
 // The calls electron/preload.cjs offers. In a plain browser (npm run dev) or in tests they do nothing.
 import type { MediaAction, MediaUpdate } from "./media";
+import { shortcutLabel as label } from "./platform";
 
 export interface Point {
   x: number;
@@ -33,9 +34,18 @@ export interface Usage {
   memoryTotal: number; // bytes
 }
 
+/** macOS: the camera notch the island grows out of, in CSS px (electron/mac.cjs). */
+export interface Notch {
+  top: number;   // its height: every shape gets this much more on top, the content sits below it
+  width: number; // the resting pill is at least this wide (plus a margin), so no notch shows beside it
+}
+
 export interface IslandConfig {
   shortcut: string;    // Electron accelerator, e.g. "Control+Alt+A"
   keepHidden: boolean; // hide like in full screen all the time; only the shortcut shows the island
+  platform?: string;   // "win32" (also when missing), "darwin"...
+  audioDevice?: string; // macOS: measure this input device (e.g. "BlackHole") instead of the Mac's sound
+  notch?: Notch | null; // macOS with a notch: draw around it
 }
 
 export interface IslandBridge {
@@ -54,6 +64,8 @@ export interface IslandBridge {
   onCompanionHome(listener: () => void): () => void;
   onCompanionDone(listener: (errand: string) => void): () => void;
   config(): IslandConfig;
+  /** macOS: the notch changed (another main screen, a different resolution). */
+  onNotch?(listener: (notch: Notch | null) => void): () => void;
   onMedia(listener: (update: MediaUpdate) => void): () => void;
   mediaNow(): Promise<MediaUpdate>;
   mediaControl(action: MediaAction, positionMs?: number): Promise<boolean>;
@@ -64,6 +76,7 @@ export interface IslandBridge {
   api<T = unknown>(method: "GET" | "PUT" | "POST" | "DELETE", path: string, body?: unknown): Promise<ApiResult<T>>;
   usage(): Promise<Usage>;
   power(action: PowerAction): Promise<"ok" | "off" | "failed" | "refused">;
+  /** Start with Windows / Start at login (macOS). */
   autostart(on?: boolean): Promise<{ available: boolean; on: boolean }>;
   /** BB4's voice: a recording in (transcribe), or text in and speech out (speak). */
   apiAudio(
@@ -85,7 +98,7 @@ export interface IslandBridge {
   trayPick(): Promise<string[]>;
   /** Tray: shows a file from the phone in its folder (by name, in Downloads\BB4), or that folder. */
   trayOpen(name: string, folderOnly: boolean): Promise<boolean>;
-  /** Tray: opens Windows' Quick Share. */
+  /** Tray: opens Windows' Quick Share (AirDrop on a Mac). */
   quickShare(): Promise<boolean>;
   forgetClip(text?: string): Promise<Clip[]>;
   setHideMaximized(on: boolean): void;
@@ -113,6 +126,7 @@ const offline: IslandBridge = {
   onCompanionHome: () => () => {},
   onCompanionDone: () => () => {},
   config: () => ({ shortcut: "Control+Alt+A", keepHidden: false }),
+  onNotch: () => () => {},
   onMedia: () => () => {},
   mediaNow: async () => ({ state: null, cover: null }),
   mediaControl: async () => false,
@@ -143,7 +157,12 @@ export function bridge(): IslandBridge {
   return window.bb4Island ?? offline;
 }
 
-/** "Control+Alt+A" → "Ctrl+Alt+A", for showing to people. */
-export function shortcutLabel(accelerator: string): string {
-  return accelerator.replace(/\b(Control|CommandOrControl|CmdOrCtrl)\b/g, "Ctrl");
+/** This computer's system: "win32" (also in a browser and in tests), "darwin"... */
+export function platform(): string {
+  return bridge().config().platform ?? "win32";
+}
+
+/** "Control+Alt+A" → "Ctrl+Alt+A" (Windows) or "⌃⌥A" (macOS), for showing to people. */
+export function shortcutLabel(accelerator: string, system = platform()): string {
+  return label(accelerator, system);
 }

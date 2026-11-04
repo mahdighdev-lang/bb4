@@ -592,7 +592,7 @@ function macSoundAllowed() {
 // What's playing, from BB4 (its backend reads Windows' media controls). The main process holds
 // the one connection, fetches the cover when the song changes and passes both to the page, so
 // the island's page itself never talks to the network.
-let media = { state: null, cover: null, lyrics: null, lyricsOn: false };
+let media = { state: null, cover: null, lyrics: null, lyricsOn: false, note: null };
 
 async function fetchCover() {
   try {
@@ -660,13 +660,13 @@ function watchMedia() {
           buffer = buffer.slice(end + 2);
           const data = block.split('\n').filter(l => l.startsWith('data: ')).map(l => l.slice(6)).join('\n');
           if (!data) continue; // a keep-alive
-          const { state } = JSON.parse(data);
+          const { state, note: mediaNote = null } = JSON.parse(data); // note: what a Mac can't read
           let cover = media.cover;
           if (!state || !state.has_cover) { coverFor = null; cover = null; }
           else if (state.track_id !== coverFor) { coverFor = state.track_id; cover = await fetchCover(); }
           const newSong = state && state.track_id !== lyricsFor;
           const lyrics = !state ? null : newSong ? null : media.lyrics;
-          media = { ...media, state, cover, lyrics };
+          media = { ...media, state, cover, lyrics, note: mediaNote };
           sendMedia();
           if (!state) lyricsFor = null;
           else if (newSong) fetchLyrics(state);

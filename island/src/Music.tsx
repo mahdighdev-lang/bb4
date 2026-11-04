@@ -101,7 +101,9 @@ export function MusicPage({ media, onDance }: { media: Media; onDance?: () => vo
     return (
       <div className="music empty-music">
         <h1>Music</h1>
-        <p>Nothing is playing. Start a song in Spotify, YouTube or any player, and it shows up here.</p>
+        <p>{media.note
+          ? `Nothing is playing in Spotify or Music. ${media.note}`
+          : "Nothing is playing. Start a song in Spotify, YouTube or any player, and it shows up here."}</p>
         {onDance && <DanceButton onDance={onDance} />}
       </div>
     );

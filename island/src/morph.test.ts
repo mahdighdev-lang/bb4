@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EAR, SHAPES, notchPath, shapeFor } from "./morph";
+import { EAR, NOTCH_MARGIN, SHAPES, notchPath, shapeFor, withNotch } from "./morph";
 
 /** The points a path passes through (the end of every command). */
 function points(d: string): [number, number][] {
@@ -49,5 +49,27 @@ describe("the resting pill's width", () => {
     expect(shapeFor("rest", true, true)).toBe(shapeFor("rest", true, true)); // the same shape, so the spring isn't restarted
     expect(shapeFor("rest", false, true, true).width).toBeGreaterThan(shapeFor("rest", false, true).width); // and for the alarm bell
     expect(shapeFor("expanded", true, true)).toBe(SHAPES.expanded);
+  });
+});
+describe("around a Mac's notch", () => {
+  const notch = { top: 38, width: 189 };
+
+  it("adds the notch's height on top and is at least the notch's width plus a margin", () => {
+    const rest = withNotch(SHAPES.rest, notch);
+    expect(rest).toMatchObject({ height: 34 + 38, width: 189 + 2 * NOTCH_MARGIN, y: 0, radius: SHAPES.rest.radius });
+    const expanded = withNotch(SHAPES.expanded, notch);
+    expect(expanded).toMatchObject({ width: 680, height: 370 + 38 }); // already wider than the notch
+  });
+
+  it("still slides fully out of sight when hidden", () => {
+    const hidden = withNotch(SHAPES.hidden, notch);
+    expect(hidden.height + hidden.y).toBeLessThanOrEqual(0);
+    expect(hidden.width).toBe(SHAPES.hidden.width); // invisible: no need to widen it
+  });
+
+  it("changes nothing without a notch, and gives the same object each time (the spring isn't restarted)", () => {
+    expect(withNotch(SHAPES.peek, null)).toBe(SHAPES.peek);
+    expect(withNotch(SHAPES.peek, { top: 0, width: 0 })).toBe(SHAPES.peek);
+    expect(withNotch(SHAPES.peek, notch)).toBe(withNotch(SHAPES.peek, { ...notch }));
   });
 });

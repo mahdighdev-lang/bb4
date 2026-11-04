@@ -2,7 +2,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 import type { EyesControl } from "./Eyes";
 import type { HomeData } from "./homeData";
-import { bridge, shortcutLabel } from "./bridge";
+import { bridge, platform, shortcutLabel } from "./bridge";
+import { platformText } from "./platform";
 import { type GlassTint, type HideMode, type Look, setLook } from "./look";
 import { MOODS, MOOD_LABELS } from "./mood";
 import { DanceButton } from "./Music";
@@ -55,6 +56,11 @@ const TINTS: [GlassTint, string][] = [
 ];
 
 function LookControls({ look }: { look: Look }) {
+  // macOS: BB4 can't read the wallpaper, so that choice isn't offered (a saved one shows as Neutral)
+  const mac = platformText(platform()).system === "macOS";
+  const tints = TINTS.filter(([tint]) => !(mac && tint === "wallpaper"))
+    .map(([tint, label]): [GlassTint, string] => [tint, tint === "accent" ? platformText(platform()).accentLabel : label]);
+  const pressed = (tint: GlassTint) => look.tint === tint || (mac && tint === "none" && look.tint === "wallpaper");
   return (
     <>
       <div className="row" role="group" aria-label="Look">
@@ -63,8 +69,8 @@ function LookControls({ look }: { look: Look }) {
         {look.look === "glass" && (
           <>
             <span className="preview-label">Glass shows:</span>
-            {TINTS.map(([tint, label]) => (
-              <button key={tint} className="mood" aria-pressed={look.tint === tint} onClick={() => setLook({ tint })}>
+            {tints.map(([tint, label]) => (
+              <button key={tint} className="mood" aria-pressed={pressed(tint)} onClick={() => setLook({ tint })}>
                 {label}
               </button>
             ))}
@@ -75,6 +81,7 @@ function LookControls({ look }: { look: Look }) {
         <p className="note">
           Takes a small picture of the app under the island when you switch apps and every 15 seconds,
           blurs it, and keeps it in memory only. Nothing is saved or sent.
+          {mac && " On a Mac this needs Screen & System Audio Recording (System Settings → Privacy & Security)."}
         </p>
       )}
     </>
@@ -85,22 +92,24 @@ const HIDES: [HideMode, string][] = [
   ["fullscreen", "Over full-screen apps"], ["maximized", "Also over maximized windows"], ["always", "Always"],
 ];
 
-/** Start BB4 with Windows: BB4 and the island come up at sign-in (no browser), and BB says hello. */
+/** Start BB4 with Windows (on a Mac: at login): BB4 and the island come up at sign-in (no
+ *  browser), and BB says hello. */
 function StartWithWindows() {
+  const words = platformText(platform());
   const [state, setState] = useState<{ available: boolean; on: boolean } | null>(null);
   useEffect(() => {
     void bridge().autostart().then(setState);
   }, []);
   if (!state) return null;
-  if (!state.available) return <p className="note">Build BB4.exe first (scripts\build-exe.ps1) to start BB4 with Windows.</p>;
+  if (!state.available) return <p className="note">{words.startMissing}</p>;
   return (
     <>
       <div className="row">
         <button className="mood" aria-pressed={state.on} onClick={() => void bridge().autostart(!state.on).then(setState)}>
-          Start BB4 with Windows
+          {words.startLabel}
         </button>
       </div>
-      <p className="note">BB4 and the island start when you sign in, without opening the browser, and BB says hello.</p>
+      <p className="note">{words.startNote}</p>
     </>
   );
 }

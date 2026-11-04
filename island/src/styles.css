@@ -104,7 +104,7 @@ body {
 /* What's inside, drawn at the mode's final size and faded in as the shape arrives. */
 .content {
   position: absolute;
-  top: 0;
+  top: var(--notch, 0px); /* below a Mac's camera notch (morph.ts withNotch) */
   left: 50%;
   translate: -50% 0;
   box-sizing: border-box;

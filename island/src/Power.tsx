@@ -1,8 +1,10 @@
 // Power, from the island's header: a sheet that slides down under the header with Sleep,
-// Hibernate, Restart and Shut down (each needs a second tap), and slides back up when it closes.
+// Hibernate (Windows only), Restart and Shut down (each needs a second tap), and slides back up when it closes.
 import { type ReactNode, useEffect, useState } from "react";
 import type { PowerAction } from "./bridge";
+import { platform } from "./bridge";
 import { POWER_LABELS } from "./greetings";
+import { platformText, powerActions } from "./platform";
 
 const icon = (d: ReactNode, size: number) => (
   <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -41,7 +43,7 @@ export function PowerButton({ open, onToggle }: { open: boolean; onToggle: () =>
       className="close power-button"
       aria-label="Power options"
       aria-expanded={open}
-      title="Sleep, hibernate, restart or shut down"
+      title={platformText(platform()).powerTitle}
       onClick={onToggle}
     >
       {icon(POWER_ICONS.shutdown, 16)}
@@ -70,7 +72,7 @@ export function PowerSheet({ open, onPower, onClose }: {
     <div className={`power-layer${leaving ? " leaving" : ""}`}>
       <div className="power-dim" onClick={onClose} aria-hidden="true" />
       <div className="power-menu" role="group" aria-label="Power">
-        {(Object.keys(POWER_LABELS) as PowerAction[]).map(a => (
+        {powerActions(platform()).map(a => (
           <button
             key={a}
             className={`power-choice${armed === a ? " armed" : ""}`}

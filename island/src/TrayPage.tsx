@@ -1,8 +1,9 @@
 // The Tray tab: your phone and this PC over your own Wi-Fi. Turn Phone on, scan the code with the
 // phone's camera, and its browser opens a small BB4 page to send and get files (no app needed).
-// Windows' Quick Share is a second way for Android phones.
+// Windows' Quick Share is a second way for Android phones (AirDrop on a Mac, for iPhones).
 import type { ReactNode } from "react";
-import { bridge } from "./bridge";
+import { bridge, platform } from "./bridge";
+import { platformText } from "./platform";
 import { type TrayControl, fileSize, stopsIn } from "./tray";
 
 const line = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
@@ -35,10 +36,10 @@ export function TrayPage({ tray }: { tray: TrayControl }) {
               {tray.starting ? "Starting…" : "Connect your phone"}
             </button>
             <p className="muted small">
-              {!tray.reachable ? "BB4 isn't answering." : phone?.error ?? "On the same Wi-Fi: no app, no account. If the link won't load on the phone, Windows Firewall needs to allow port 8765 (see the README)."}
+              {!tray.reachable ? "BB4 isn't answering." : phone?.error ?? platformText(platform()).phoneHelp}
             </p>
-            <button className="link small" onClick={() => void bridge().quickShare()} title="Windows' Quick Share, for Android phones">
-              Open Quick Share
+            <button className="link small" onClick={() => void bridge().quickShare()} title={platformText(platform()).shareTitle}>
+              {platformText(platform()).shareLabel}
             </button>
           </>
         )}

@@ -1,6 +1,6 @@
 // The Home page: the time and weather, what's playing, this PC, and your next events.
 import { type CSSProperties, type ReactNode } from "react";
-import { type HomeData, type Weather, dayLabel, percent, timeLabel } from "./homeData";
+import { type HomeData, type Weather, dayLabel, percent, timeLabel, wifiLabel } from "./homeData";
 import { WeatherScene, skyGlow } from "./WeatherArt";
 import type { Media } from "./media";
 import { Cover } from "./Music";
@@ -126,7 +126,7 @@ export function HomePage({ home, media, now, onMusic, onSettings, agents, onAgen
           <div className="pc-line">
             {icon(<><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0" /><circle cx="12" cy="19.5" r=".8" fill="currentColor" /></>)}
             <span className="ellipsis">
-              {sys?.wifi == null ? "No Wi-Fi" : sys.wifi.connected ? `${sys.wifi.name} · ${sys.wifi.signal ?? "?"}%` : "Wi-Fi not connected"}
+              {wifiLabel(sys?.wifi)}
             </span>
           </div>
           <div className="pc-line">

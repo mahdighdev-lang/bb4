@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Island } from "./App";
@@ -1427,4 +1427,78 @@ describe("BB is never lost", () => {
     await act(() => new Promise(r => setTimeout(r, 4200)));
     expect(island()).not.toHaveAttribute("data-bb");
   }, 10_000);
+});
+
+// ---------- macOS (platform.ts; electron/mac.cjs gives the platform and the notch) ----------
+
+describe("On a Mac", () => {
+  const windowsConfig = bridge.config;
+  const mac = (notch: { top: number; width: number } | null = { top: 38, width: 189 }) => {
+    bridge.config = () => ({ shortcut: "Control+Alt+A", keepHidden: false, platform: "darwin", notch }) as any;
+  };
+  beforeEach(() => {
+    window.bb4Island = bridge;
+    trayNow = null;
+    return () => {
+      bridge.config = windowsConfig;
+    };
+  });
+
+  it("grows the island out of the notch: content below it, never narrower than it", async () => {
+    mac();
+    render(<Island />);
+    await act(() => new Promise(r => setTimeout(r, 7000))); // the hello comes and goes
+    expect(island().style.getPropertyValue("--notch")).toBe("38px");
+    expect(parseFloat(island().style.height)).toBe(34 + 38);
+    expect(parseFloat(island().style.width)).toBeGreaterThanOrEqual(189 + 24);
+  }, 12_000);
+
+  it("draws no notch room on a Mac without one", () => {
+    mac(null);
+    render(<Island />);
+    expect(island().style.getPropertyValue("--notch")).toBe("");
+  });
+
+  it("offers Sleep, Restart and Shut down, but no Hibernate", async () => {
+    mac();
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Power options" }));
+    const sheet = screen.getByRole("group", { name: "Power" });
+    expect(within(sheet).getAllByRole("button").map(b => b.textContent)).toEqual(["Sleep", "Restart", "Shut down"]);
+  });
+
+  it("says Start at login, and shows the shortcut the Mac way", async () => {
+    mac();
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(await screen.findByRole("button", { name: "Start at login" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start BB4 with Windows" })).toBeNull();
+    expect(screen.getAllByText("⌃⌥A").length).toBeGreaterThan(0);
+  });
+
+  it("offers AirDrop and the Mac's firewall note in the Tray", async () => {
+    mac();
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Tray" }));
+    await user.click(await screen.findByRole("button", { name: "Open AirDrop" }));
+    expect(bridge.quickShare).toHaveBeenCalled();
+    expect(screen.getByText(/macOS firewall/)).toBeInTheDocument();
+    expect(screen.queryByText(/Windows Firewall/)).toBeNull();
+  });
+
+  it("says honestly which players it can't read", async () => {
+    mac();
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Music" }));
+    act(() => mediaListeners.forEach(l => l({ state: null, cover: null, note: "On a Mac, BB4 can read Spotify and Music only." })));
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("Nothing is playing in Spotify or Music. On a Mac, BB4 can read Spotify and Music only.");
+  });
 });

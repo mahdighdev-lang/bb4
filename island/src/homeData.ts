@@ -30,6 +30,9 @@ export interface HomeSettings {
 export interface SystemInfo {
   wifi: { connected: boolean; name: string | null; signal: number | null } | null;
   bluetooth: boolean | null;
+  /** A Mac's battery as pmset reports it (present false: a Mac without one); null where BB4
+   *  doesn't read it itself (Windows: the browser engine's battery is used). */
+  battery?: { present: boolean; level: number | null; charging: boolean } | null;
 }
 
 export interface Battery {
@@ -118,7 +121,23 @@ export function useHome(visible: boolean): HomeData {
     return null;
   }, [readSlow]);
 
-  return { settings, weather, events, system, usage, battery, save };
+  return { settings, weather, events, system, usage, battery: batteryToShow(system, battery), save };
+}
+
+/** The battery to show: the system's own answer where BB4 reads one (a Mac, from pmset: on a Mac
+ *  without a battery the browser engine would claim a full, charging one), else the browser's. */
+export function batteryToShow(system: SystemInfo | null, browser: Battery | null): Battery | null {
+  const own = system?.battery;
+  if (!own) return browser;
+  return own.present && own.level != null ? { level: own.level, charging: own.charging } : null;
+}
+
+/** The Wi-Fi line on Home. macOS can hide the network's name (Location Services). */
+export function wifiLabel(wifi: SystemInfo["wifi"] | undefined): string {
+  if (wifi == null) return "No Wi-Fi";
+  if (!wifi.connected) return "Wi-Fi not connected";
+  const signal = wifi.signal == null ? "" : ` · ${wifi.signal}%`;
+  return wifi.name ? `${wifi.name}${wifi.signal == null ? " · ?%" : signal}` : `Wi-Fi connected${signal}`;
 }
 
 /** "Today", "Tomorrow", or the weekday for a day this week. */

@@ -2,6 +2,7 @@
 // The hook writes straight to the element's style on each frame, so React does not re-render
 // sixty times a second.
 import { type RefObject, useLayoutEffect, useRef } from "react";
+import type { Notch } from "./bridge";
 import type { Mode } from "./state";
 import { type SpringState, settled, step } from "./spring";
 
@@ -43,6 +44,35 @@ export function shapeFor(mode: Mode, wide = false, busy = false, alarm = false, 
   const key = String(width);
   if (!restShapes.has(key)) restShapes.set(key, { ...SHAPES.rest, width });
   return restShapes.get(key)!;
+}
+
+/** Room on each side of a Mac's notch: the resting pill reaches this far past it, so the island
+ *  reads as the notch grown wider instead of a second black shape beside it. */
+export const NOTCH_MARGIN = 12;
+const notched = new WeakMap<Shape, Map<string, Shape>>(); // one object per shape and notch (springs)
+
+/**
+ * The shape drawn around a Mac's camera notch (electron/mac.cjs): the notch's height is added on
+ * top (the content sits below it, styles.css --notch), the body is never narrower than the notch
+ * plus a margin, and the slide-up when hidden is lengthened so the taller shape still leaves the
+ * screen. Without a notch (Windows, other Macs) the shape is returned as it is.
+ */
+export function withNotch(shape: Shape, notch: Notch | null | undefined): Shape {
+  if (!notch || notch.top <= 0) return shape;
+  const key = `${notch.top}x${notch.width}`;
+  let byNotch = notched.get(shape);
+  if (!byNotch) notched.set(shape, (byNotch = new Map()));
+  let out = byNotch.get(key);
+  if (!out) {
+    out = {
+      ...shape,
+      width: shape.opacity > 0 ? Math.max(shape.width, notch.width + 2 * NOTCH_MARGIN) : shape.width,
+      height: shape.height + notch.top,
+      y: shape.y < 0 ? shape.y * (1 + notch.top / Math.max(1, shape.height)) : shape.y,
+    };
+    byNotch.set(key, out);
+  }
+  return out;
 }
 
 /** How far the inward curves reach beside the body, where the island meets the top edge. */

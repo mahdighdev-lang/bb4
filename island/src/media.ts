@@ -37,6 +37,9 @@ export interface MediaUpdate {
   cover: string | null; // data: URL
   lyrics?: Lyrics | null; // null while BB4 is still looking
   lyricsOn?: boolean;
+  /** What this computer can't read (a Mac: players other than Spotify and Music; or macOS refused
+   *  the permission). Null/missing where every player is read (Windows). */
+  note?: string | null;
 }
 
 /** A line shows this much before it is sung, so it slides in on time. */

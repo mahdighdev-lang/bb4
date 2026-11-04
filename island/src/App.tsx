@@ -1,12 +1,13 @@
 import { Component, type CSSProperties, type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import { type AudioLevels, useAudioLevels } from "./audio";
-import { bridge } from "./bridge";
+import { bridge, platform } from "./bridge";
 import { Equalizer } from "./Equalizer";
 import { type EyesControl, Eyes, useEyes } from "./Eyes";
 import { type HomeData, useHome } from "./homeData";
 import { HomePage } from "./Home";
 import { type Look, useGlass, useLook } from "./look";
-import { shapeFor, useMorph } from "./morph";
+import { shapeFor, useMorph, withNotch } from "./morph";
+import { platformText, useNotch } from "./platform";
 import { SettingsPage } from "./Settings";
 import { ClipboardPage, type NoteControl, NotePage, useClips, useNote } from "./ClipNote";
 import { type FocusControl, useFocus } from "./focus";
@@ -269,6 +270,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
 export function Island() {
   const [state, dispatch] = useReducer(reduce, initialState);
   const shapeRef = useRef<HTMLDivElement>(null);
+  const notch = useNotch(); // a Mac's camera notch, which the island grows out of
   const now = useClock();
   const [audioRun, setAudioRun] = useState(0); // a new number listens to the PC's sound afresh
   const audio = useAudioLevels(state.mode !== "hidden", audioRun);
@@ -379,8 +381,9 @@ export function Island() {
       ]);
     }
     const result = await bridge().power(action);
-    if (result === "off") setNews({ title: "Hibernate is off", sub: "Windows has hibernation switched off on this PC." });
-    else if (result !== "ok") setNews({ title: "That didn't work", sub: `Windows didn't ${POWER_LABELS[action].toLowerCase()}.` });
+    const words = platformText(platform());
+    if (result === "off") setNews({ title: "Hibernate is off", sub: `${words.system} has hibernation switched off on this ${words.computer}.` });
+    else if (result !== "ok") setNews({ title: "That didn't work", sub: `${words.system} didn't ${POWER_LABELS[action].toLowerCase()}.` });
   };
   const watchingChat = useRef(false);
   watchingChat.current = expanded && state.tab === "chat";
@@ -425,8 +428,8 @@ export function Island() {
     }
     tell({ title: "From your phone", sub: file.name, tab: "tray" });
   }, () => bb.errand("send"));
-  useMorph(shapeRef, shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on, Boolean(onPill), Boolean(tray.state?.phone.on),
-    Boolean(onPill) && audio.playing));
+  useMorph(shapeRef, withNotch(shapeFor(state.mode, Boolean(whisper || (media.state?.playing && syncedLines(media))), timing(timer), alarm.alarm.on, Boolean(onPill), Boolean(tray.state?.phone.on),
+    Boolean(onPill) && audio.playing), notch));
 
   useEffect(() => {
     bridge().setFocused(expanded);
@@ -569,6 +572,7 @@ export function Island() {
       data-agent={agentLook}
       data-bb={bb.out ? "out" : undefined}
       style={{
+        ...(notch ? { "--notch": `${notch.top}px` } : {}),
         ...(coverColor ? { "--tint": css(coverColor) } : {}),
         ...(glass.tint ? { "--glass": css(glass.tint) } : {}),
       } as CSSProperties}
