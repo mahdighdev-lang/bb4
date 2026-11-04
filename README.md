@@ -109,6 +109,9 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
 - **The full page:** the globe beside the talk button on the Chat page opens BB4 in your
   default browser. With the island on, BB4 no longer opens the browser at start.
 - If the notch ever vanishes, `%APPDATA%\bb4-island\island.log` says why.
+- **What it costs:** at rest the island uses about 1–3 % of a 16-thread PC's CPU and about
+  310 MB, the backend about 330 MB. The measurements, and what was changed to get there, are in
+  `docs/limitations.md` ("Island: what it costs the PC").
 - **Home:** the time, weather, what's playing, battery, CPU, memory, Wi-Fi,
   Bluetooth and your next three events this week. Weather (Open-Meteo, free, no
   key) and events (your calendar's secret iCal address, read-only, kept on this PC)
