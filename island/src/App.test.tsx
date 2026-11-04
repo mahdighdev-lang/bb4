@@ -72,7 +72,7 @@ function trayApi(method: string, path: string, body?: unknown) {
   trayNow ??= trayFresh();
   if (path === "/api/tray/phone" && method === "POST") {
     trayNow.phone = { ...trayNow.phone, on: true, url: "http://192.168.1.20:50123/tok/", address: "192.168.1.20", stops_in: 600,
-      qr: "<svg xmlns='http://www.w3.org/2000/svg'/>" };
+      qr: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E" };
   }
   if (path === "/api/tray/phone" && method === "DELETE") trayNow.phone = trayFresh().phone;
   if (path === "/api/tray/offer" && method === "POST") {
