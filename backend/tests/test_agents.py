@@ -392,3 +392,68 @@ def test_auto_chat_when_nobody_can_answer(tmp_path):
         assert r.json()["detail"] == ("No agent could answer: Claude needs you to sign in; "
                                       "Codex can't chat from here; Antigravity not on this PC.")
         assert c.post("/api/agents/chat", json={"content": "hi", "sessions": {"codex": "../x"}}).status_code == 422
+
+
+# ---------- one Codex kept running (bb4/agents/codex_server.py), with a fake app-server ----------
+
+import subprocess  # noqa: E402
+import sys  # noqa: E402
+
+from bb4.agents.codex_server import CodexServer  # noqa: E402
+
+FAKE = str(Path(__file__).with_name("fake_codex_app_server.py"))
+
+
+def fake_codex(tmp_path):
+    starts = []
+
+    def popen(args, **kw):
+        starts.append(args)
+        return subprocess.Popen([sys.executable, FAKE], **kw)
+
+    return CodexServer("codex.exe", tmp_path / "work", popen=popen), starts
+
+
+def test_running_codex_keeps_its_conversations(tmp_path):
+    codex, starts = fake_codex(tmp_path)
+    try:
+        first = codex.ask("hi", None)
+        assert (first.text, first.session) == ("echo: hi", "thread-0001-fake")
+        again = codex.ask("more", first.session)
+        assert again.session == first.session and again.text == "echo: more"
+        other = codex.ask("new chat", None)
+        assert other.session == "thread-0002-fake"
+        assert len(starts) == 1  # one Codex for all of them
+        assert starts[0][1] == "app-server" and 'sandbox_mode="read-only"' in starts[0]
+        # an old conversation from before BB4 restarted is resumed; a lost one starts afresh
+        assert codex.ask("x", "thread-0009-old").session == "thread-0009-old"
+        assert codex.ask("x", "gone-1234567").session == "thread-0003-fake"
+        assert codex.rate_limits()["primary"]["usedPercent"] == 12
+    finally:
+        codex.close()
+
+
+def test_running_codex_limits_and_restarts(tmp_path):
+    import pytest
+
+    codex, starts = fake_codex(tmp_path)
+    try:
+        with pytest.raises(AgentChatError) as e:
+            codex.ask("over the limit", None)
+        assert e.value.kind == "limit"
+        with pytest.raises(AgentChatError):
+            codex.ask("die", None)  # it quits mid-turn
+        assert codex.ask("back?", None).text == "echo: back?"  # started again
+        assert len(starts) >= 2
+    finally:
+        codex.close()
+
+
+def test_chat_uses_the_running_codex(tmp_path):
+    codex, _ = fake_codex(tmp_path)
+    fake = FakeRunner()  # the one-shot way must not be used
+    try:
+        r = ask("codex", "hello", None, workdir=tmp_path, tool="codex.exe", runner=fake, codex=codex)
+        assert r.text == "echo: hello" and fake.calls == []
+    finally:
+        codex.close()

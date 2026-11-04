@@ -46,6 +46,8 @@ export interface IslandBridge {
   /** An app went full screen on the island's monitor (true) or left it (false). */
   onFullScreen(listener: (on: boolean) => void): () => void;
   onShortcut(listener: () => void): () => void;
+  /** Back from sleep or hibernation (after you signed in, if the PC was locked). */
+  onWake(listener: () => void): () => void;
   config(): IslandConfig;
   onMedia(listener: (update: MediaUpdate) => void): () => void;
   mediaNow(): Promise<MediaUpdate>;
@@ -100,6 +102,7 @@ const offline: IslandBridge = {
   onCursor: () => () => {},
   onFullScreen: () => () => {},
   onShortcut: () => () => {},
+  onWake: () => () => {},
   config: () => ({ shortcut: "Control+Alt+A", keepHidden: false }),
   onMedia: () => () => {},
   mediaNow: async () => ({ state: null, cover: null }),

@@ -68,8 +68,45 @@ def _with_chat(request: Request, info: dict) -> dict:
     return info
 
 
+def _codex(request: Request):
+    """The one Codex kept running for chats (bb4/agents/codex_server.py), started on first use.
+    None in tests that give their own runner, or when Codex isn't on this PC."""
+    state = request.app.state
+    if getattr(state, "agent_chat_runner", None) is not None:
+        return getattr(state, "codex_server", None)
+    if getattr(state, "codex_server", None) is None:
+        tool = _tool(request, "codex")
+        if not tool:
+            return None
+        from bb4.agents.codex_server import CodexServer
+        state.codex_server = CodexServer(tool, getattr(state, "agent_chat_dir", None) or _workdir())
+    return state.codex_server
+
+
+def _live_codex_limits(request: Request, info: dict) -> None:
+    """While Codex runs for chats it reports its usage live: use that instead of the last log."""
+    server = getattr(request.app.state, "codex_server", None)
+    live = server.rate_limits() if server is not None else None
+    if not live:
+        return
+    from bb4.agents.readers import codex_limits
+
+    def window(w):
+        return w and {"used_percent": w.get("usedPercent"), "window_minutes": w.get("windowDurationMins"),
+                      "resets_at": w.get("resetsAt")}
+
+    limit = codex_limits({"primary": window(live.get("primary")), "secondary": window(live.get("secondary")),
+                          "plan_type": live.get("planType")}, time.time())
+    for a in info["agents"]:
+        if a["id"] == "codex":
+            keep = a["limit"]["limited"] and a.get("marked_until")
+            a["limit"] = {**limit, "limited": bool(keep) or any(w["used"] >= 100 for w in limit["windows"])}
+
+
 def _read(request: Request, order: list[str], marked: dict[str, int]) -> dict:
-    return _with_chat(request, read_all(_paths(request), order, marked))
+    info = _with_chat(request, read_all(_paths(request), order, marked))
+    _live_codex_limits(request, info)
+    return info
 
 
 @router.get("/agents")
@@ -102,7 +139,8 @@ async def chat_with(agent_id: AgentId, body: ChatIn, request: Request, db: sqlit
     tool = _tool(request, agent_id) if agent_id != "antigravity" else None
     try:
         reply = await run_in_threadpool(agent_chat.ask, agent_id, body.content, body.session,
-                                        workdir=workdir, tool=tool, runner=runner)
+                                        workdir=workdir, tool=tool, runner=runner,
+                                        codex=_codex(request) if agent_id == "codex" else None)
     except agent_chat.AgentChatError as exc:
         nxt = None
         if exc.kind == "limit":
@@ -153,7 +191,8 @@ async def chat_auto(body: AutoChatIn, request: Request, db: sqlite3.Connection =
             continue
         try:
             reply = await run_in_threadpool(agent_chat.ask, a["id"], body.content, body.sessions.get(a["id"]),
-                                            workdir=workdir, tool=_tool(request, a["id"]), runner=runner)
+                                            workdir=workdir, tool=_tool(request, a["id"]), runner=runner,
+                                            codex=_codex(request) if a["id"] == "codex" else None)
         except agent_chat.AgentChatError as exc:
             if exc.kind == "limit":
                 _mark_limited(db, a["id"])

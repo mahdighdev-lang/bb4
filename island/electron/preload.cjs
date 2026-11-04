@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('bb4Island', {
   onFullScreen: listener => subscribe('island:fullscreen', listener),
   /** The global shortcut (Ctrl+Alt+A unless changed) was pressed. */
   onShortcut: listener => subscribe('island:shortcut', () => listener()),
+  /** Back from sleep or hibernation (after you signed in, if it was locked). */
+  onWake: listener => subscribe('island:wake', () => listener()),
   /** { shortcut, keepHidden } from the settings. */
   config: () => ipcRenderer.sendSync('island:config'),
   /** What's playing ({ state, cover }), whenever it changes. */

@@ -650,6 +650,27 @@ function watchBackend() {
       if (event === 'resume' && win) setTimeout(() => win && place(), 1500); // screens may have changed
     });
   }
+  watchWaking(powerMonitor);
+}
+
+// Back from sleep or hibernation: the page says hello again (and listens to the sound afresh).
+// If the PC was locked, the hello waits for you to sign in, so it isn't missed on the lock screen.
+let locked = false;
+let lastWake = 0;
+function watchWaking(powerMonitor) {
+  const wake = why => {
+    if (!win || Date.now() - lastWake < 60_000) return; // once per wake-up
+    lastWake = Date.now();
+    note(`wake: ${why}`);
+    win.webContents.send('island:wake');
+  };
+  powerMonitor.on('lock-screen', () => { locked = true; });
+  powerMonitor.on('suspend', () => { lastWake = 0; });
+  powerMonitor.on('unlock-screen', () => {
+    locked = false;
+    wake('unlocked');
+  });
+  powerMonitor.on('resume', () => setTimeout(() => { if (!locked) wake('resumed'); }, 4000));
   const timer = setInterval(async () => {
     try {
       const res = await net.fetch(bb4Url + '/api/health', { signal: AbortSignal.timeout(8000) });

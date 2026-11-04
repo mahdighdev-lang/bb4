@@ -21,12 +21,14 @@ const played = () => vi.mocked(play).mock.calls.map(call => call[0]);
 type Listener<T> = (value: T) => void;
 const fullScreenListeners: Listener<boolean>[] = [];
 const shortcutListeners: Listener<void>[] = [];
+const wakeListeners: Listener<void>[] = [];
 const bridge = {
   setInteractive: vi.fn(),
   setFocused: vi.fn(),
   onCursor: vi.fn(() => () => {}),
   onFullScreen: (l: Listener<boolean>) => (fullScreenListeners.push(l), () => {}),
   onShortcut: (l: Listener<void>) => (shortcutListeners.push(l), () => {}),
+  onWake: (l: Listener<void>) => (wakeListeners.push(l), () => {}),
   config: () => ({ shortcut: "Control+Alt+A", keepHidden: false }),
   onMedia: (l: Listener<MediaUpdate>) => (mediaListeners.push(l), () => {}),
   mediaNow: async (): Promise<MediaUpdate> => ({ state: null, cover: null }),
@@ -753,6 +755,16 @@ describe("Hello, goodbye and power", () => {
     expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent(/Good (morning|afternoon|evening)|Hello|Hi|Morning|Hey/);
     expect(played()).toContain("wake");
   });
+
+  it("says welcome back when the PC wakes from sleep or hibernation", async () => {
+    render(<Island />);
+    await act(() => new Promise(r => setTimeout(r, 7000))); // the start's hello comes and goes
+    vi.mocked(play).mockClear();
+    act(() => wakeListeners.forEach(l => l()));
+    expect(island()).toHaveAttribute("data-mode", "peek");
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("Welcome back!");
+    expect(played()).toContain("wake");
+  }, 12_000);
 
   it("can say hello quietly: a line on the pill while BB dances, no peek, no sound", async () => {
     setLook({ greet: "line" });

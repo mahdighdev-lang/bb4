@@ -60,6 +60,11 @@ export function hello(now: Date, random: () => number = Math.random): Line {
   return pick(lines, random);
 }
 
+/** After sleep or hibernation: welcome back, with the time of day's question. */
+export function welcomeBack(now: Date, random: () => number = Math.random): Line {
+  return { title: "Welcome back!", sub: hello(now, random).sub };
+}
+
 /** Said out loud: both parts as one sentence. */
 export const spoken = (line: Line) => `${line.title} ${line.sub}`;
 
