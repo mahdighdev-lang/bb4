@@ -40,6 +40,30 @@ python -m venv .venv
   network.
 - It is a launcher, not an installer: the project folder must stay where it is.
 
+## BB4 Agents (a separate copy)
+
+`E:\BB4-Agents` is a copy of BB4 that is only the island, with chat through your coding
+agents instead of the local model. It is a git clone of this folder on its own branch,
+`agents-only`. What it changes compared with BB4:
+
+- **No local model, browser page or BB4 chat.** The web UI (`frontend/`) is removed, nothing
+  starts or waits for Ollama (embedding search and the coding model are off), and the island's
+  globe button and the tray's "Open BB4" are gone.
+- **Chat answers come from the agents.** The island's Chat tab (quick actions and voice talk
+  included) calls `POST /api/agents/chat`: the agents are asked in your order, the first with
+  room answers, and the next one answers when one is at its limit or signed out. Each answer
+  shows the agent that wrote it and any it passed over. An **Answers from** switch (Claude /
+  Codex) above the ask box picks which one goes first.
+- **Faster Codex chats:** Codex runs with `--ignore-user-config` (without the Codex app's
+  plugins and helper servers) and low reasoning: a one-word answer went from about 36 s to 20 s.
+- **Note page:** **Clear** (tap twice) and **Save to a folder…** (Windows' Save dialog, a .txt or
+  .md file). Only in BB4 Agents for now.
+- **Runs beside BB4:** port 8010, its own island settings and single-instance lock
+  (`%APPDATA%\bb4-agents-island`), its own database (`data\` there; the weather city, calendar,
+  lyrics, voice and agent order were copied over), and its own launcher `BB4-Agents.exe` with a
+  "Quit BB4 Agents" tray item. Voice uses this folder's speech models (its `.env` points at
+  `E:\BB4\data\models`). Run only one of the two islands at a time.
+
 ## Island (in progress)
 
 BB4 also starts a small bar at the top of your screen, the **island**. Hover it to
