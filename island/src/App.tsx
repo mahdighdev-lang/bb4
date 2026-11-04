@@ -214,12 +214,13 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
             </span>
           ) : singing && <PillLyric media={media} />}
           <span className="pill-end">
-            {timing(timer) && <PillFocus timer={timer} />}
             {song?.playing && <Cover media={media} size={20} />}
             {/* the clock and the bars trade places with a quick roll */}
             <span className="swap" key={audio.playing ? "bars" : "clock"}>
               {audio.playing ? <Equalizer meter={audio.meter} /> : <span className="time">{time(now)}</span>}
             </span>
+            {/* the focus countdown at the very end, in room of its own (morph.ts) */}
+            {timing(timer) && <PillFocus timer={timer} />}
           </span>
         </>
       )}

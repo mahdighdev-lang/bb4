@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EAR, notchPath } from "./morph";
+import { EAR, SHAPES, notchPath, shapeFor } from "./morph";
 
 /** The points a path passes through (the end of every command). */
 function points(d: string): [number, number][] {
@@ -34,5 +34,16 @@ describe("notch outline", () => {
     const tiny = points(notchPath(130, 26, 40));
     expect(tiny[3][1]).toBeGreaterThanOrEqual(EAR); // the side never goes above the curve
     expect(notchPath(100, 30, 15)).not.toMatch(/NaN|-/);
+  });
+});
+
+describe("the resting pill's width", () => {
+  it("grows for lyrics, and again at its end for the focus countdown", () => {
+    const rest = shapeFor("rest").width;
+    expect(shapeFor("rest", true).width).toBeGreaterThan(rest);
+    expect(shapeFor("rest", false, true).width).toBeGreaterThan(rest);
+    expect(shapeFor("rest", true, true).width - shapeFor("rest", true).width).toBe(shapeFor("rest", false, true).width - rest);
+    expect(shapeFor("rest", true, true)).toBe(shapeFor("rest", true, true)); // the same shape, so the spring isn't restarted
+    expect(shapeFor("expanded", true, true)).toBe(SHAPES.expanded);
   });
 });
