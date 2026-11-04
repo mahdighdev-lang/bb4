@@ -164,3 +164,31 @@ in code; the rest are accepted for now or scheduled.
 - File indexing will only touch folders the user has explicitly granted.
 - Local only: no sync, no multi-device, no cloud backup. If the disk dies, the
   data goes with it unless `data/` is copied elsewhere.
+
+## Island: what it costs the PC (part 12, measured November 2026)
+Measured on the development laptop (16 threads, a 144 Hz screen) with BB4 Agents running: CPU as a
+share of the whole PC over 40–60 s, memory as private bytes. The island is all of its Electron
+processes; the backend is BB4's Python.
+
+| | Before part 12 | After |
+|---|---|---|
+| Island at rest, nothing playing, mouse moving now and then | 3.1 % CPU, 400 MB | 1.1–3.0 % CPU, about 310 MB |
+| Backend at rest | 0.1 % CPU, **817 MB** | 0.1 % CPU, **330 MB** |
+| Island page's own work at rest (Chromium's counters) | 217 ms per second, restyled 144×/s | 46–116 ms per second |
+
+What changed, and kept only where the numbers showed it helped:
+- **numpy's math library on one thread** (`OPENBLAS_NUM_THREADS=1`, `bb4/__init__.py`): it set
+  aside working memory for every CPU thread, about 500 MB, before BB4 did anything.
+- **The eyes' colour drift** steps 4 times a second from `hue.ts` instead of a CSS animation on
+  the whole page, which restyled everything on every frame (about 100 ms of work per second).
+- **The equalizer** measures 10 times a second in silence and at most 60 frames a second while
+  something plays, instead of every frame (script time 17.5 → 5.4 ms per second).
+- Tried and undone: making the working agent's mark tick instead of spin (no measurable change).
+
+| Limitation | Status |
+|---|---|
+| Idle target of under 1 % CPU | **Not met** while you use the PC: the eyes follow the mouse (up to 20 updates a second) and the GPU process redraws the pill; 1.1 % was seen with the island hidden. Not measured with no input at all (the measurements ran while the PC was in use) |
+| The equalizer's own cost while music plays | Not measured yet (nothing was playing during the measurements) |
+| The Tray's phone listener and the running Codex | Off until used; the Codex for chats keeps running until BB4 quits (about 100 MB, not measured precisely) |
+| Each new Codex conversation | Its first message takes about 10–15 s (Codex sets the conversation up); later ones 2–6 s |
+| The phone Tray on a network Windows calls Public | Blocked by Windows Firewall until you allow port 8765 (README) |
