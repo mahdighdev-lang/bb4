@@ -94,6 +94,9 @@ def worth_sending(before: MediaState | None, after: MediaState | None, now: floa
 
 
 class MediaSource(Protocol):
+    # A source may also have `note`: a short line for people about what it can't read (the Mac
+    # one reads Spotify and Music only). Read with getattr(source, "note", None).
+
     async def snapshot(self) -> MediaState | None:
         """What's playing now (None: no app has media). Never raises."""
         ...

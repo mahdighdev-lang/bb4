@@ -108,7 +108,7 @@ def test_now_playing(client):
 
 def test_not_available_without_a_source(client):
     with client(None) as c:
-        assert c.get("/api/media").json() == {"available": False, "state": None}
+        assert c.get("/api/media").json() == {"available": False, "state": None, "note": None}
         assert c.post("/api/media/control", json={"action": "toggle"}).status_code == 503
         assert c.get("/api/media/cover").status_code == 404
 

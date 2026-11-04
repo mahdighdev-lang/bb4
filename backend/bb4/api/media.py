@@ -1,5 +1,5 @@
 """What's playing on this PC, for the island: a snapshot, a live stream of changes, the cover
-and the controls. Read from Windows' media controls; nothing is stored."""
+and the controls. Read from Windows' media controls (on a Mac: Spotify and Music); nothing is stored."""
 
 import asyncio
 import dataclasses
@@ -24,15 +24,18 @@ class ControlIn(BaseModel):
     position_ms: int | None = Field(default=None, ge=0, le=24 * 3600 * 1000)
 
 
-def _payload(available: bool, state: MediaState | None) -> dict:
-    return {"available": available, "state": dataclasses.asdict(state) if state else None}
+def _payload(source, state: MediaState | None) -> dict:
+    """`note`: what this computer's source can't read (on a Mac: players other than Spotify and
+    Music), for the island to say so; null where it reads everything."""
+    return {"available": source is not None, "state": dataclasses.asdict(state) if state else None,
+            "note": getattr(source, "note", None) if source is not None else None}
 
 
 @router.get("/media")
 async def media_now(request: Request):
     """What's playing now. `available` is false where BB4 can't read media (see README)."""
     source = request.app.state.media_source_factory()
-    return _payload(source is not None, await source.snapshot() if source else None)
+    return _payload(source, await source.snapshot() if source else None)
 
 
 @router.get("/media/stream")
@@ -50,7 +53,7 @@ async def media_stream(request: Request, limit: int | None = Query(default=None,
         while not await request.is_disconnected():
             state = await source.snapshot() if source else None
             if sent == 0 or worth_sending(last, state, time.time()):
-                yield f"event: media\ndata: {json.dumps(_payload(source is not None, state))}\n\n"
+                yield f"event: media\ndata: {json.dumps(_payload(source, state))}\n\n"
                 last, sent, quiet = state, sent + 1, 0.0
                 if limit and sent >= limit:
                     return
@@ -78,7 +81,7 @@ async def media_control(body: ControlIn, request: Request):
     """Play, pause, toggle, next, previous, or seek (`position_ms`) in the app shown."""
     source = request.app.state.media_source_factory()
     if source is None:
-        raise HTTPException(503, "BB4 can't reach Windows' media controls here")
+        raise HTTPException(503, "BB4 can't reach this computer's media controls here")
     if body.action == "seek" and body.position_ms is None:
         raise HTTPException(422, "seek needs position_ms")
     return {"ok": await source.control(body.action, body.position_ms)}
