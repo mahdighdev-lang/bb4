@@ -2707,6 +2707,8 @@ kbd {
 
 .link.danger {
   color: #ff8a80;
+}
+
 /* ---------- Tray (TrayPage.tsx) ---------- */
 .tray {
   display: grid;
