@@ -1,3 +1,5 @@
+import importlib.util
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -6,6 +8,10 @@ from bb4.voice import AudioRejected, VoiceBusy
 from bb4.voice.base import MAX_AUDIO_BYTES
 from bb4.voice.fake import FakeTranscriber
 from bb4.voice.whisper import FasterWhisperTranscriber
+
+# The real speech engine is the optional `[voice]` extra; without it these tests are skipped.
+needs_whisper = pytest.mark.skipif(importlib.util.find_spec("faster_whisper") is None,
+                                   reason="needs the [voice] extra (faster-whisper)")
 
 
 def make(tmp_path, transcriber):
@@ -94,6 +100,7 @@ def test_audio_is_never_written_to_disk(tmp_path):
     assert not any(n.endswith((".webm", ".wav", ".ogg", ".mp3")) for n in created)
 
 
+@needs_whisper
 def test_real_engine_status_when_model_is_present(tmp_path):
     model_dir = tmp_path / "models" / "distil-small.en"
     model_dir.mkdir(parents=True)
@@ -104,6 +111,7 @@ def test_real_engine_status_when_model_is_present(tmp_path):
     assert st.model_downloaded is True and st.engine_installed is True and st.available is True
 
 
+@needs_whisper
 def test_transcriber_rejects_empty_input_before_loading_anything(tmp_path):
     model_dir = tmp_path / "models" / "m"
     model_dir.mkdir(parents=True)

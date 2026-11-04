@@ -1,6 +1,7 @@
 """The island's Home page (bb4.home): weather, calendar, Wi-Fi, and their API. Open-Meteo and
 calendars are replaced by fake transports; nothing goes online."""
 
+import importlib.util
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -11,6 +12,10 @@ from bb4.home.calendar import CalendarClient, CalendarError, normalise_url, upco
 from bb4.home.system import parse_netsh
 from bb4.home.weather import OpenMeteoClient, WeatherError, describe
 from bb4.main import create_app
+
+# The calendar needs the optional `[media]` extra (icalendar); without it those tests are skipped.
+needs_ical = pytest.mark.skipif(importlib.util.find_spec("icalendar") is None,
+                                reason="needs the [media] extra (icalendar)")
 
 # ---------- weather ----------
 
@@ -100,6 +105,7 @@ END:VCALENDAR
 """
 
 
+@needs_ical
 def test_next_events_soonest_first_with_repeats_expanded():
     events = upcoming(ICS, NOW, limit=10)
     titles = [e.title for e in events]
@@ -115,11 +121,13 @@ def test_next_events_soonest_first_with_repeats_expanded():
     assert len(upcoming(ICS, NOW)) == 3
 
 
+@needs_ical
 def test_an_event_happening_now_still_shows():
     during = NOW.replace(hour=9, minute=40)
     assert upcoming(ICS, during)[0].title == "Standup"
 
 
+@needs_ical
 def test_broken_calendar():
     with pytest.raises(CalendarError):
         upcoming("this is not a calendar", NOW)
@@ -189,6 +197,7 @@ def test_weather_once_a_city_is_set_and_kept_a_while(api):
     assert len(weather.asked) == 2  # one lookup + one forecast, then the kept answer
 
 
+@needs_ical
 def test_calendar_address_is_kept_but_never_sent_back(api):
     c, _, calendar = api
     secret = "webcal://calendar.example.com/private-abc123/basic.ics"
