@@ -1970,17 +1970,9 @@ kbd {
   height: 61px;
 }
 
-/* Slowly through every colour. On the page, not on the eyes, so the colour carries on smoothly
-   when the island changes shape and the eyes are drawn anew. */
-:root {
-  animation: hue-drift 60s linear infinite;
-}
-
-@keyframes hue-drift {
-  to {
-    --hue: 378;
-  }
-}
+/* Slowly through every colour: hue.ts sets --hue on the page 4 times a second (on the page, not
+   on the eyes, so the colour carries on when the island changes shape and the eyes are drawn
+   anew). A CSS animation did it every frame, restyling the whole page 144 times a second. */
 
 .eyes .look {
   transition: transform 160ms ease-out;
@@ -2215,8 +2207,9 @@ kbd {
 }
 
 /* the mark turns slowly while its agent works, like a thought going round */
-.agent-mark.spin g {
-  transform-origin: 12px 12px;
+/* the whole mark turns as one layer, which the graphics card turns without redrawing it */
+.agent-mark.spin {
+  will-change: transform;
   animation: agent-spin 3.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
@@ -2465,7 +2458,7 @@ kbd {
 .island[data-agent="error"] .eyes { color: hsl(2 85% 62%); }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-mark.spin g, .dot-spin, .phase-bar .now .bar::after { animation: none; }
+  .agent-mark.spin, .dot-spin, .phase-bar .now .bar::after { animation: none; }
 }
 
 /* the tabs: one per agent, with its usage beside its name */
