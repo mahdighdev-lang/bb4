@@ -182,8 +182,10 @@ def ask(agent: str, message: str, session: str | None, *, workdir: Path, tool: s
             args += ["--resume", session]
         return parse_claude(*runner(args, message, workdir, TIMEOUT_S))
     if agent == "codex":
-        args = [tool, "exec", "--json", "--skip-git-repo-check",
-                "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"']
+        # --ignore-user-config: the Codex app's plugins and helper servers aren't loaded for a chat
+        # (they made each answer ~15 s slower), and a chat needs little reasoning.
+        args = [tool, "exec", "--json", "--skip-git-repo-check", "--ignore-user-config",
+                "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"', "-c", 'model_reasoning_effort="low"']
         args += ["resume", session, "-"] if session else ["-"]
         return parse_codex(*runner(args, message, workdir, TIMEOUT_S))
     raise AgentChatError("missing", "Unknown agent.")

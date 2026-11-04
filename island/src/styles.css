@@ -2648,3 +2648,63 @@ kbd {
   font-weight: 600;
   white-space: normal;
 }
+
+/* BB4 Agents: the Chat page's "Answers from" switch, just above the ask box */
+.answer-with {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding-left: 6px;
+}
+
+.answer-with > .muted:first-child {
+  margin-right: 4px;
+}
+
+.answer-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  transition: background 200ms, color 200ms;
+}
+
+.answer-choice:hover {
+  color: var(--text);
+}
+
+.answer-choice[aria-checked="true"] {
+  background: rgb(255 255 255 / 0.1);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.answer-choice.limited {
+  opacity: 0.6;
+}
+
+/* the Note page's bottom line: where it's saved, then Save to a folder and Clear */
+.note-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.note-actions {
+  display: flex;
+  gap: 16px;
+}
+
+.note-actions .link:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.link.danger {
+  color: #ff8a80;
+}

@@ -157,7 +157,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
           ) : state.tab === "agents" ? (
             <AgentsPage agents={agents} chats={agentChats} view={agentView} onView={onAgent} />
           ) : state.tab === "chat" ? (
-            <ChatPage chat={chat} clips={clips} eyes={eyes} readAloud={voice.readAloud} />
+            <ChatPage chat={chat} clips={clips} eyes={eyes} readAloud={voice.readAloud} agents={agents} />
           ) : state.tab === "focus" ? (
             <FocusPage timer={timer} alarm={alarm} />
           ) : state.tab === "clipboard" ? (

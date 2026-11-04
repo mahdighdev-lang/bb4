@@ -202,6 +202,29 @@ const STATUS: Record<NoteStatus, string> = {
 };
 
 export function NotePage({ note }: { note: NoteControl }) {
+  const [confirming, setConfirming] = useState(false); // Clear asks for a second tap
+  const [saved, setSaved] = useState<string | null>(null); // "Saved to Note 2026-11-04.txt"
+  useEffect(() => {
+    if (!confirming) return;
+    const t = setTimeout(() => setConfirming(false), 3000);
+    return () => clearTimeout(t);
+  }, [confirming]);
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(null), 4000);
+    return () => clearTimeout(t);
+  }, [saved]);
+  const empty = !note.body.trim();
+  const clear = () => {
+    if (!confirming) return setConfirming(true);
+    setConfirming(false);
+    note.edit("");
+  };
+  const save = async () => {
+    const r = await bridge().saveNote(note.body);
+    if (r.ok && r.path) setSaved(`Saved to ${r.path.split(/[\\/]/).pop()}`);
+    else if (!r.cancelled) setSaved("Couldn't save the file");
+  };
   return (
     <div className="note-page">
       <textarea
@@ -212,7 +235,17 @@ export function NotePage({ note }: { note: NoteControl }) {
         onChange={e => note.edit(e.target.value)}
         spellCheck
       />
-      <span className={`muted small${note.status === "error" ? " error-text" : ""}`} role="status">{STATUS[note.status]}</span>
+      <div className="note-bar">
+        <span className={`muted small${note.status === "error" ? " error-text" : ""}`} role="status">{saved ?? STATUS[note.status]}</span>
+        <span className="note-actions">
+          <button className="link small" onClick={() => void save()} disabled={empty} title="Save the note as a text file in a folder you choose">
+            Save to a folder…
+          </button>
+          <button className={`link small${confirming ? " danger" : ""}`} onClick={clear} disabled={empty}>
+            {confirming ? "Tap again to clear" : "Clear"}
+          </button>
+        </span>
+      </div>
     </div>
   );
 }

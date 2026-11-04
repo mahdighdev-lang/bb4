@@ -46,6 +46,7 @@ const bridge = {
   clips: async () => clipsNow,
   onClips: (l: Listener<Clip[]>) => (clipListeners.push(l), () => {}),
   copyClip: vi.fn(async (_text: string) => true),
+  saveNote: vi.fn(async (_text: string) => ({ ok: true, path: String.raw`C:\Users\me\Documents\Note 2026-11-04.txt` })),
   forgetClip: vi.fn(async (_text?: string) => clipsNow),
   setHideMaximized: vi.fn(),
   accentColor: async () => null,
@@ -585,6 +586,25 @@ describe("Focus, clipboard and note", () => {
     expect(homeState.note).toBe("old line and more");
     expect(screen.getByRole("status")).toHaveTextContent("Saved in BB4");
   });
+
+  it("saves the note to a folder you pick, and clears it with a second tap", async () => {
+    const user = userEvent.setup();
+    homeState.note = "shopping: milk";
+    render(<Island />);
+    await page(user, "Note");
+    const box = screen.getByRole("textbox", { name: "Quick note" });
+    await act(() => new Promise(r => setTimeout(r, 30)));
+    await user.click(screen.getByRole("button", { name: "Save to a folder…" }));
+    expect(bridge.saveNote).toHaveBeenCalledWith("shopping: milk");
+    expect(screen.getByRole("status")).toHaveTextContent("Saved to Note 2026-11-04.txt");
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(box).toHaveValue("shopping: milk"); // one tap only asks
+    await user.click(screen.getByRole("button", { name: "Tap again to clear" }));
+    expect(box).toHaveValue("");
+    await act(() => new Promise(r => setTimeout(r, 900)));
+    expect(homeState.note).toBe("");
+    expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
+  });
 });
 
 describe("Chat", () => {
@@ -1064,6 +1084,22 @@ describe("Agents", () => {
     agentReplies.claude = { status: 200, data: { agent: "claude", reply: "Claude here", session: "c-12345678" } };
     await user.click(screen.getByRole("button", { name: "Ask Claude instead" }));
     expect(bridge.api).toHaveBeenCalledWith("POST", "/api/agents/claude/chat", { content: "more", session: null });
+  });
+
+  it("lets you pick which agent answers in Chat", async () => {
+    agentsNow = agentsInfo("idle");
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("tab", { name: "Chat" }));
+    const pick = await screen.findByRole("radiogroup", { name: "Answers from" });
+    expect(pick).toHaveTextContent("Claude");
+    expect(pick).toHaveTextContent("Codex");
+    expect(pick).not.toHaveTextContent("Antigravity"); // it can't chat from here
+    expect(screen.getByRole("radio", { name: "Claude" })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("radio", { name: "Codex" }));
+    expect(bridge.api).toHaveBeenCalledWith("PUT", "/api/agents/settings", { preferred: "codex" });
+    expect(screen.getByRole("radio", { name: "Codex" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("shows every agent on Home and opens the working one's page: task, timer, steps", async () => {

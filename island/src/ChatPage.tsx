@@ -1,6 +1,7 @@
 // The Chat page: ask BB4 by typing or talking. Quick actions work on what you copied last. Live
 // talk: you speak, BB4 answers out loud in its voice, then listens again until you say "stop".
 import { AgentMark } from "./AgentsPage";
+import type { AgentsControl } from "./agents";
 const AGENT_NAMES = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" } as const;
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { Clip } from "./bridge";
@@ -33,7 +34,34 @@ const MIC = "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0
 const WAVE = "M3 12h2M7 8v8M11 5v14M15 8v8M19 11v2";
 const SEND = "M12 19V5M5 12l7-7 7 7";
 
-export function ChatPage({ chat, clips, eyes, readAloud }: {
+/** BB4 Agents: which agent answers in Chat. Picking one puts it first in your order (the same
+ *  order as the Agents tab); when it's at its limit or signed out, the next one still answers. */
+function AnswerWith({ agents }: { agents: AgentsControl }) {
+  const info = agents.info;
+  if (!info) return null;
+  const choices = info.order.map(id => info.agents.find(a => a.id === id)!).filter(a => a.installed && a.chat?.available);
+  if (choices.length < 2) return null;
+  const first = choices.find(a => !a.limit.limited) ?? choices[0];
+  return (
+    <div className="answer-with" role="radiogroup" aria-label="Answers from">
+      <span className="muted small">Answers from</span>
+      {choices.map(a => (
+        <button key={a.id} type="button" role="radio" aria-checked={a.id === info.preferred}
+          className={`answer-choice${a.limit.limited ? " limited" : ""}`}
+          title={a.limit.limited ? `${AGENT_NAMES[a.id]} is at its limit; the next one answers for now` : `${AGENT_NAMES[a.id]} answers first`}
+          onClick={() => void agents.prefer(a.id)}>
+          <AgentMark id={a.id} size={13} />
+          {AGENT_NAMES[a.id]}
+          {a.limit.limited && <span className="usage-chip out">limit</span>}
+        </button>
+      ))}
+      {first.id !== info.preferred && <span className="muted small">· {AGENT_NAMES[first.id]} for now</span>}
+    </div>
+  );
+}
+
+export function ChatPage({ chat, clips, eyes, readAloud, agents }: {
+  agents: AgentsControl;
   chat: ChatControl;
   clips: Clip[];
   eyes: EyesControl;
@@ -202,6 +230,7 @@ export function ChatPage({ chat, clips, eyes, readAloud }: {
         </p>
       )}
 
+      <AnswerWith agents={agents} />
       <form className="ask" onSubmit={submit}>
         <input
           aria-label="Ask BB4"

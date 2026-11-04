@@ -72,6 +72,8 @@ export interface IslandBridge {
   clips(): Promise<Clip[]>;
   onClips(listener: (clips: Clip[]) => void): () => void;
   copyClip(text: string): Promise<boolean>;
+  /** Asks where to save the note (Windows' Save dialog) and writes it there as a text file. */
+  saveNote(text: string): Promise<{ ok: boolean; path?: string; cancelled?: boolean }>;
   forgetClip(text?: string): Promise<Clip[]>;
   setHideMaximized(on: boolean): void;
   accentColor(): Promise<string | null>;
@@ -110,6 +112,7 @@ const offline: IslandBridge = {
   clips: async () => [],
   onClips: () => () => {},
   copyClip: async () => false,
+  saveNote: async () => ({ ok: false }),
   forgetClip: async () => [],
   setHideMaximized() {},
   accentColor: async () => null,

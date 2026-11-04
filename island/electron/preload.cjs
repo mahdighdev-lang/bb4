@@ -54,6 +54,8 @@ contextBridge.exposeInMainWorld('bb4Island', {
   onClips: listener => subscribe('island:clips', listener),
   /** Puts a text on the clipboard again (it moves to the top). */
   copyClip: text => ipcRenderer.invoke('island:clip-copy', text),
+  /** The Note page: Windows' Save dialog, then the note as a file where you chose. */
+  saveNote: text => ipcRenderer.invoke('island:save-note', text),
   /** Forgets one text, or all of them without an argument. */
   forgetClip: text => ipcRenderer.invoke('island:clip-forget', text),
   /** You used the keyboard or mouse (sent at most once a second; never which keys). */

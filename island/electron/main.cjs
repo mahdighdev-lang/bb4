@@ -355,6 +355,29 @@ ipcMain.handle('island:clip-copy', async (event, text) => {
   remember(text);
   return true;
 });
+// The Note page's "Save to a folder": Windows' own Save dialog, then the note as a text file there.
+// Only the island's own page, only text, only where you chose.
+let noteFolder = null;
+ipcMain.handle('island:save-note', async (event, text) => {
+  if (!win || event.sender !== win.webContents || typeof text !== 'string' || !text.trim() || text.length > 200000) {
+    return { ok: false };
+  }
+  const { dialog } = require('electron');
+  const day = new Date().toISOString().slice(0, 10);
+  const res = await dialog.showSaveDialog(win, {
+    title: 'Save the note',
+    defaultPath: path.join(noteFolder || app.getPath('documents'), `Note ${day}.txt`),
+    filters: [{ name: 'Text', extensions: ['txt'] }, { name: 'Markdown', extensions: ['md'] }],
+  });
+  if (res.canceled || !res.filePath) return { ok: false, cancelled: true };
+  try {
+    await require('node:fs').promises.writeFile(res.filePath, text.replace(/\r?\n/g, '\r\n'), 'utf8'); // Windows line ends, for Notepad
+  } catch {
+    return { ok: false };
+  }
+  noteFolder = path.dirname(res.filePath);
+  return { ok: true, path: res.filePath };
+});
 ipcMain.handle('island:clip-forget', (event, text) => {
   if (!win || event.sender !== win.webContents) return clips;
   clips = text === undefined ? [] : clips.filter(c => c.text !== text);
