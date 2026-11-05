@@ -115,7 +115,7 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
       const b = s.body;
       const pace = PACE[
         s.leg === "wander" || s.leg === "hover" ? "wander" : s.leg === "dance" || s.leg === "demand" ? "dance" : s.leg === "to-bed" ? "bed"
-          : s.leg === "press" ? "skip" : s.mode === "skip" && s.leg === "home" ? "skip"
+          : s.leg === "press" ? "skip"
             : s.leg === "away-edge" || s.leg === "back" ? "errand" : "home"
       ];
       // out of your pointer's way, except on the way into the notch or off the edge
@@ -190,7 +190,7 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
       frame = requestAnimationFrame(tick);
     };
 
-    const offState = api.onState(({ mode, home, end, area }) => {
+    const offState = api.onState(({ mode, home, area }) => {
       s.home = home;
       s.area = area;
       const was = s.mode;
@@ -238,9 +238,6 @@ export function Companion({ api = window.bb4Companion ?? offline }: { api?: Comp
         case "send":
           setCarrying(true); // it grabs the file from the notch
           go("away-edge", offscreen(s.body.pos, area));
-          break;
-        case "skip": // along the pill to its far end, to press Next there
-          go("press", end ?? { x: home.x + 150, y: home.y });
           break;
       }
       run();

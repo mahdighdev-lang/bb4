@@ -278,7 +278,7 @@ export function Island() {
   // carrying Tray files
   const bb = useCompanion({
     enabled: look.companion, concealed: state.concealed, expanded: state.mode === "expanded", music: audio.playing,
-    meter: audio.meter, songId: media.state ? `${media.state.title}|${media.state.artist}` : null,
+    meter: audio.meter,
   });
   // while BB is out the eyes you see are BB's: the island's own don't doze off (and yawn) meanwhile
   const eyes = useEyes(state.mode, Boolean(media.state?.playing) || audio.playing || bb.out);

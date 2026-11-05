@@ -2,9 +2,8 @@
 // island's eyes; it leaves only when you're away, to dance while music plays, or to carry a file.
 // Pure, so it's tested on its own; useCompanion.ts feeds it and the companion window shows it.
 
-/** One-off trips: a file from the phone (BB fetches it), a file to the phone (BB takes it off),
- *  and the song changing while BB is out (BB zips to the music controls as if it pressed Next). */
-export type Errand = "fetch" | "send" | "skip";
+/** One-off trips: a file from the phone (BB fetches it), and a file to the phone (BB takes it off). */
+export type Errand = "fetch" | "send";
 export type BBMode = "home" | "away" | "dance" | "sleep" | "demand" | Errand;
 
 export const PARTY_MS = 10_000;  // "Dance, BB!": how long BB dances for you

@@ -1386,23 +1386,19 @@ describe("BB the companion, away and dancing", () => {
   });
 });
 
-describe("BB in the notch", () => {
+describe("BB and a new song", () => {
   beforeEach(() => {
     window.bb4Island = bridge;
     bridge.companion.mockClear();
     setLook({ companion: true });
   });
 
-  it("zips along the pill to press Next when the song changes, then comes home", async () => {
+  it("leaves BB alone when the song changes (it became a distraction)", async () => {
     render(<Island />);
     playSong(song({ title: "One More Time" }));
-    playSong(null); // between two songs the player says nothing for a moment
     playSong(song({ title: "Aerodynamic", track_id: "t2" }));
-    expect(bridge.companion).not.toHaveBeenCalledWith(expect.objectContaining({ mode: "skip" }));
-    await act(() => new Promise(r => setTimeout(r, 600))); // once the pill has its new width
-    expect(bridge.companion).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "skip" }));
-    act(() => companionDone.forEach(l => l("skip")));
-    expect(bridge.companion).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "home" }));
+    await act(() => new Promise(r => setTimeout(r, 600)));
+    expect(bridge.companion).not.toHaveBeenCalledWith(expect.objectContaining({ mode: expect.not.stringMatching(/^home$/) }));
     playSong(null);
   });
 });
