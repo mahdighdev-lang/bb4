@@ -61,21 +61,8 @@ export function useEyes(mode: Mode, watching = false): EyesControl {
     if (mode === "expanded") show("surprised", 450);
   }, [mode]);
 
-  const input = { now, mode, lastMoveAt: lastMoveAt.current, pokes: pokes.current, watching };
-  const mood = decideMood({ ...input, override });
-
-  // Dozing off yawns; waking up from a real doze is a surprise (not leaving "Sleepy" in the picker).
-  const natural = decideMood(input);
-  const wasAsleep = useRef(natural === "sleepy");
-  useEffect(() => {
-    const asleep = natural === "sleepy";
-    if (asleep && !wasAsleep.current) play("sleepy");
-    if (wasAsleep.current && !asleep) {
-      show("surprised", 700);
-      play("wake");
-    }
-    wasAsleep.current = asleep;
-  }, [natural]);
+  // No input for a while is no reason to doze off: the eyes stay calm while you're away.
+  const mood = decideMood({ now, mode, pokes: pokes.current, override });
 
   // Now and then a little expression by itself: cheerful and more often while you're busy
   // (typing, moving the mouse, watching or listening), otherwise anything, now and then.
