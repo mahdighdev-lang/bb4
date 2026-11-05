@@ -152,6 +152,34 @@ ipcMain.handle('island:power', (event, action) => new Promise(resolve => {
   });
 }));
 
+// Quit BB4 (the power sheet): BB4's backend stops (its start script then closes this island and
+// ends quietly), and the island closes itself too. It stays only if BB4 answered but refused.
+const QUIT_EXIT_SOON_MS = 150;
+async function quitBB4(why) {
+  note(`quit BB4 (${why})`);
+  if (bb4Url) {
+    try {
+      const res = await net.fetch(bb4Url + '/api/app/quit', {
+        method: 'POST',
+        headers: { 'X-BB4-Quit': 'yes' }, // backend/bb4/api/shutdown.py: only BB4's own island and launcher send it
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) {
+        note(`BB4 refused to quit (${res.status})`);
+        return 'failed';
+      }
+    } catch (error) {
+      note(`BB4 didn't answer the quit (${error && error.message}): closing the island anyway`); // already gone
+    }
+  }
+  setTimeout(() => app.quit(), QUIT_EXIT_SOON_MS); // the answer reaches the page first
+  return 'ok';
+}
+ipcMain.handle('island:quit', event => {
+  if (!win || event.sender !== win.webContents) return 'failed';
+  return quitBB4('power sheet');
+});
+
 // The island's settings (look, hiding, sounds, the timer...) in a file of their own, written at
 // once. The page's own storage alone can lose the last changes: Chromium saves it lazily, and
 // BB4 stops the island with a hard kill. preload.cjs puts these back before the page starts.
@@ -165,11 +193,22 @@ function readSettings() {
   }
 }
 const islandSettings = readSettings();
+/** Settings → "BB flies around when you're away" (src/look.ts): on unless switched off. Off, BB's
+ *  own window isn't made at all (one Chromium page process less). */
+function companionWanted() {
+  try {
+    const look = JSON.parse(islandSettings['bb4-island-look'] || 'null');
+    return !(look && look.companion === false);
+  } catch {
+    return true;
+  }
+}
 ipcMain.on('island:settings-load', event => { event.returnValue = islandSettings; });
 ipcMain.on('island:settings-save', (event, key, value) => {
   if (!win || event.sender !== win.webContents || typeof key !== 'string' || !key.startsWith('bb4-island')) return;
   if (typeof value === 'string') islandSettings[key] = value;
   else delete islandSettings[key];
+  if (key === 'bb4-island-look') companion.setWanted(companionWanted());
   const fs = require('node:fs');
   try {
     fs.writeFileSync(SETTINGS_FILE + '.tmp', JSON.stringify(islandSettings));
@@ -720,7 +759,7 @@ if (!app.requestSingleInstanceLock()) {
     allowLoopbackAudio();
     allowMicrophone();
     create();
-    companion.init(() => win, { devUrl, note });
+    companion.init(() => win, { devUrl, note, wanted: companionWanted() });
     screen.on('display-metrics-changed', () => win && place());
     screen.on('display-added', () => win && place());
     screen.on('display-removed', () => win && place());

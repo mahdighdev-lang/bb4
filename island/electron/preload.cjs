@@ -49,6 +49,8 @@ contextBridge.exposeInMainWorld('bb4Island', {
   apiAudio: (path, payload) => ipcRenderer.invoke('island:api-audio', path, payload),
   /** sleep | hibernate | restart | shutdown. Resolves to 'ok', 'off' (hibernation is off) or 'failed'. */
   power: action => ipcRenderer.invoke('island:power', action),
+  /** Quit BB4: BB4 stops, then the island closes. Resolves to 'ok' (closing) or 'failed'. */
+  quit: () => ipcRenderer.invoke('island:quit'),
   /** Start BB4 with Windows: pass true/false to change, nothing to ask. Resolves to { available, on }. */
   autostart: on => ipcRenderer.invoke('island:autostart', on),
   /** { cpu: 0..1 or null the first time, memory: 0..1, memoryTotal: bytes }. */

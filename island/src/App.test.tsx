@@ -47,6 +47,7 @@ const bridge = {
   usage: async () => ({ cpu: 0.23, memory: 0.61, memoryTotal: 16e9 }),
   apiAudio: vi.fn(async (_path: string, _payload: unknown) => ({ ok: false, status: 0 })),
   power: vi.fn(async (_action: string) => "ok" as const),
+  quit: vi.fn(async (): Promise<"ok" | "failed"> => "ok"),
   autostart: vi.fn(async (on?: boolean) => ({ available: true, on: Boolean(on) })),
   saveSetting: vi.fn(),
   appBehind: vi.fn(async () => null),
@@ -771,6 +772,7 @@ describe("Hello, goodbye and power", () => {
   beforeEach(() => {
     window.bb4Island = bridge;
     bridge.power.mockClear();
+    bridge.quit.mockClear();
     vi.mocked(play).mockClear();
   });
 
@@ -854,6 +856,33 @@ describe("Hello, goodbye and power", () => {
     expect(bridge.power).not.toHaveBeenCalled(); // BB says goodbye first
     await act(() => new Promise(r => setTimeout(r, 2400)));
     expect(bridge.power).toHaveBeenCalledWith("shutdown");
+  });
+
+  it("quits BB4 completely from the power sheet: two taps, a goodbye, then BB4 closes", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Power options" }));
+    await user.click(screen.getByRole("button", { name: "Quit BB4" }));
+    expect(bridge.quit).not.toHaveBeenCalled(); // one tap only arms it
+    await user.click(screen.getByRole("button", { name: "Tap again" }));
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent(/Bye for now|See you later/);
+    expect(bridge.quit).not.toHaveBeenCalled(); // BB says goodbye first
+    await act(() => new Promise(r => setTimeout(r, 2400)));
+    expect(bridge.quit).toHaveBeenCalledOnce();
+    expect(bridge.power).not.toHaveBeenCalled(); // the PC stays on
+  });
+
+  it("says so when BB4 wouldn't close", async () => {
+    const user = userEvent.setup();
+    bridge.quit.mockResolvedValueOnce("failed");
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Power options" }));
+    await user.click(screen.getByRole("button", { name: "Quit BB4" }));
+    await user.click(screen.getByRole("button", { name: "Tap again" }));
+    await act(() => new Promise(r => setTimeout(r, 2400)));
+    expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("BB4 didn't close");
   });
 
   it("can start BB4 with Windows from Settings", async () => {

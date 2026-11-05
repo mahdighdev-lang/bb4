@@ -64,6 +64,8 @@ export interface IslandBridge {
   api<T = unknown>(method: "GET" | "PUT" | "POST" | "DELETE", path: string, body?: unknown): Promise<ApiResult<T>>;
   usage(): Promise<Usage>;
   power(action: PowerAction): Promise<"ok" | "off" | "failed" | "refused">;
+  /** Quit BB4: BB4 stops, then the island closes ("ok"); "failed" if BB4 wouldn't stop. */
+  quit(): Promise<"ok" | "failed">;
   autostart(on?: boolean): Promise<{ available: boolean; on: boolean }>;
   /** BB4's voice: a recording in (transcribe), or text in and speech out (speak). */
   apiAudio(
@@ -121,6 +123,7 @@ const offline: IslandBridge = {
   api: async () => ({ ok: false, status: 0 }),
   usage: async () => ({ cpu: null, memory: 0, memoryTotal: 0 }),
   power: async () => "refused",
+  quit: async () => "failed",
   autostart: async () => ({ available: false, on: false }),
   saveSetting() {},
   apiAudio: async () => ({ ok: false, status: 0 }),

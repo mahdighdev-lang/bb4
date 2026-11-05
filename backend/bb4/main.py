@@ -7,7 +7,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from bb4.api import agents, assistant, chat, folders, home, items, lyrics, media, projects, search, tray, voice, web
+from bb4.api import (
+    agents, assistant, chat, folders, home, items, lyrics, media, projects, search, shutdown, tray, voice, web,
+)
 from bb4.config import REPO_ROOT, get_db_path
 from bb4.db import connect, migrate
 from bb4.llm import (
@@ -59,11 +61,14 @@ def create_app(
     lyrics_client=None,
     weather_client=None,
     calendar_client=None,
+    on_quit=None,
 ) -> FastAPI:
     """`embedder`: True builds the configured local embedding model (if any),
     None/False turns semantic search off, or pass an Embedder (tests).
     `media_source`: True reads Windows' media controls when available, None/False
-    turns that off, or pass a MediaSource (tests)."""
+    turns that off, or pass a MediaSource (tests).
+    `on_quit`: stops the server (python -m bb4 passes it); without it BB4 can't be quit from
+    the island (POST /api/app/quit answers 409)."""
     path = Path(db_path) if db_path else get_db_path()
     dist = Path(frontend_dist) if frontend_dist else DEFAULT_FRONTEND_DIST
 
@@ -152,6 +157,7 @@ def create_app(
         calendar_client = CalendarClient()
     app.state.weather_client = weather_client
     app.state.calendar_client = calendar_client
+    app.state.on_quit = on_quit
     app.state.home_cache = {}
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
@@ -191,7 +197,8 @@ def create_app(
     def health():
         return {"status": "ok"}
 
-    for module in (projects, items, search, folders, assistant, chat, voice, web, media, lyrics, home, agents, tray):
+    for module in (projects, items, search, folders, assistant, chat, voice, web, media, lyrics, home, agents, tray,
+                   shutdown):
         app.include_router(module.router, prefix="/api")
 
     # Serve the built UI (npm run build) so one process runs everything.

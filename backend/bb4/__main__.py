@@ -257,14 +257,45 @@ def main(argv: list[str] | None = None) -> int:
                      args.embed, args.code_model)
 
     import os
+    import threading
 
     import uvicorn
 
+    from bb4.api.shutdown import QUIT_EXIT_CODE
+    from bb4.main import create_app
+
+    # Quit BB4 (the island's power sheet, the tray's Quit): stop the server a moment after the
+    # answer has gone out, then exit with QUIT_EXIT_CODE so the start script closes the island too.
+    quitting = threading.Event()
+
+    def quit_bb4() -> None:
+        quitting.set()
+        threading.Timer(0.3, lambda: setattr(server, "should_exit", True)).start()
+
     # Always loopback only; the port can be changed (launcher: BB4.bat -Port N).
     port = int(os.environ.get("BB4_PORT", "8000"))
-    uvicorn.run("bb4.main:create_app", factory=True, host="127.0.0.1", port=port)
-    return 0
+    server = uvicorn.Server(uvicorn.Config(
+        create_app(on_quit=quit_bb4), host="127.0.0.1", port=port,
+        timeout_graceful_shutdown=2,  # a stream that never ends (what's playing) doesn't hold it up
+    ))
+    server.run()
+    return QUIT_EXIT_CODE if quitting.is_set() else 0
+
+
+def _exit_anyway_after(seconds: float, code: int) -> None:
+    """After a quit: if a worker thread still holds Python open, end the process anyway."""
+    import os
+    import threading
+
+    timer = threading.Timer(seconds, os._exit, args=(code,))
+    timer.daemon = True
+    timer.start()
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    from bb4.api.shutdown import QUIT_EXIT_CODE as _QUIT
+
+    _code = main()
+    if _code == _QUIT:
+        _exit_anyway_after(5, _code)
+    raise SystemExit(_code)
