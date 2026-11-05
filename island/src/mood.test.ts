@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { LOOK_X, LOOK_Y, type MoodInput, SLEEP_AFTER_MS, decideMood, isShaking, lookAt, nextBlink } from "./mood";
+import { LOOK_X, LOOK_Y, type MoodInput, decideMood, isShaking, lookAt, nextBlink } from "./mood";
 
 const T = 1_000_000;
-const base: MoodInput = { now: T, mode: "rest", lastMoveAt: T - 1000, pokes: [] };
+const base: MoodInput = { now: T, mode: "rest", pokes: [] };
 
 describe("moods", () => {
   it("is calm by default and happy when you hover", () => {
@@ -10,10 +10,8 @@ describe("moods", () => {
     expect(decideMood({ ...base, mode: "peek" })).toBe("happy");
   });
 
-  it("dozes off when the mouse hasn't moved for a while, only on the resting pill", () => {
-    const idle = { ...base, lastMoveAt: T - SLEEP_AFTER_MS - 1 };
-    expect(decideMood(idle)).toBe("sleepy");
-    expect(decideMood({ ...idle, mode: "expanded" })).toBe("neutral");
+  it("doesn't turn sleepy or sad by itself when you're away from the PC", () => {
+    expect(decideMood({ ...base, now: T + 60 * 60_000 })).toBe("neutral");
   });
 
   it("is startled by one poke and angry after several quick ones", () => {
@@ -33,12 +31,6 @@ describe("moods", () => {
 });
 
 describe("busy and dizzy", () => {
-  it("stays awake while something plays, even without input", () => {
-    const idle = { ...base, lastMoveAt: T - SLEEP_AFTER_MS - 1 };
-    expect(decideMood({ ...idle, watching: true })).toBe("neutral");
-    expect(decideMood(idle)).toBe("sleepy");
-  });
-
   const shake = (swing: number, turns: number, stepMs: number) => {
     const samples = [];
     let x = 500, t = T - turns * stepMs * 4;
