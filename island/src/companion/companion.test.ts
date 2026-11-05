@@ -27,7 +27,7 @@ describe("BB's brain", () => {
     expect(decide(input({ idleMs: SLEEP_MS, enabled: false }))).toBe("home");
     expect(decide(input({ idleMs: AWAY_MS, expanded: true }))).toBe("home");
     expect(isOut("home")).toBe(false);
-    expect(isOut("skip")).toBe(true);
+    expect(isOut("fetch")).toBe(true);
   });
 });
 
