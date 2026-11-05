@@ -29,7 +29,6 @@ export const MOOD_LABELS: Record<Mood, string> = {
   dizzy: "Dizzy",
 };
 
-export const SLEEP_AFTER_MS = 45_000;  // no keyboard or mouse for this long: the eyes doze off
 export const POKE_WINDOW_MS = 3_000;   // this many pokes inside this window makes them angry
 export const POKES_TO_ANGER = 4;
 export const STARTLE_MS = 600;         // one poke: a short surprise
@@ -37,19 +36,16 @@ export const STARTLE_MS = 600;         // one poke: a short surprise
 export interface MoodInput {
   now: number;
   mode: Mode;
-  lastMoveAt: number;                          // last keyboard or mouse input, anywhere
   pokes: readonly number[];                    // times the eyes were clicked
   override?: { mood: Mood; until: number };    // a mood set on purpose (a reaction, the mood picker)
-  watching?: boolean;                          // a song or video is playing: you're there, just still
 }
 
-export function decideMood({ now, mode, lastMoveAt, pokes, override, watching = false }: MoodInput): Mood {
+export function decideMood({ now, mode, pokes, override }: MoodInput): Mood {
   const recent = pokes.filter(t => now - t < POKE_WINDOW_MS);
   if (recent.length >= POKES_TO_ANGER) return "angry";
   if (override && now < override.until) return override.mood;
   if (recent.some(t => now - t < STARTLE_MS)) return "surprised";
   if (mode === "peek") return "happy";
-  if (mode === "rest" && !watching && now - lastMoveAt > SLEEP_AFTER_MS) return "sleepy";
   return "neutral";
 }
 
