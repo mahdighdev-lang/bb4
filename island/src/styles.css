@@ -648,6 +648,10 @@ kbd {
   justify-content: center;
   gap: 6px;
   text-align: center;
+  /* It takes only the room left above the ask box ("Answers from", a note under it) and fits
+     itself into it (below), so the ask box keeps its space from the island's bottom edge. */
+  min-height: 0;
+  container: chat-hello / size;
 }
 
 .chat-hello h1 {
@@ -658,6 +662,22 @@ kbd {
 .chat-hello p {
   margin: 0 0 8px;
   font-size: 12px;
+}
+
+/* Less room: smaller eyes and tighter lines; less still: no big eyes (BB's are in the header),
+   then no line under the question. */
+@container chat-hello (max-height: 188px) {
+  .chat-hello .eyes.l { width: 66px; height: 42px; }
+  .chat-hello h1 { margin-top: 2px; }
+  .chat-hello p { margin-bottom: 4px; }
+}
+
+@container chat-hello (max-height: 159px) {
+  .chat-hello .eyes.l { display: none; }
+}
+
+@container chat-hello (max-height: 111px) {
+  .chat-hello p { display: none; }
 }
 
 .quick {
