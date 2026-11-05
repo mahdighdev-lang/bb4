@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -65,6 +66,11 @@ internal sealed class Tray : ApplicationContext
     private bool checking;
     private readonly bool background;
     private readonly bool islandOn;
+    private readonly string root;
+
+    // BB4's exit code after Quit BB4 (backend/bb4/api/shutdown.py, passed on by start-bb4.ps1):
+    // closed on purpose, so the launcher just goes too, without "BB4 stopped unexpectedly".
+    private const int QuitExitCode = 10;
 
     // A setting from the environment or BB4's .env, as start-bb4.ps1 reads it.
     internal static string Setting(string root, string name)
@@ -87,6 +93,7 @@ internal sealed class Tray : ApplicationContext
     public Tray(string root, string script, int port, string url, bool background)
     {
         this.url = url;
+        this.root = root;
         this.background = background;
         islandOn = Setting(root, "BB4_ISLAND") != "off";
 
@@ -154,6 +161,12 @@ internal sealed class Tray : ApplicationContext
         if (server.HasExited)
         {
             timer.Stop();
+            if (server.ExitCode == QuitExitCode) // Quit BB4 in the island: everything is closing
+            {
+                StopLeftovers();
+                Shutdown();
+                return;
+            }
             string text;
             lock (output) text = output.ToString().Trim();
             MessageBox.Show(
@@ -191,21 +204,94 @@ internal sealed class Tray : ApplicationContext
         });
     }
 
+    // The tray's Quit: like Quit BB4 in the island. BB4 is asked to close (start-bb4.ps1 then
+    // closes the island and ends); whatever is still running after a few seconds is stopped, and
+    // then anything of the island left over.
     private void Quit()
     {
         timer.Stop();
+        icon.Visible = false;
         try
         {
             if (!server.HasExited)
             {
-                // Stops PowerShell and the BB4 server it started.
-                Process kill = Process.Start(new ProcessStartInfo("taskkill", "/PID " + server.Id + " /T /F")
-                    { CreateNoWindow = true, UseShellExecute = false });
-                if (kill != null) kill.WaitForExit(5000);
+                AskToQuit(url);
+                if (!server.WaitForExit(8000))
+                {
+                    // Stops PowerShell and everything it started (BB4's server, the island).
+                    Process kill = Process.Start(new ProcessStartInfo("taskkill", "/PID " + server.Id + " /T /F")
+                        { CreateNoWindow = true, UseShellExecute = false });
+                    if (kill != null) kill.WaitForExit(5000);
+                }
             }
         }
         catch { /* already gone */ }
+        StopLeftovers();
         Shutdown();
+    }
+
+    /** POST /api/app/quit, with the header only BB4's own island and launcher send. */
+    private static void AskToQuit(string baseUrl)
+    {
+        try
+        {
+            HttpWebRequest req = (HttpWebRequest)WebRequest.Create(baseUrl + "/api/app/quit");
+            req.Method = "POST";
+            req.Headers.Add("X-BB4-Quit", "yes");
+            req.ContentLength = 0;
+            req.Timeout = 3000;
+            req.Proxy = null;
+            using (req.GetResponse()) { }
+        }
+        catch { /* not answering: the hard stop after it takes over */ }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+
+    /** The full path of a running program, or null (gone, or not ours to see). */
+    private static string ImagePath(int pid)
+    {
+        IntPtr process = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (process == IntPtr.Zero) return null;
+        try
+        {
+            StringBuilder name = new StringBuilder(1024);
+            int size = name.Capacity;
+            return QueryFullProcessImageName(process, 0, name, ref size) ? name.ToString(0, size) : null;
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+    }
+
+    // Any of the island's Electron processes still running (its window, GPU, pages, audio...):
+    // only electron.exe from this BB4 Agents folder, never another app's.
+    private void StopLeftovers()
+    {
+        string island = Path.Combine(root, "island") + Path.DirectorySeparatorChar;
+        foreach (Process p in Process.GetProcessesByName("electron"))
+        {
+            try
+            {
+                string image = ImagePath(p.Id);
+                if (image != null && image.StartsWith(island, StringComparison.OrdinalIgnoreCase)) p.Kill();
+            }
+            catch { /* already gone */ }
+            finally
+            {
+                p.Dispose();
+            }
+        }
     }
 
     private void Shutdown()

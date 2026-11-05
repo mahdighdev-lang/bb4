@@ -4,7 +4,7 @@
   Usually launched through BB4-Agents.exe or BB4.bat in the project root.
 
   First run: creates the Python environment and sets up the island if they are missing.
-  Closing this window stops it.
+  Closing this window stops it, and so does Quit BB4 (the island's power options) or the tray's Quit.
 
   -NoBrowser   kept so older shortcuts still work; there is no browser page
   -NoIsland    don't start the island (then there is nothing to see: used for testing)
@@ -116,6 +116,7 @@ $env:BB4_CODE_MODEL = 'off'
 Say "Starting BB4 at $url  (close this window to stop)"
 $server = Start-Process -FilePath $py -ArgumentList '-m', 'bb4' -WorkingDirectory "$root\backend" `
     -NoNewWindow -PassThru
+$null = $server.Handle # keeps its exit code readable once it ends (Quit BB4, below)
 
 $up = $false
 for ($i = 0; $i -lt 40; $i++) {
@@ -147,6 +148,17 @@ if ($island) {
 try { Wait-Process -Id $server.Id } finally {
     if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
     if ($islandProcess -and -not $islandProcess.HasExited) {
-        Stop-Process -Id $islandProcess.Id -Force -ErrorAction SilentlyContinue
+        # the island and all of its own processes (GPU, pages, audio...), not just the first one
+        # (silenced inside cmd: PowerShell 5.1 would stop on taskkill's "not found" with 'Stop' above)
+        try { & cmd.exe /c "taskkill /PID $($islandProcess.Id) /T /F >nul 2>&1" } catch { }
+        if (-not $islandProcess.HasExited) { Stop-Process -Id $islandProcess.Id -Force -ErrorAction SilentlyContinue }
     }
+}
+
+# Quit BB4 (the island's power sheet, or the tray's Quit): BB4 ends with this code
+# (backend/bb4/api/shutdown.py). It isn't a failure: BB4.bat and BB4-Agents.exe just close.
+$QuitExitCode = 10
+if ($server.ExitCode -eq $QuitExitCode) {
+    Say "BB4 Agents was closed."
+    exit $QuitExitCode
 }
