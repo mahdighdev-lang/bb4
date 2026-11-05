@@ -1142,6 +1142,13 @@ kbd {
   color: #fff;
 }
 
+/* Quit BB4: a row of its own under the power actions (it closes BB4, not the PC) */
+.power-choice.quit {
+  grid-column: 1 / -1;
+  justify-content: center;
+  margin-top: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .power-menu, .power-dim, .power-layer.leaving .power-menu, .power-layer.leaving .power-dim { animation: none; }
 }

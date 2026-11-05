@@ -12,9 +12,9 @@ import { SettingsPage } from "./Settings";
 import { ClipboardPage, type NoteControl, NotePage, useClips, useNote } from "./ClipNote";
 import { type FocusControl, useFocus } from "./focus";
 import { FocusPage, PillAlarm, PillFocus } from "./FocusPage";
-import { PowerButton, PowerSheet } from "./Power";
+import { type PowerChoice, PowerButton, PowerSheet } from "./Power";
 import { type AlarmControl, useAlarm } from "./alarm";
-import type { Clip, PowerAction } from "./bridge";
+import type { Clip } from "./bridge";
 import { GOODBYE_MAX_MS, GOODBYE_MS, type Line, POWER_LABELS, goodbye, hello, spoken, welcomeBack } from "./greetings";
 import { speak } from "./voice";
 import { type ChatControl, useChat } from "./chat";
@@ -92,7 +92,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
   onAgent: (view: AgentView) => void;
   news: News | null;
   whisper: string | null; // a quiet line on the pill (the hello), where lyrics go
-  onPower: (action: PowerAction) => void;
+  onPower: (action: PowerChoice) => void;
   onOpen: () => void;
   onTab: (tab: IslandState["tab"]) => void;
   onClose: () => void;
@@ -361,10 +361,10 @@ export function Island() {
     };
   }, []);
 
-  // Goodbye before the PC sleeps, hibernates, restarts or shuts down: a peek, BB's love eyes,
-  // the words out loud, then (after at least 2 s) the power action itself. Quietly (the same
+  // Goodbye before the PC sleeps, hibernates, restarts or shuts down, or BB4 quits: a peek, BB's
+  // love eyes, the words out loud, then (after at least 2 s) the action itself. Quietly (the same
   // setting as the hello): just the words on the pill while BB dances, no voice, no chirp.
-  const farewell = async (action: PowerAction) => {
+  const farewell = async (action: PowerChoice) => {
     const line = goodbye(action);
     dispatch({ type: "escape" });
     eyes.show("love", 6000);
@@ -379,6 +379,11 @@ export function Island() {
         Promise.all([sayAloud(line), new Promise(r => setTimeout(r, GOODBYE_MS))]),
         new Promise(r => setTimeout(r, GOODBYE_MAX_MS)),
       ]);
+    }
+    if (action === "quit") {
+      // BB4 stops, then the island closes (electron/main.cjs); it stays only if BB4 wouldn't stop
+      if ((await bridge().quit()) !== "ok") setNews({ title: "BB4 didn't close", sub: "Try again, or quit it from the tray icon." });
+      return;
     }
     const result = await bridge().power(action);
     const words = platformText(platform());

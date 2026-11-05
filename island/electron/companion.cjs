@@ -2,7 +2,8 @@
 // away, it dances, it carries a file) it flies in this window: transparent, the size of the screen,
 // above the island, never focused and always click-through, so it can't get in the way of a
 // click. The window is created once and only shown while BB is out; BB moves inside it with
-// transforms, never by moving the window. What BB does is decided by the island's page
+// transforms, never by moving the window. With BB switched off in Settings ("BB flies around when
+// you're away") the window isn't made at all, which saves a whole Chromium page process. What BB does is decided by the island's page
 // (src/companion/brain.ts); this only carries the messages.
 const { BrowserWindow, ipcMain, screen } = require('electron');
 const path = require('node:path');
@@ -14,12 +15,13 @@ let devUrlSaved;
 let createdAt = 0;
 let island = () => null; // the island's window
 let note = () => {};
+let wanted = true; // Settings: BB leaves the notch (off: no window at all)
 
 function create(devUrl) {
   devUrlSaved = devUrl;
   ready = false;
   createdAt = Date.now();
-  bb = new BrowserWindow({
+  const own = bb = new BrowserWindow({
     show: false,
     frame: false,
     transparent: true,
@@ -53,6 +55,7 @@ function create(devUrl) {
   // (the island hides its eyes while BB is out): say so in island.log, tell the island BB is
   // home, and make the window again.
   const lost = why => {
+    if (bb !== own) return; // an older window, already replaced or closed on purpose
     note(`bb: ${why}; starting it again`);
     ready = false;
     const old = bb;
@@ -60,14 +63,19 @@ function create(devUrl) {
     shown = false;
     if (island()) island().webContents.send('island:companion-home');
     try { if (old && !old.isDestroyed()) old.destroy(); } catch { /* already gone */ }
-    setTimeout(() => { if (!bb) create(devUrlSaved); }, 1500);
+    setTimeout(() => { if (!bb && wanted) create(devUrlSaved); }, 1500);
   };
   bb.webContents.on('did-fail-load', (_e, code, desc) => lost(`page didn't load (${code} ${desc})`));
   bb.webContents.on('render-process-gone', (_e, details) => lost(`page stopped (${details.reason})`));
   bb.webContents.on('unresponsive', () => lost('page stopped answering'));
   if (devUrl) bb.loadURL(new URL('companion.html', devUrl).href);
   else bb.loadFile(path.join(__dirname, '..', 'dist', 'companion.html'));
-  bb.on('closed', () => { bb = null; shown = false; ready = false; });
+  bb.on('closed', () => {
+    if (bb !== own) return; // an older window: the current one stays
+    bb = null;
+    shown = false;
+    ready = false;
+  });
 }
 
 /** The island's screen, where BB flies. */
@@ -90,10 +98,28 @@ function hide() {
 
 const fromIsland = event => island() && event.sender === island().webContents;
 
+/** BB switched on or off in Settings: makes BB's window, or closes it (BB goes home first). */
+function setWanted(on) {
+  if (on === wanted) return;
+  wanted = on;
+  if (on) {
+    if (!bb) create(devUrlSaved);
+    return;
+  }
+  const old = bb;
+  bb = null;
+  shown = false;
+  ready = false;
+  if (island()) island().webContents.send('island:companion-home');
+  try { if (old && !old.isDestroyed()) old.destroy(); } catch { /* already gone */ }
+}
+
 function init(getIsland, options = {}) {
   island = getIsland;
   note = options.note || note;
-  create(options.devUrl);
+  devUrlSaved = options.devUrl;
+  wanted = options.wanted !== false;
+  if (wanted) create(options.devUrl);
 
   // From the island's page: what BB does now, and where its eyes sit on the pill (BB's home).
   ipcMain.on('island:companion', (event, state) => {
@@ -107,8 +133,8 @@ function init(getIsland, options = {}) {
       ? { x: own.x - a.x + state.end.x, y: own.y - a.y + state.end.y }
       : { x: home.x + 150, y: home.y };
     if (!bb || !ready) { // BB's window isn't there (yet): BB stays in the notch
-      if (state.mode !== 'home') note(`bb: not ready for "${state.mode}"`);
-      if (!bb) create(devUrlSaved);
+      if (state.mode !== 'home' && wanted) note(`bb: not ready for "${state.mode}"`);
+      if (!bb && wanted) create(devUrlSaved);
       else if (Date.now() - createdAt > 10_000) { // it should have been ready long ago: load it again
         note('bb: page never got ready; loading it again');
         createdAt = Date.now();
@@ -155,4 +181,4 @@ function cursor(point) {
   bb.webContents.send('companion:cursor', { x: point.x - a.x, y: point.y - a.y });
 }
 
-module.exports = { init, cursor, hide };
+module.exports = { init, cursor, hide, setWanted };

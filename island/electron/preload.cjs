@@ -52,6 +52,8 @@ contextBridge.exposeInMainWorld('bb4Island', {
   /** sleep | hibernate | restart | shutdown (no hibernate on a Mac). Resolves to 'ok', 'off'
    *  (hibernation is off), 'failed' or 'refused'. */
   power: action => ipcRenderer.invoke('island:power', action),
+  /** Quit BB4: BB4 stops, then the island closes. Resolves to 'ok' (closing) or 'failed'. */
+  quit: () => ipcRenderer.invoke('island:quit'),
   /** Start BB4 with Windows (on a Mac: at login): pass true/false to change, nothing to ask.
    *  Resolves to { available, on }. */
   autostart: on => ipcRenderer.invoke('island:autostart', on),

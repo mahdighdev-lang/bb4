@@ -1,5 +1,5 @@
-// What BB says when BB4 starts (hello) and before the PC sleeps or shuts down (goodbye): short,
-// warm, never the same twice in a row.
+// What BB says when BB4 starts (hello) and before the PC sleeps or shuts down, or BB4 quits
+// (goodbye): short, warm, never the same twice in a row.
 import type { PowerAction } from "./bridge";
 
 export interface Line {
@@ -27,6 +27,14 @@ const GOODBYES: Record<PowerAction, Line[]> = {
   ],
 };
 
+// Quit BB4 (the power sheet): BB4 and the island close, the PC stays on.
+const QUIT_GOODBYES: Line[] = [
+  { title: "Bye for now!", sub: "Closing BB4. Open it again anytime." },
+  { title: "See you later!", sub: "BB4 is closing. I'll be back when you open it." },
+];
+
+export const QUIT_LABEL = "Quit BB4";
+
 export const POWER_LABELS: Record<PowerAction, string> = {
   sleep: "Sleep",
   hibernate: "Hibernate",
@@ -42,8 +50,8 @@ function pick(lines: Line[], random: () => number): Line {
   return line;
 }
 
-export function goodbye(action: PowerAction, random: () => number = Math.random): Line {
-  return pick(GOODBYES[action], random);
+export function goodbye(action: PowerAction | "quit", random: () => number = Math.random): Line {
+  return pick(action === "quit" ? QUIT_GOODBYES : GOODBYES[action], random);
 }
 
 /** A hello that fits the time of day. */
@@ -68,6 +76,6 @@ export function welcomeBack(now: Date, random: () => number = Math.random): Line
 /** Said out loud: both parts as one sentence. */
 export const spoken = (line: Line) => `${line.title} ${line.sub}`;
 
-/** How long BB takes to say goodbye before the PC goes: at least this, at most WAIT_MAX_MS. */
+/** How long BB takes to say goodbye before the PC (or BB4) goes: at least this, at most GOODBYE_MAX_MS. */
 export const GOODBYE_MS = 2200;
 export const GOODBYE_MAX_MS = 5000;

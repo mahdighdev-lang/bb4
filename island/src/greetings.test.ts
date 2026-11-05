@@ -15,8 +15,8 @@ describe("BB's words", () => {
     expect(second.title).not.toBe(first.title);
   });
 
-  it("has a goodbye for every power action", () => {
-    for (const a of ["sleep", "hibernate", "restart", "shutdown"] as const) {
+  it("has a goodbye for every power action, and for quitting BB4", () => {
+    for (const a of ["sleep", "hibernate", "restart", "shutdown", "quit"] as const) {
       expect(goodbye(a).title.length).toBeGreaterThan(3);
     }
   });
