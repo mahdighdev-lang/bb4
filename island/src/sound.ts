@@ -110,18 +110,21 @@ export function soundForTransition(from: Mode, to: Mode): SoundName | null {
 /** The same sound again within this many ms is skipped (a pointer wobbling on the edge). */
 const MIN_GAP_MS: Partial<Record<SoundName, number>> = { open: 220, close: 220, tick: 40, hover: 45 };
 
-// ---------- settings: on/off and volume, remembered on this PC ----------
+// ---------- settings: on/off, volume and Silent, remembered on this PC ----------
 
 export interface SoundSettings {
   on: boolean;
-  volume: number; // 0..1
+  volume: number;  // 0..1
+  silent: boolean; // Settings → Silent: no chirps and no voice at all (the alarm still rings)
 }
 
 const KEY = "bb4-island-sound";
-let settings: SoundSettings = { on: true, volume: 0.6 };
+let settings: SoundSettings = { on: true, volume: 0.6, silent: false };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
-  if (saved && typeof saved.on === "boolean" && typeof saved.volume === "number") settings = saved;
+  if (saved && typeof saved.on === "boolean" && typeof saved.volume === "number") {
+    settings = { on: saved.on, volume: saved.volume, silent: saved.silent === true }; // saved before Silent: off
+  }
 } catch {
   /* private mode or bad data: keep the defaults */
 }
@@ -201,8 +204,10 @@ function voice(ac: AudioContext, out: AudioNode, start: number, c: Chirp) {
   }
 }
 
-export function play(name: SoundName): void {
-  if (!settings.on) return;
+/** Plays a sound, unless sounds are off or BB is silent. `alarm`: the alarm calling out, which
+ *  still rings while silent (like a phone's alarm on silent), though not with sounds off. */
+export function play(name: SoundName, { alarm = false }: { alarm?: boolean } = {}): void {
+  if (!settings.on || (settings.silent && !alarm)) return;
   const now = Date.now();
   const gap = MIN_GAP_MS[name] ?? 60;
   if (now - (lastPlayed.get(name) ?? 0) < gap) return;

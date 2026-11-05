@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Island } from "./App";
 import type { MediaState, MediaUpdate } from "./media";
 import type { Clip } from "./bridge";
-import { play } from "./sound";
+import { play, soundSettings } from "./sound";
 import { setLook } from "./look";
 
 vi.mock("./sound", async original => ({ ...(await original<typeof import("./sound")>()), play: vi.fn() }));
@@ -745,6 +745,25 @@ describe("Chat", () => {
     expect(bridge.api).toHaveBeenCalledWith("PUT", "/api/voice/tts/voice", { voice: "kokoro:bm_george" });
     await user.click(screen.getByRole("button", { name: "Read every answer aloud" }));
     expect(screen.getByRole("button", { name: "Read every answer aloud" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("has a Silent switch in Settings that quiets the sounds and the voice", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await act(() => new Promise(r => setTimeout(r, 30)));
+    const silent = screen.getByRole("button", { name: "Silent" });
+    expect(silent).toHaveAttribute("aria-pressed", "false");
+    await user.click(silent);
+    expect(silent).toHaveAttribute("aria-pressed", "true");
+    expect(soundSettings().silent).toBe(true);
+    expect(screen.getByText(/BB is silent/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Work done" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Play a sample" })).toBeDisabled();
+    await user.click(silent);
+    expect(soundSettings().silent).toBe(false);
+    expect(screen.getByRole("button", { name: "Work done" })).toBeEnabled();
   });
 });
 

@@ -522,9 +522,9 @@ export function Island() {
   // While the alarm rings: BB calls out every 1.6 s (it gives up after a minute, alarm.ts).
   useEffect(() => {
     if (!alarm.ringing) return;
-    play("attention");
+    play("attention", { alarm: true }); // rings even while BB is silent
     const t = setInterval(() => {
-      play("attention");
+      play("attention", { alarm: true });
       eyes.show("surprised", 1200);
     }, 1600);
     return () => clearInterval(t);

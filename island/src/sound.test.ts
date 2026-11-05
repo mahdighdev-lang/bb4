@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type Chirp, SOUNDS, chatter, play, setSoundSettings, soundForTransition, soundSettings } from "./sound";
 
 const length = (chirps: Chirp[]) => Math.max(...chirps.map(c => c.at + c.dur));
@@ -52,14 +52,51 @@ describe("sounds", () => {
     expect(soundForTransition("rest", "rest")).toBeNull();
   });
 
-  it("remembers on/off and volume, and keeps the volume between 0 and 1", () => {
+  it("remembers on/off, volume and Silent, and keeps the volume between 0 and 1", () => {
     setSoundSettings({ on: false, volume: 3 });
-    expect(soundSettings()).toEqual({ on: false, volume: 1 });
-    expect(JSON.parse(localStorage.getItem("bb4-island-sound")!)).toEqual({ on: false, volume: 1 });
-    setSoundSettings({ on: true, volume: 0.6 });
+    expect(soundSettings()).toEqual({ on: false, volume: 1, silent: false });
+    setSoundSettings({ silent: true });
+    expect(JSON.parse(localStorage.getItem("bb4-island-sound")!)).toEqual({ on: false, volume: 1, silent: true });
+    setSoundSettings({ on: true, volume: 0.6, silent: false });
+  });
+
+  it("is quiet while silent, except for the alarm", () => {
+    const made = vi.fn();
+    vi.stubGlobal("AudioContext", vi.fn(function () {
+      made();
+      return fakeAudioContext();
+    }));
+    try {
+      setSoundSettings({ silent: true });
+      play("done");
+      play("attention");
+      expect(made).not.toHaveBeenCalled();
+      play("attention", { alarm: true }); // the alarm still rings
+      expect(made).toHaveBeenCalled();
+      setSoundSettings({ silent: false, on: false });
+      play("error", { alarm: true }); // but not with sounds off
+      expect(made).toHaveBeenCalledTimes(1);
+    } finally {
+      setSoundSettings({ on: true, silent: false });
+      vi.unstubAllGlobals();
+    }
   });
 
   it("is silent without a sound card (tests) instead of failing", () => {
     expect(() => play("done")).not.toThrow();
   });
 });
+
+// Just enough of Web Audio for play() to build its sounds on.
+function fakeAudioContext() {
+  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+  const node = (): Record<string, unknown> => {
+    const n: Record<string, unknown> = { gain: param(), frequency: param(), detune: param(), type: "", start() {}, stop() {} };
+    n.connect = (next: unknown) => next ?? n;
+    return n;
+  };
+  return {
+    currentTime: 0, state: "running", destination: node(), resume: async () => {},
+    createGain: node, createOscillator: node, createBiquadFilter: node, createDynamicsCompressor: node,
+  };
+}

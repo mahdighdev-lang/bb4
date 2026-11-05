@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { QUICK_ACTIONS, MAX_MESSAGE, quickPrompt } from "./chat";
-import { isGoodbye, speakable } from "./voice";
+import { setSoundSettings } from "./sound";
+import { isGoodbye, speak, speakable } from "./voice";
 
 describe("speaking", () => {
   it("splits long answers at sentence ends, within BB4's limit", () => {
@@ -14,6 +15,20 @@ describe("speaking", () => {
   it("reads words, not code or markdown", () => {
     const [said] = speakable("Use **this** [1]:\n```js\nconst x = 1;\n```\nDone!");
     expect(said).toBe("Use this : (code) Done!");
+  });
+
+  it("says nothing while BB is silent", async () => {
+    const apiAudio = vi.fn(async () => ({ ok: false }));
+    window.bb4Island = { apiAudio } as unknown as typeof window.bb4Island;
+    setSoundSettings({ silent: true });
+    try {
+      await speak("Hello there.").done;
+      expect(apiAudio).not.toHaveBeenCalled();
+    } finally {
+      setSoundSettings({ silent: false });
+    }
+    await speak("Hello there.").done;
+    expect(apiAudio).toHaveBeenCalledOnce();
   });
 });
 
