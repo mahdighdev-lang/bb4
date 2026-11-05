@@ -1,4 +1,4 @@
-// The Settings page (the gear in the open island): weather city, calendar, look, sounds, moods.
+// The Settings page (the gear in the open island): Silent, weather city, calendar, look, sounds, moods.
 import { type FormEvent, useEffect, useState } from "react";
 import type { EyesControl } from "./Eyes";
 import type { HomeData } from "./homeData";
@@ -22,12 +22,38 @@ function MoodPicker({ eyes }: { eyes: EyesControl }) {
   );
 }
 
-function SoundControls() {
+function useSoundSettings() {
   const [s, setS] = useState(soundSettings);
   useEffect(() => onSoundSettings(setS), []);
+  return s;
+}
+
+/** One switch that makes BB quiet: no chirps, no voice (hello, goodbye, answers read aloud, the
+ *  voice sample). Your other sound choices come back as they were when you switch it off. */
+function SilentControls() {
+  const s = useSoundSettings();
+  return (
+    <>
+      <div className="row">
+        <button className="mood" aria-pressed={s.silent} onClick={() => setSoundSettings({ silent: !s.silent })}>
+          Silent
+        </button>
+      </div>
+      <p className="note">
+        {s.silent
+          ? "BB is silent: no sounds and no voice. Answers and news still show, and the alarm still rings."
+          : "BB chirps and talks as set below."}
+      </p>
+    </>
+  );
+}
+
+function SoundControls() {
+  const s = useSoundSettings();
+  const off = !s.on || s.silent;
   return (
     <div className="row" role="group" aria-label="Sounds">
-      <button className="mood" aria-pressed={s.on} onClick={() => setSoundSettings({ on: !s.on })}>
+      <button className="mood" aria-pressed={s.on} disabled={s.silent} onClick={() => setSoundSettings({ on: !s.on })}>
         {s.on ? "Sounds on" : "Sounds off"}
       </button>
       <label className="volume">
@@ -37,15 +63,15 @@ function SoundControls() {
           min={0}
           max={100}
           value={Math.round(s.volume * 100)}
-          disabled={!s.on}
+          disabled={off}
           onChange={e => setSoundSettings({ volume: Number(e.target.value) / 100 })}
           onPointerUp={() => play("tick")}
         />
       </label>
       <span className="preview-label">Hear:</span>
-      <button className="mood" disabled={!s.on} onClick={() => play("done")}>Work done</button>
-      <button className="mood" disabled={!s.on} onClick={() => play("attention")}>Needs you</button>
-      <button className="mood" disabled={!s.on} onClick={() => play("error")}>Error</button>
+      <button className="mood" disabled={off} onClick={() => play("done")}>Work done</button>
+      <button className="mood" disabled={off} onClick={() => play("attention")}>Needs you</button>
+      <button className="mood" disabled={off} onClick={() => play("error")}>Error</button>
     </div>
   );
 }
@@ -204,6 +230,7 @@ function Field({ label, initial, placeholder, help, onSave, secret }: {
 
 function VoiceControls({ voice }: { voice: VoiceSettings }) {
   const [sample, setSample] = useState<Speaking | null>(null);
+  const { silent } = useSoundSettings();
   if (!voice.available) {
     return <p className="note">BB4 has no voice installed yet. See "A more natural voice" in BB4's README.</p>;
   }
@@ -223,7 +250,7 @@ function VoiceControls({ voice }: { voice: VoiceSettings }) {
         ))}
       </div>
       <div className="row" style={{ marginTop: 8 }}>
-        <button className="mood" onClick={hear}>{sample ? "Playing…" : "Play a sample"}</button>
+        <button className="mood" disabled={silent} onClick={hear}>{sample ? "Playing…" : "Play a sample"}</button>
         <button className="mood" aria-pressed={voice.readAloud} onClick={() => voice.setReadAloud(!voice.readAloud)}>
           Read every answer aloud
         </button>
@@ -247,6 +274,7 @@ export function SettingsPage({ home, look, eyes, voice, onDance }: {
   return (
     <div className="settings">
       <h1>Settings</h1>
+      <SilentControls />
       <h2>Home</h2>
       <Field
         label="Weather city"

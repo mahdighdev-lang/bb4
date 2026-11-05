@@ -1,6 +1,7 @@
 // The island's voice: listening (your microphone, until you stop talking) and speaking (BB4's
 // own voice). Both are done by BB4 on this PC: speech to text and its neural voices.
 import { bridge } from "./bridge";
+import { onSoundSettings, soundSettings } from "./sound";
 
 /** Splits text into pieces BB4 can speak (it takes up to 1,000 characters), at sentence ends. */
 export function speakable(text: string, max = 900): string[] {
@@ -29,8 +30,16 @@ export interface Speaking {
   stop(): void;
 }
 
-/** Says `text` in BB4's voice, sentence by sentence (the next one is prepared while one plays). */
+// What BB is saying right now: switching to Silent (Settings) stops it mid-sentence.
+const talking = new Set<Speaking>();
+onSoundSettings(s => {
+  if (s.silent) talking.forEach(t => t.stop());
+});
+
+/** Says `text` in BB4's voice, sentence by sentence (the next one is prepared while one plays).
+ *  While BB is silent (Settings → Silent) it says nothing and is done at once. */
 export function speak(text: string, voice?: string): Speaking {
+  if (soundSettings().silent) return { done: Promise.resolve(), stop() {} };
   let stopped = false;
   let audio: HTMLAudioElement | null = null;
   const fetchPiece = async (piece: string) => {
@@ -57,13 +66,17 @@ export function speak(text: string, voice?: string): Speaking {
       }
     }
   })();
-  return {
+  const speaking: Speaking = {
     done,
     stop() {
       stopped = true;
       audio?.pause();
+      audio?.dispatchEvent(new Event("ended")); // a paused sentence never ends by itself: finish it
     },
   };
+  talking.add(speaking);
+  void done.finally(() => talking.delete(speaking)).catch(() => {});
+  return speaking;
 }
 
 export interface Listening {
