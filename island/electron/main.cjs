@@ -850,8 +850,8 @@ app.on('render-process-gone', (_event, contents, details) => {
 app.on('child-process-gone', (_event, details) => note(`${details.type} process gone: ${details.reason}`));
 
 // macOS: the island's item in the menu bar (there is no tray launcher as on Windows): show the
-// island, Start at login, and Quit BB4 Agents, which closes the island; scripts/start-bb4.sh
-// then stops BB4's backend too.
+// island, Start at login, and Quit BB4 Agents, which is Quit BB4 in the power options: BB4's
+// backend stops and the island closes (scripts/start-bb4.sh would stop the backend anyway).
 let menuBarItem = null;
 function macMenuBar() {
   const { Menu, Tray, nativeImage } = require('electron');
@@ -870,7 +870,7 @@ function macMenuBar() {
       },
     },
     { type: 'separator' },
-    { label: 'Quit BB4 Agents', click: () => app.quit() },
+    { label: 'Quit BB4 Agents', click: () => void quitBB4('menu bar').then(done => done === 'ok' || app.quit()) },
   ]);
   menuBarItem.setContextMenu(build());
 }

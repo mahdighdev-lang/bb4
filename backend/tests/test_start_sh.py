@@ -88,6 +88,27 @@ def test_starts_on_loopback_and_stops_on_ctrl_c(tmp_path):
     assert any("Ready: http://127.0.0.1:" in line for line in out)
 
 
+def test_quit_bb4_ends_the_script_quietly(tmp_path):
+    """Quit BB4 (the island's power options): BB4 stops and the script ends with it, without an error."""
+    port = _free_port()
+    proc = subprocess.Popen([str(SCRIPT), "--no-island", "--port", str(port)], env=_env(tmp_path),
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        assert _wait(lambda: _up(port), 60)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        quit_request = urllib.request.Request(f"http://127.0.0.1:{port}/api/app/quit", method="POST",
+                                              headers={"X-BB4-Quit": "yes"})
+        with opener.open(quit_request, timeout=5) as r:
+            assert r.status == 202
+        proc.wait(timeout=20)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+    out = proc.stdout.read()
+    assert proc.returncode == 0 and "BB4 Agents was closed." in out, out
+    assert not _up(port)
+
+
 def test_a_taken_port_is_refused(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

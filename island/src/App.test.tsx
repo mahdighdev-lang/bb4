@@ -1507,14 +1507,14 @@ describe("On a Mac", () => {
     expect(island().style.getPropertyValue("--notch")).toBe("");
   });
 
-  it("offers Sleep, Restart and Shut down, but no Hibernate", async () => {
+  it("offers Sleep, Restart and Shut down, but no Hibernate, and Quit BB4", async () => {
     mac();
     const user = userEvent.setup();
     render(<Island />);
     await open(user);
     await user.click(screen.getByRole("button", { name: "Power options" }));
     const sheet = screen.getByRole("group", { name: "Power" });
-    expect(within(sheet).getAllByRole("button").map(b => b.textContent)).toEqual(["Sleep", "Restart", "Shut down"]);
+    expect(within(sheet).getAllByRole("button").map(b => b.textContent)).toEqual(["Sleep", "Restart", "Shut down", "Quit BB4"]);
   });
 
   it("says Start at login, and shows the shortcut the Mac way", async () => {

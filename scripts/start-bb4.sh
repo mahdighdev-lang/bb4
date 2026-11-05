@@ -210,4 +210,10 @@ while kill -0 "$SERVER" 2>/dev/null; do
   fi
   sleep 1
 done
+# Quit BB4 (the island's power options or its menu-bar item): BB4 ends with code 10
+# (backend/bb4/api/shutdown.py); the EXIT trap closes the island if it is still there.
+if ! kill -0 "$SERVER" 2>/dev/null; then
+  wait "$SERVER" 2>/dev/null
+  [ "$?" = 10 ] && say "BB4 Agents was closed."
+fi
 exit 0

@@ -382,7 +382,9 @@ export function Island() {
     }
     if (action === "quit") {
       // BB4 stops, then the island closes (electron/main.cjs); it stays only if BB4 wouldn't stop
-      if ((await bridge().quit()) !== "ok") setNews({ title: "BB4 didn't close", sub: "Try again, or quit it from the tray icon." });
+      if ((await bridge().quit()) !== "ok") {
+        setNews({ title: "BB4 didn't close", sub: `Try again, or quit it from ${platformText(platform()).quitFrom}.` });
+      }
       return;
     }
     const result = await bridge().power(action);

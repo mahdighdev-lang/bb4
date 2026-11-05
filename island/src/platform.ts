@@ -18,6 +18,7 @@ export interface PlatformText {
   shareTitle: string;
   phoneHelp: string;     // under "Connect your phone"
   powerTitle: string;    // the ⏻ button's tooltip
+  quitFrom: string;      // where else BB4 can be quit, if Quit BB4 didn't work
 }
 
 const WINDOWS: PlatformText = {
@@ -30,7 +31,8 @@ const WINDOWS: PlatformText = {
   shareLabel: "Open Quick Share",
   shareTitle: "Windows' Quick Share, for Android phones",
   phoneHelp: "On the same Wi-Fi: no app, no account. If the link won't load on the phone, Windows Firewall needs to allow port 8765 (see the README).",
-  powerTitle: "Sleep, hibernate, restart or shut down",
+  powerTitle: "Sleep, hibernate, restart, shut down or quit BB4",
+  quitFrom: "the tray icon",
 };
 
 const MAC: PlatformText = {
@@ -43,7 +45,8 @@ const MAC: PlatformText = {
   shareLabel: "Open AirDrop",
   shareTitle: "AirDrop, for iPhones and other Macs (files land in Downloads)",
   phoneHelp: "On the same Wi-Fi: no app, no account. If the macOS firewall is on, it asks once whether Python may accept incoming connections: allow it.",
-  powerTitle: "Sleep, restart or shut down",
+  powerTitle: "Sleep, restart, shut down or quit BB4",
+  quitFrom: "the menu-bar icon",
 };
 
 export function platformText(platform: Platform | undefined): PlatformText {

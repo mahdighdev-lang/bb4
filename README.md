@@ -101,6 +101,8 @@ Nothing is recorded: the sound is only measured for the bars, as on Windows. Aft
   recording. With a Multi-Output Device the Mac's volume keys don't work; that's macOS.
 - **Power:** Sleep (`pmset sleepnow`), Restart and Shut down (through System Events, like the
   Apple menu: apps with unsaved work may ask first). There is **no Hibernate** on a Mac.
+  **Quit BB4**, under them, closes BB4 completely and leaves the Mac on, like the menu-bar
+  item's Quit BB4 Agents.
 - **Home:** Wi-Fi from `system_profiler` and `networksetup`; since macOS 14.4 the network's name
   needs Location Services, so it may show as "Wi-Fi connected" without a name. Bluetooth from
   `system_profiler`, the battery from `pmset` (a Mac without a battery shows none).
@@ -225,7 +227,9 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   [LRCLIB](https://lrclib.net) (free, no account); only the song's title, artist,
   album and length are sent, once per song, and kept in the local database.
 - **Power and greetings:** the ⏻ in the open island's header offers Sleep, Hibernate,
-  Restart and Shut down (tap twice); BB says a short goodbye first. With **Start BB4 with
+  Restart and Shut down (tap twice); BB says a short goodbye first. **Quit BB4**, under them,
+  closes BB4 completely, backend and island with all of their processes, and leaves the PC on;
+  the tray's Quit does the same. Open BB4 again with `BB4-Agents.exe` or `BB4.bat`. With **Start BB4 with
   Windows** (Settings) BB4 and the island start at sign-in (`BB4.exe --background`, no
   browser) and BB says hello. **Quiet hello and goodbye** (Settings) makes both a line on
   the pill with a happy dance instead, with no voice or sound.
@@ -294,7 +298,8 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   pressed Next. It carries Tray files: one from your phone, it flies off the screen's edge and
   comes back holding it; one for your phone, it takes it away. Any key or mouse move brings it
   home. It's click-through and moves out of your pointer's way, never shows over a full-screen
-  app, and Settings → **BB flies around when you're away** turns it off. (Players don't tell
+  app, and Settings → **BB flies around when you're away** turns it off (BB's window then isn't
+  made at all: one Electron process less). (Players don't tell
   Windows a song's genre, so BB's moods don't follow it.)
 - **Look** (Settings): **Solid** black with soft gradients that take the
   album cover's colour, or **Glass** (Mica-style, like Windows 11's own apps): your
