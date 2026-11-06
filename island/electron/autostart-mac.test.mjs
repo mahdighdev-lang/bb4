@@ -17,7 +17,7 @@ function folder() {
 describe("Start at login on a Mac", () => {
   it("runs the start script through the login shell, its path passed safely as $0", () => {
     expect(loginCommand("/Users/ana/BB4 Agents", false)).toEqual(
-      ["/bin/zsh", "-lc", 'exec "$0" --background', "/Users/ana/BB4 Agents/scripts/start-bb4.sh"]);
+      ["/bin/zsh", "-lc", 'exec /bin/bash "$0" --background', "/Users/ana/BB4 Agents/scripts/start-bb4.sh"]);
   });
 
   it("opens BB4 Agents.app instead when it was built", () => {

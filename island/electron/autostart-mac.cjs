@@ -16,8 +16,9 @@ const xml = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 function loginCommand(root, appExists) {
   const app = path.join(root, 'BB4 Agents.app');
   if (appExists) return ['/usr/bin/open', '-a', app, '--args', '--background'];
-  // the path goes in as $0, so spaces or quotes in it can't break the command
-  return ['/bin/zsh', '-lc', 'exec "$0" --background', path.join(root, 'scripts', 'start-bb4.sh')];
+  // the path goes in as $0, so spaces or quotes in it can't break the command; run through bash,
+  // so it works even if the script lost its executable mark (a copy from a zip)
+  return ['/bin/zsh', '-lc', 'exec /bin/bash "$0" --background', path.join(root, 'scripts', 'start-bb4.sh')];
 }
 
 /** The LaunchAgent's text. */

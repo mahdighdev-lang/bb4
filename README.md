@@ -27,7 +27,12 @@ Mac" below).
 
 ### Install and start
 
-Needs Python 3.11+ and Node 20+. macOS's own `/usr/bin/python3` is too old; Homebrew's is fine:
+**Step-by-step guide for someone new to it (getting the code from this private repository,
+permissions, what to try): [docs/macos-install.md](docs/macos-install.md).** In short:
+
+Needs Python 3.11+ and Node 20+. macOS's own `/usr/bin/python3` is too old; Homebrew's is fine.
+The repository is private, so cloning needs a GitHub account with access to it (or a zip of the
+`macos` branch from its owner):
 
 ```bash
 brew install python node

@@ -44,7 +44,7 @@ ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 LOGS="$HOME/Library/Logs/BB4 Agents"
 mkdir -p "$LOGS"
 # (its own arguments aren't passed on: older macOS adds a -psn_ one the script would refuse)
-exec /bin/zsh -lc 'exec "$0" "$@"' "$ROOT/scripts/start-bb4.sh" --background >> "$LOGS/app.log" 2>&1
+exec /bin/zsh -lc 'exec /bin/bash "$0" "$@"' "$ROOT/scripts/start-bb4.sh" --background >> "$LOGS/app.log" 2>&1
 LAUNCHER
 chmod +x "$APP/Contents/MacOS/BB4 Agents"
 
