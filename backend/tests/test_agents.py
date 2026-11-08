@@ -41,12 +41,12 @@ def claude_home(tmp_path: Path, status="busy", pid=42, entries=None) -> Path:
     base = tmp_path / ".claude"
     (base / "sessions").mkdir(parents=True)
     (base / "sessions" / f"{pid}.json").write_text(json.dumps({
-        "pid": pid, "sessionId": "s1", "cwd": "E:\\BB4", "name": "Island part 9", "status": status,
+        "pid": pid, "sessionId": "s1", "cwd": "D:\\Projects\\BB4", "name": "Island part 9", "status": status,
         "statusUpdatedAt": 1_793_779_000_000}), encoding="utf-8")
-    jsonl(base / "projects" / "E--BB4" / "s1.jsonl", entries if entries is not None else [
+    jsonl(base / "projects" / "D--Projects-BB4" / "s1.jsonl", entries if entries is not None else [
         prompt("an older question"), tool("Read", {"file_path": "C:\\x\\old.ts"}),
-        prompt("Build the agents tab"), tool("Read", {"file_path": "E:\\BB4\\island\\src\\look.ts"}),
-        tool_result(), tool("Edit", {"file_path": "E:/BB4/island/src/bridge.ts"}),
+        prompt("Build the agents tab"), tool("Read", {"file_path": "D:\\Projects\\BB4\\island\\src\\look.ts"}),
+        tool_result(), tool("Edit", {"file_path": "D:/Projects/BB4/island/src/bridge.ts"}),
         tool("Bash", {"command": "cd island && npx vitest run"}),
     ])
     return tmp_path
@@ -104,7 +104,7 @@ def test_claude_limit_error_is_seen(tmp_path):
     assert claude_limit_error([hit, tool("Read", {})]) is None  # it answered again afterwards
 
     home = claude_home(tmp_path, entries=[prompt("go"), hit])
-    f = home / ".claude" / "projects" / "E--BB4" / "s1.jsonl"
+    f = home / ".claude" / "projects" / "D--Projects-BB4" / "s1.jsonl"
     import os
     os.utime(f, (NOW - 60, NOW - 60))
     agent = read_claude(paths(home))
@@ -113,7 +113,7 @@ def test_claude_limit_error_is_seen(tmp_path):
 
 def test_half_written_lines_are_skipped(tmp_path):
     home = claude_home(tmp_path)
-    f = home / ".claude" / "projects" / "E--BB4" / "s1.jsonl"
+    f = home / ".claude" / "projects" / "D--Projects-BB4" / "s1.jsonl"
     f.write_text(f.read_text(encoding="utf-8") + '{"type": "assist', encoding="utf-8")
     assert read_claude(paths(home))["state"] == "working"
 

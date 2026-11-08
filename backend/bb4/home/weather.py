@@ -45,7 +45,7 @@ class Place:
 
 @dataclass(frozen=True)
 class Weather:
-    place: str        # "Tehran, Iran"
+    place: str        # "Lisbon, Portugal"
     temperature: float  # °C
     summary: str      # "Partly cloudy"
     icon: str         # clear | partly | cloudy | fog | rain | snow | storm

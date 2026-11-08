@@ -18,7 +18,7 @@ RTX 3050 Laptop (4 GB VRAM), 15 GB RAM.
   measured comparison (ADR 0007).** The 3B (~2 GB) fits entirely in 4 GB VRAM. The model
   is a setting (UI, stored in `app_settings`) with env defaults
   (`BB4_OLLAMA_MODEL`, `BB4_OLLAMA_URL`, `BB4_LLM_TIMEOUT`). Models are stored
-  on `E:\ollama-models` (`OLLAMA_MODELS`) to keep C: free.
+  on another drive (`OLLAMA_MODELS`) to keep C: free.
 - **Retrieval-first, narrow tasks.** The model sees only the chosen project's
   records, numbered `[n]` and budgeted to ~10k characters (~2.5k tokens) with
   open actions first, then newest notes, then completed actions. Records that

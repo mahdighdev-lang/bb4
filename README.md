@@ -13,8 +13,8 @@ coding agents instead of a local model:
   (`%APPDATA%\bb4-agents-island`), its own database in `data\`, and its own launcher,
   `BB4-Agents.exe` (build it with `scripts\build-exe.ps1`). Only run one of the two islands at
   a time, as both sit at the top of the screen.
-- Voice and speech use the models BB4 already downloaded (`.env` points at `E:\BB4\data\models`).
-- It's the `agents-only` branch of a clone of `E:\BB4`; the rest of this README describes BB4.
+- Voice and speech use the models BB4 already downloaded (`.env` points at BB4's `data\models` folder).
+- It's the `agents-only` branch of a clone of the BB4 folder; the rest of this README describes BB4.
 - **On a Mac:** see [macOS](#macos) right below (the `macos` branch).
 
 ## macOS
@@ -190,7 +190,7 @@ python -m venv .venv
 
 ## BB4 Agents (a separate copy)
 
-`E:\BB4-Agents` is a copy of BB4 that is only the island, with chat through your coding
+BB4 Agents is a copy of BB4 that is only the island, with chat through your coding
 agents instead of the local model. It is a git clone of this folder on its own branch,
 `agents-only`. What it changes compared with BB4:
 
@@ -209,8 +209,8 @@ agents instead of the local model. It is a git clone of this folder on its own b
 - **Runs beside BB4:** port 8010, its own island settings and single-instance lock
   (`%APPDATA%\bb4-agents-island`), its own database (`data\` there; the weather city, calendar,
   lyrics, voice and agent order were copied over), and its own launcher `BB4-Agents.exe` with a
-  "Quit BB4 Agents" tray item. Voice uses this folder's speech models (its `.env` points at
-  `E:\BB4\data\models`). Run only one of the two islands at a time.
+  "Quit BB4 Agents" tray item. Voice uses BB4's speech models (its `.env` points at
+  BB4's `data\models` folder). Run only one of the two islands at a time.
 
 ## Island (in progress)
 
@@ -453,7 +453,7 @@ Setup (once):
 ```powershell
 winget install Ollama.Ollama
 # keep models off C: (set before the first pull, then restart Ollama):
-[Environment]::SetEnvironmentVariable('OLLAMA_MODELS','E:\ollama-models','User')
+[Environment]::SetEnvironmentVariable('OLLAMA_MODELS','D:\ollama-models','User')
 ollama pull qwen2.5:7b           # ~4.7 GB; the tested default (see ADR 0007)
 ollama pull llama3.2:3b          # optional: ~2 GB, faster but less accurate
 ```
