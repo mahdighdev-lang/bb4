@@ -164,7 +164,7 @@ function Content({ state, now, eyes, audio, media, look, home, timer, alarm, cli
             <HomePage home={home} media={media} now={now} onMusic={() => onTab("music")} onSettings={() => onTab("settings")}
               agents={agents} onAgent={(id, working) => { onAgent({ id, detail: working }); onTab("agents"); }} />
           ) : state.tab === "settings" ? (
-            <SettingsPage home={home} look={look} eyes={eyes} voice={voice} onDance={onDance} />
+            <SettingsPage home={home} look={look} voice={voice} />
           ) : state.tab === "tray" ? (
             <TrayPage tray={tray} />
           ) : state.tab === "agents" ? (
@@ -281,6 +281,7 @@ export function Island() {
   const bb = useCompanion({
     enabled: look.companion, concealed: state.concealed, expanded: state.mode === "expanded", music: audio.playing,
     meter: audio.meter, songId: media.state ? `${media.state.title}|${media.state.artist}` : null,
+    dances: look.dances, errands: look.errands,
   });
   // something playing, or BB out (the eyes you see are BB's): the island's eyes count you as busy
   const eyes = useEyes(state.mode, Boolean(media.state?.playing) || audio.playing || bb.out);

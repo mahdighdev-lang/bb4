@@ -29,13 +29,15 @@ export function isBeat(previous: number, now: number): boolean {
   return now >= WIDE && previous < WIDE;
 }
 
-export function useCompanion({ enabled, concealed, expanded, music, meter, songId }: {
+export function useCompanion({ enabled, concealed, expanded, music, meter, songId, dances = true, errands = true }: {
   enabled: boolean;
   concealed: boolean;
   expanded: boolean;
   music: boolean;
   meter: RefObject<Meter>;
   songId: string | null;
+  dances?: boolean;  // Settings → "Dances to music": off, BB doesn't dance by itself while you're away
+  errands?: boolean; // Settings → "Carries Tray files": off, BB stays put when a file comes or goes
 }): CompanionControl {
   const [mode, setMode] = useState<BBMode>("home");
   const [out, setOut] = useState(false);
@@ -45,8 +47,8 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
   const lostTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const demandUntil = useRef(0);
   const sent = useRef<BBMode>("home");
-  const inputs = useRef({ enabled, concealed, expanded, music });
-  inputs.current = { enabled, concealed, expanded, music };
+  const inputs = useRef({ enabled, concealed, expanded, music, dances, errands });
+  inputs.current = { enabled, concealed, expanded, music, dances, errands };
 
   const centre = (r: DOMRect | undefined) => (r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : undefined);
   // BB's home, its eyes on the pill; and the pill's far end, where the music sits (it presses Next there)
@@ -95,7 +97,7 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
   }, []);
 
   // full screen, the island opening, switching it off: BB comes home at once
-  useEffect(() => update(), [enabled, concealed, expanded, music]);
+  useEffect(() => update(), [enabled, concealed, expanded, music, dances]);
 
   // The song changed: BB pops out of the eyes, zips along the pill to its far end (the music) and
   // presses it as if it pressed Next, then flies back in. A moment later, once the pill has its
@@ -151,7 +153,7 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
     },
     errand: e => {
       const i = inputs.current;
-      if (!i.enabled || i.concealed) return; // not now: nobody to see it, or it's switched off
+      if (!i.enabled || !i.errands || i.concealed) return; // not now: nobody to see it, or it's switched off
       errand.current = e;
       update();
     },

@@ -114,7 +114,7 @@ function homeApi(method: string, path: string, body?: unknown) {
   }
   if (path === "/api/home/weather") {
     return ok(homeState.weather_city
-      ? { enabled: true, weather: { place: "Tehran, Iran", temperature: 18.4, summary: "Partly cloudy", icon: "partly", is_day: true, high: 21, low: 9.5 } }
+      ? { enabled: true, weather: { place: "Lisbon, Portugal", temperature: 18.4, summary: "Partly cloudy", icon: "partly", is_day: true, high: 21, low: 9.5 } }
       : { enabled: false, weather: null });
   }
   if (path === "/api/home/calendar") {
@@ -453,7 +453,7 @@ describe("Home", () => {
     render(<Island />);
     await open(user);
     await user.click(screen.getByRole("button", { name: "Settings" }));
-    await user.type(screen.getByLabelText("Weather city"), "Tehran{Enter}");
+    await user.type(screen.getByLabelText("Weather city"), "Lisbon{Enter}");
     expect(await screen.findByText("Saved")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Calendar address"), "ftp://nope{Enter}");
     expect(await screen.findByText(/must start with https/)).toBeInTheDocument();
@@ -466,7 +466,7 @@ describe("Home", () => {
     await act(() => new Promise(r => setTimeout(r, 50)));
     const panel = screen.getByRole("tabpanel");
     expect(panel).toHaveTextContent("18° Partly cloudy");
-    expect(panel).toHaveTextContent("Tehran, Iran · 21° / 10°");
+    expect(panel).toHaveTextContent("Lisbon, Portugal · 21° / 10°");
     expect(screen.getByRole("region", { name: "Next events" })).toHaveTextContent("Dentist");
   });
 
@@ -760,11 +760,11 @@ describe("Chat", () => {
     expect(silent).toHaveAttribute("aria-pressed", "true");
     expect(soundSettings().silent).toBe(true);
     expect(screen.getByText(/BB is silent/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Work done" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Sounds (on|off)$/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Play a sample" })).toBeDisabled();
     await user.click(silent);
     expect(soundSettings().silent).toBe(false);
-    expect(screen.getByRole("button", { name: "Work done" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Sounds (on|off)$/ })).toBeEnabled();
   });
 });
 
@@ -1035,15 +1035,31 @@ describe("Sounds", () => {
     expect(played()).toEqual(["poke", "poke", "poke", "angry"]);
   });
 
-  it("the mood picker says each mood out loud", async () => {
+  it("Settings has no mood buttons any more", async () => {
     const user = userEvent.setup();
     render(<Island />);
     await open(user);
     await user.click(screen.getByRole("button", { name: "Settings" }));
-    vi.mocked(play).mockClear();
-    await user.click(screen.getByRole("button", { name: "Love" }));
-    await user.click(screen.getByRole("button", { name: "Work done" }));
-    expect(played()).toEqual(["love", "done"]);
+    expect(screen.queryByRole("group", { name: "Try the eyes' moods" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Love" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Work done" })).not.toBeInTheDocument();
+  });
+
+  it("can keep BB from dancing and from carrying files, each on its own", async () => {
+    const user = userEvent.setup();
+    render(<Island />);
+    await open(user);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    const dances = screen.getByRole("button", { name: "Dances to music" });
+    const errands = screen.getByRole("button", { name: "Carries Tray files" });
+    expect(dances).toHaveAttribute("aria-pressed", "true");
+    await user.click(dances);
+    await user.click(errands);
+    expect(dances).toHaveAttribute("aria-pressed", "false");
+    expect(errands).toHaveAttribute("aria-pressed", "false");
+    expect(JSON.parse(localStorage.getItem("bb4-island-look") ?? "{}")).toMatchObject({ dances: false, errands: false });
+    expect(screen.getByText(/flies about\. Any key/)).toBeInTheDocument();
+    setLook({ dances: true, errands: true });
   });
 });
 
@@ -1061,18 +1077,6 @@ describe("Eyes", () => {
     expect(eyes()).toHaveAttribute("data-mood", "neutral");
     await user.hover(island());
     expect(eyes()).toHaveAttribute("data-mood", "happy");
-  });
-
-  it("try every mood from the Home page", async () => {
-    const user = userEvent.setup();
-    render(<Island />);
-    await open(user);
-    await user.click(screen.getByRole("button", { name: "Settings" }));
-    await user.click(screen.getByRole("button", { name: "Angry" }));
-    expect(eyes()).toHaveAttribute("data-mood", "angry");
-    await user.click(screen.getByRole("button", { name: "Love" }));
-    expect(eyes()).toHaveAttribute("data-mood", "love");
-    expect(screen.getByRole("button", { name: "Love" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("get angry when poked again and again", async () => {

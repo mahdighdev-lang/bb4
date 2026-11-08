@@ -19,6 +19,7 @@ export interface BrainInput {
   expanded: boolean;  // you have the island open
   idleMs: number;     // since your last key or mouse move
   music: boolean;     // something is playing (the equalizer hears it)
+  dances?: boolean;   // Settings → "Dances to music" (default on); off: music changes nothing
   errand: Errand | null;
   party: boolean;     // you pressed "Dance, BB!" and music plays: it dances even while you're there
   demand: boolean;    // you pressed it with no music: BB comes out cross, wanting some
@@ -30,8 +31,9 @@ export function decide(i: BrainInput): BBMode {
   if (i.demand) return "demand";
   if (i.party) return "dance";
   if (i.expanded) return "home";
-  if (i.idleMs >= SLEEP_MS && !i.music) return "sleep";
-  if (i.idleMs >= AWAY_MS) return i.music ? "dance" : "away";
+  const dancing = i.music && i.dances !== false;
+  if (i.idleMs >= SLEEP_MS && !dancing) return "sleep";
+  if (i.idleMs >= AWAY_MS) return dancing ? "dance" : "away";
   return "home";
 }
 

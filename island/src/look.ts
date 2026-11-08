@@ -21,10 +21,12 @@ export interface Look {
   hide: HideMode;
   greet: GreetStyle;
   companion: boolean; // BB leaves the notch: flies when you're away, dances, carries Tray files
+  dances: boolean;    // ...and, while out, dances when music plays (off: it just flies about)
+  errands: boolean;   // ...and flies off with Tray files (off: files come and go, BB stays put)
 }
 
 const KEY = "bb4-island-look";
-let current: Look = { look: "solid", tint: "wallpaper", hide: "fullscreen", greet: "peek", companion: true };
+let current: Look = { look: "solid", tint: "wallpaper", hide: "fullscreen", greet: "peek", companion: true, dances: true, errands: true };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
   if (saved && typeof saved === "object") {
@@ -34,6 +36,8 @@ try {
       hide: ["fullscreen", "maximized", "always"].includes(saved.hide) ? saved.hide : current.hide,
       greet: ["peek", "line"].includes(saved.greet) ? saved.greet : current.greet,
       companion: typeof saved.companion === "boolean" ? saved.companion : current.companion,
+      dances: typeof saved.dances === "boolean" ? saved.dances : current.dances,
+      errands: typeof saved.errands === "boolean" ? saved.errands : current.errands,
     };
   }
 } catch {
