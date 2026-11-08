@@ -28,12 +28,14 @@ export function isBeat(previous: number, now: number): boolean {
   return now >= WIDE && previous < WIDE;
 }
 
-export function useCompanion({ enabled, concealed, expanded, music, meter }: {
+export function useCompanion({ enabled, concealed, expanded, music, meter, dances = true, errands = true }: {
   enabled: boolean;
   concealed: boolean;
   expanded: boolean;
   music: boolean;
   meter: RefObject<Meter>;
+  dances?: boolean;  // Settings → "Dances to music": off, BB doesn't dance by itself while you're away
+  errands?: boolean; // Settings → "Carries Tray files": off, BB stays put when a file comes or goes
 }): CompanionControl {
   const [mode, setMode] = useState<BBMode>("home");
   const [out, setOut] = useState(false);
@@ -43,8 +45,8 @@ export function useCompanion({ enabled, concealed, expanded, music, meter }: {
   const lostTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const demandUntil = useRef(0);
   const sent = useRef<BBMode>("home");
-  const inputs = useRef({ enabled, concealed, expanded, music });
-  inputs.current = { enabled, concealed, expanded, music };
+  const inputs = useRef({ enabled, concealed, expanded, music, dances, errands });
+  inputs.current = { enabled, concealed, expanded, music, dances, errands };
 
   const centre = (r: DOMRect | undefined) => (r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : undefined);
   // BB's home: its eyes on the pill
@@ -92,7 +94,7 @@ export function useCompanion({ enabled, concealed, expanded, music, meter }: {
   }, []);
 
   // full screen, the island opening, switching it off: BB comes home at once
-  useEffect(() => update(), [enabled, concealed, expanded, music]);
+  useEffect(() => update(), [enabled, concealed, expanded, music, dances]);
 
   // the beat, while BB dances: each time the equalizer's first bar opens wide
   useEffect(() => {
@@ -128,7 +130,7 @@ export function useCompanion({ enabled, concealed, expanded, music, meter }: {
     },
     errand: e => {
       const i = inputs.current;
-      if (!i.enabled || i.concealed) return; // not now: nobody to see it, or it's switched off
+      if (!i.enabled || !i.errands || i.concealed) return; // not now: nobody to see it, or it's switched off
       errand.current = e;
       update();
     },

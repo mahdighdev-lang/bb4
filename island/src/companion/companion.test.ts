@@ -20,6 +20,11 @@ describe("BB's brain", () => {
     expect(decide(input({ music: true }))).toBe("home"); // you're there: it bobs in the notch
   });
 
+  it("with dancing switched off, music changes nothing: it flies about, then sleeps", () => {
+    expect(decide(input({ idleMs: AWAY_MS, music: true, dances: false }))).toBe("away");
+    expect(decide(input({ idleMs: SLEEP_MS, music: true, dances: false }))).toBe("sleep");
+  });
+
   it("runs errands even while you work, but never over a full-screen app or when switched off", () => {
     expect(decide(input({ errand: "fetch" }))).toBe("fetch");
     expect(decide(input({ errand: "send", expanded: true }))).toBe("send");

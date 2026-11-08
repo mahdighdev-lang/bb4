@@ -70,11 +70,11 @@ contextBridge.exposeInMainWorld('bb4Island', {
   usage: async () => ({ cpu: 0.27, memory: 0.58, memoryTotal: 16e9 }),
   api: async (method, path) => {
     const data = {
-      '/api/home/settings': { weather_city: 'Tehran', calendar_set: true, calendar_host: 'calendar.google.com' },
+      '/api/home/settings': { weather_city: 'Lisbon', calendar_set: true, calendar_host: 'calendar.google.com' },
       // BB4_DEMO_WEATHER=icon:day|night picks the sky (snapshot.cjs --weather=rain:night)
       '/api/home/weather': (() => {
         const [icon = 'partly', time = 'day'] = (process.env.BB4_DEMO_WEATHER || '').split(':').filter(Boolean);
-        return { enabled: true, weather: { place: 'Tehran, Iran', temperature: 18.4, summary: icon[0].toUpperCase() + icon.slice(1), icon, is_day: time !== 'night', high: 21, low: 10 } };
+        return { enabled: true, weather: { place: 'Lisbon, Portugal', temperature: 18.4, summary: icon[0].toUpperCase() + icon.slice(1), icon, is_day: time !== 'night', high: 21, low: 10 } };
       })(),
       '/api/home/calendar': { enabled: true, events: [
         { title: 'Standup', start: new Date(Date.now() + 2 * 3600e3).toISOString(), end: null, all_day: false, location: '' },

@@ -1251,15 +1251,20 @@ kbd {
   mask: linear-gradient(transparent, #000 30%, #000 70%, transparent);
 }
 
-/* a soft band behind the chosen row, fading out at its ends (no box edges to draw lines) */
+/* the band behind the chosen row: a frosted capsule, lit from above by a hairline, with a
+   fainter one under it, its ends fading away rather than stopping at an edge */
 .picker::before {
   content: "";
   position: absolute;
-  inset: 50% 6% auto;
+  inset: 50% 4% auto;
   height: 46px;
   translate: 0 -50%;
-  border-radius: 23px;
-  background: radial-gradient(closest-side, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.04) 70%, transparent);
+  border-radius: 14px;
+  background:
+    linear-gradient(90deg, transparent, rgb(255 255 255 / 0.22) 25%, rgb(255 255 255 / 0.22) 75%, transparent) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent, rgb(255 255 255 / 0.08) 25%, rgb(255 255 255 / 0.08) 75%, transparent) bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, hsl(var(--hue) 40% 85% / 0.09), rgb(255 255 255 / 0.035) 55%, rgb(255 255 255 / 0.05));
+  mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
   pointer-events: none;
 }
 

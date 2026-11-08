@@ -14,7 +14,7 @@ from bb4.main import create_app
 
 # ---------- weather ----------
 
-GEO = {"results": [{"name": "Tehran", "country": "Iran", "latitude": 35.69, "longitude": 51.42}]}
+GEO = {"results": [{"name": "Lisbon", "country": "Portugal", "latitude": 38.72, "longitude": -9.14}]}
 FORECAST = {
     "current": {"temperature_2m": 18.4, "weather_code": 2, "is_day": 1},
     "daily": {"temperature_2m_max": [21.0], "temperature_2m_min": [9.5]},
@@ -38,17 +38,17 @@ class FakeOpenMeteo:
 def test_weather_for_a_city():
     fake = FakeOpenMeteo()
     c = fake.client()
-    w = c.now(c.find("Tehran"))
-    assert (w.place, w.temperature, w.summary, w.icon, w.high, w.low) == ("Tehran, Iran", 18.4, "Partly cloudy", "partly", 21.0, 9.5)
-    assert fake.asked[0][1]["name"] == "Tehran"
-    assert fake.asked[1][1]["latitude"] == "35.69"
+    w = c.now(c.find("Lisbon"))
+    assert (w.place, w.temperature, w.summary, w.icon, w.high, w.low) == ("Lisbon, Portugal", 18.4, "Partly cloudy", "partly", 21.0, 9.5)
+    assert fake.asked[0][1]["name"] == "Lisbon"
+    assert fake.asked[1][1]["latitude"] == "38.72"
 
 
 def test_unknown_city_and_offline():
     with pytest.raises(WeatherError, match="Couldn't find"):
         FakeOpenMeteo(geo={}).client().find("Atlantis")
     with pytest.raises(WeatherError, match="Couldn't reach"):
-        FakeOpenMeteo(fail=True).client().find("Tehran")
+        FakeOpenMeteo(fail=True).client().find("Lisbon")
 
 
 def test_weather_codes():
@@ -182,9 +182,9 @@ def test_off_until_set_and_nothing_is_sent(api):
 
 def test_weather_once_a_city_is_set_and_kept_a_while(api):
     c, weather, _ = api
-    c.put("/api/home/settings", json={"weather_city": "  Tehran "})
+    c.put("/api/home/settings", json={"weather_city": "  Lisbon "})
     body = c.get("/api/home/weather").json()
-    assert body["enabled"] and body["weather"]["place"] == "Tehran, Iran"
+    assert body["enabled"] and body["weather"]["place"] == "Lisbon, Portugal"
     c.get("/api/home/weather")
     assert len(weather.asked) == 2  # one lookup + one forecast, then the kept answer
 

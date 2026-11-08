@@ -76,7 +76,7 @@ def test_validate_accepts_normal_folder(docs):
         ("", "blank"),
         ("relative\\path", "absolute"),
         ("\\\\server\\share", "UNC"),
-        ("E:\\definitely\\not\\here\\xyz", "does not exist"),
+        ("D:\\definitely\\not\\here\\xyz", "does not exist"),
     ],
 )
 def test_validate_rejects_bad_paths(bad, why):

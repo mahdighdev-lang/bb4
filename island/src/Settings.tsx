@@ -1,26 +1,11 @@
-// The Settings page (the gear in the open island): Silent, weather city, calendar, look, sounds, moods.
+// The Settings page (the gear in the open island): Silent, weather city, calendar, look, BB, voice, sounds.
 import { type FormEvent, useEffect, useState } from "react";
-import type { EyesControl } from "./Eyes";
 import type { HomeData } from "./homeData";
 import { bridge, shortcutLabel } from "./bridge";
 import { type GlassTint, type HideMode, type Look, setLook } from "./look";
-import { MOODS, MOOD_LABELS } from "./mood";
-import { DanceButton } from "./Music";
 import { onSoundSettings, play, setSoundSettings, soundSettings } from "./sound";
 import { type Speaking, speak } from "./voice";
 import type { VoiceSettings } from "./voiceSettings";
-
-function MoodPicker({ eyes }: { eyes: EyesControl }) {
-  return (
-    <div className="moods" role="group" aria-label="Try the eyes' moods">
-      {MOODS.map(mood => (
-        <button key={mood} className="mood" aria-pressed={eyes.mood === mood} onClick={() => eyes.show(mood, 4000, true)}>
-          {MOOD_LABELS[mood]}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function useSoundSettings() {
   const [s, setS] = useState(soundSettings);
@@ -68,10 +53,6 @@ function SoundControls() {
           onPointerUp={() => play("tick")}
         />
       </label>
-      <span className="preview-label">Hear:</span>
-      <button className="mood" disabled={off} onClick={() => play("done")}>Work done</button>
-      <button className="mood" disabled={off} onClick={() => play("attention")}>Needs you</button>
-      <button className="mood" disabled={off} onClick={() => play("error")}>Error</button>
     </div>
   );
 }
@@ -131,20 +112,30 @@ function StartWithWindows() {
   );
 }
 
-/** BB, the companion: whether it leaves the notch (src/companion). */
-function CompanionControls({ look, onDance }: { look: Look; onDance?: () => void }) {
+/** BB, the companion: whether it leaves the notch (src/companion), and what for. */
+function CompanionControls({ look }: { look: Look }) {
+  const does = [look.dances && "dances to music", look.errands && "carries Tray files"].filter(Boolean).join(" and ");
   return (
     <>
-      <div className="row">
+      <div className="row" role="group" aria-label="BB">
         <button className="mood" aria-pressed={look.companion} onClick={() => setLook({ companion: !look.companion })}>
           BB flies around when you're away
         </button>
-        {onDance && look.companion && <DanceButton onDance={onDance} />}
+        {look.companion && (
+          <>
+            <button className="mood" aria-pressed={look.dances} onClick={() => setLook({ dances: !look.dances })}>
+              Dances to music
+            </button>
+            <button className="mood" aria-pressed={look.errands} onClick={() => setLook({ errands: !look.errands })}>
+              Carries Tray files
+            </button>
+          </>
+        )}
       </div>
       <p className="note">
         {look.companion
-          ? "After a while without the keyboard or mouse, BB leaves the notch and flies about; it dances to music, sleeps when you're away long, and carries Tray files. Any key or mouse move brings it home. Never over a full-screen app."
-          : "BB stays in the notch."}
+          ? `After a while without the keyboard or mouse, BB leaves the notch and flies about${does ? `; it ${does}` : ""}. Any key or mouse move brings it home. Never over a full-screen app.`
+          : "BB stays in the notch: no flying, dancing or carrying files."}
       </p>
     </>
   );
@@ -263,12 +254,10 @@ function VoiceControls({ voice }: { voice: VoiceSettings }) {
   );
 }
 
-export function SettingsPage({ home, look, eyes, voice, onDance }: {
+export function SettingsPage({ home, look, voice }: {
   home: HomeData;
   look: Look;
-  eyes: EyesControl;
   voice: VoiceSettings;
-  onDance?: () => void; // "Dance, BB!"
 }) {
   const s = home.settings;
   return (
@@ -279,7 +268,7 @@ export function SettingsPage({ home, look, eyes, voice, onDance }: {
       <Field
         label="Weather city"
         initial={s?.weather_city ?? ""}
-        placeholder="e.g. Tehran (empty: no weather)"
+        placeholder="e.g. Lisbon (empty: no weather)"
         help="Sent to open-meteo.com to find it, then only its coordinates."
         onSave={city => home.save({ weather_city: city })}
       />
@@ -303,13 +292,11 @@ export function SettingsPage({ home, look, eyes, voice, onDance }: {
       <StartWithWindows />
       <GreetControls look={look} />
       <h2>BB</h2>
-      <CompanionControls look={look} onDance={onDance} />
+      <CompanionControls look={look} />
       <h2>BB4's voice</h2>
       <VoiceControls voice={voice} />
       <h2>Sounds</h2>
       <SoundControls />
-      <h2>Moods</h2>
-      <MoodPicker eyes={eyes} />
     </div>
   );
 }
