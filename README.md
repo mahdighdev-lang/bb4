@@ -299,8 +299,8 @@ closes by itself when BB4 stops. The pages are filled in step by step; see
   After 90 seconds without the keyboard or mouse it comes out of the pill and flies about your
   screen on little wings, hovering and looking around; after 10 minutes (with no music) it lands
   in the bottom-right corner and sleeps. While music plays it dances instead: a bob on each beat,
-  now and then a hop, a spin or a wiggle, and when the song changes it zips to the notch as if it
-  pressed Next. It carries Tray files: one from your phone, it flies off the screen's edge and
+  now and then a hop, a spin, a wiggle or a twerk (it turns round for that one). It carries Tray
+  files: one from your phone, it flies off the screen's edge and
   comes back holding it; one for your phone, it takes it away. Any key or mouse move brings it
   home. It's click-through and moves out of your pointer's way, never shows over a full-screen
   app, and Settings → **BB flies around when you're away** turns it off (BB's window then isn't

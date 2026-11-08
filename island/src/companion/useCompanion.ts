@@ -8,8 +8,7 @@ import { type BBMode, DEMAND_MS, type Errand, PARTY_MS, decide, isOut } from "./
 
 export const CHECK_MS = 1000; // how often BB's mode is looked at again
 export const BEAT_MS = 25;    // how often the bass is looked at while BB dances
-export const SKIP_AFTER_MS = 450;
-export const HOME_WITHIN_MS = 4000; // BB says it's home by then, or the eyes come back anyway // after a song change, when BB goes to press Next (the pill has settled)
+export const HOME_WITHIN_MS = 4000; // BB says it's home by then, or the eyes come back anyway
 
 export interface CompanionControl {
   mode: BBMode;
@@ -29,13 +28,12 @@ export function isBeat(previous: number, now: number): boolean {
   return now >= WIDE && previous < WIDE;
 }
 
-export function useCompanion({ enabled, concealed, expanded, music, meter, songId, dances = true, errands = true }: {
+export function useCompanion({ enabled, concealed, expanded, music, meter, dances = true, errands = true }: {
   enabled: boolean;
   concealed: boolean;
   expanded: boolean;
   music: boolean;
   meter: RefObject<Meter>;
-  songId: string | null;
   dances?: boolean;  // Settings → "Dances to music": off, BB doesn't dance by itself while you're away
   errands?: boolean; // Settings → "Carries Tray files": off, BB stays put when a file comes or goes
 }): CompanionControl {
@@ -51,9 +49,8 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
   inputs.current = { enabled, concealed, expanded, music, dances, errands };
 
   const centre = (r: DOMRect | undefined) => (r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : undefined);
-  // BB's home, its eyes on the pill; and the pill's far end, where the music sits (it presses Next there)
+  // BB's home: its eyes on the pill
   const homeRect = () => centre(document.querySelector<SVGElement>(".island .eyes")?.getBoundingClientRect());
-  const endRect = () => centre(document.querySelector<HTMLElement>(".island .pill-end")?.getBoundingClientRect());
 
   const update = () => {
     const i = inputs.current;
@@ -64,7 +61,7 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
     sent.current = next;
     setMode(next);
     if (isOut(next)) setOut(true);
-    bridge().companion({ mode: next, home: homeRect(), end: endRect() });
+    bridge().companion({ mode: next, home: homeRect() });
     // a safety net: if BB doesn't say it's home soon after being called home (its window gone,
     // its page stopped), the eyes come back to the pill anyway, so BB is never lost
     clearTimeout(lostTimer.current);
@@ -98,26 +95,6 @@ export function useCompanion({ enabled, concealed, expanded, music, meter, songI
 
   // full screen, the island opening, switching it off: BB comes home at once
   useEffect(() => update(), [enabled, concealed, expanded, music, dances]);
-
-  // The song changed: BB pops out of the eyes, zips along the pill to its far end (the music) and
-  // presses it as if it pressed Next, then flies back in. A moment later, once the pill has its
-  // new width (the lyrics come and go with the song). The player reports no song for a moment
-  // between two, so the last real one is remembered across it.
-  const lastSong = useRef(songId);
-  const skipLater = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => {
-    if (!songId) return;
-    const changed = lastSong.current && songId !== lastSong.current;
-    lastSong.current = songId;
-    if (!changed || inputs.current.expanded || (sent.current !== "home" && sent.current !== "away" && sent.current !== "dance")) return;
-    clearTimeout(skipLater.current);
-    skipLater.current = setTimeout(() => {
-      const i = inputs.current;
-      if (!i.enabled || i.concealed || i.expanded) return;
-      errand.current = "skip";
-      updateRef.current();
-    }, SKIP_AFTER_MS);
-  }, [songId]);
 
   // the beat, while BB dances: each time the equalizer's first bar opens wide
   useEffect(() => {
