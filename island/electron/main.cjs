@@ -9,6 +9,7 @@ const path = require('node:path');
 const fullscreen = require('./fullscreen.cjs');
 const glass = require('./glass.cjs');
 const companion = require('./companion.cjs');
+const server = require('./server.cjs');
 
 // The open island with its curves (708 px) plus room for its shadow to fade out on both sides;
 // any less and the window's edge cuts the shadow off in a straight line. src/morph.ts WINDOW too.
@@ -19,7 +20,8 @@ const arg = name => {
   const found = process.argv.find(a => a.startsWith(`--${name}=`));
   return found ? found.slice(name.length + 3) : '';
 };
-const bb4Url = arg('bb4-url');
+// The installed app starts its own BB4 (server.cjs) and sets this once it answers.
+let bb4Url = arg('bb4-url');
 // Settings, passed on by scripts\start-bb4.ps1 from .env (BB4_ISLAND_SHORTCUT, BB4_ISLAND_KEEP_HIDDEN)
 const config = {
   shortcut: arg('shortcut') || 'Control+Alt+A',
@@ -222,8 +224,9 @@ ipcMain.on('island:settings-save', (event, key, value) => {
 
 // Start BB4 with Windows (Settings): BB4.exe --background at sign-in, which starts BB4 and the
 // island without opening the browser. Electron writes it under HKCU\...\Run as "BB4".
-const BB4_EXE = path.join(__dirname, '..', '..', 'BB4-Agents.exe');
-const loginItem = () => ({ path: BB4_EXE, args: ['--background'], name: 'BB4 Agents' });
+// The installed app starts itself (its own BB4 included).
+const BB4_EXE = server.bundled() ? process.execPath : path.join(__dirname, '..', '..', 'BB4-Agents.exe');
+const loginItem = () => ({ path: BB4_EXE, args: server.bundled() ? [] : ['--background'], name: 'BB4 Agents' });
 
 // Electron's getLoginItemSettings().openAtLogin doesn't recognise the entry it wrote for another
 // exe, so read the Run key ourselves (and Task Manager's "Disabled" switch beside it).
@@ -755,7 +758,8 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.setName('BB4 Agents');
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    if (!bb4Url) bb4Url = await server.start(note);
     allowLoopbackAudio();
     allowMicrophone();
     create();
@@ -771,6 +775,9 @@ if (!app.requestSingleInstanceLock()) {
     watchMedia();
     registerShortcut();
   });
-  app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll();
+    server.stop();
+  });
   app.on('window-all-closed', () => app.quit());
 }

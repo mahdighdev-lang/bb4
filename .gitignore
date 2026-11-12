@@ -23,6 +23,12 @@ frontend/dist/
 island/dist/
 island/snapshots/
 
+# Built installer (rebuild with scripts\build-installer.ps1)
+backend/packaging/build/
+backend/packaging/dist/
+backend/packaging/build.log
+island/release/
+
 # Built launcher (rebuild with scripts\build-exe.ps1)
 /BB4.exe
 /BB4-Agents.exe

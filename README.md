@@ -16,6 +16,25 @@ coding agents instead of a local model:
 - Voice and speech use the models BB4 already downloaded (`.env` points at BB4's `data\models` folder).
 - It's the `agents-only` branch of a clone of the BB4 folder; the rest of this README describes BB4.
 
+## Installer (Windows): BB4 Agents for another PC
+
+`scripts\build-installer.ps1` builds `island\release\BB4 Agents Setup <version>.exe`. It has
+everything inside: the island, BB4's backend frozen into `bb4-server.exe` (Python and every
+package included, by PyInstaller), and the voice and speech models. The PC it goes on needs
+nothing else installed: no Python, no Node, no scripts.
+
+- **Installing:** double-click the setup, choose a folder (no admin rights needed), and BB4 Agents
+  starts. Start menu and desktop shortcuts are made; it's removed from Windows' Apps list.
+  Windows SmartScreen may warn once ("More info", then "Run anyway") because it isn't code-signed.
+- **What it does on start:** the island starts its own backend on port 8010 and closes it again
+  when you quit (and the backend closes itself if the island ever ends without quitting it).
+  Its data (database, settings, `island.log`, `server.log`) is in `%APPDATA%\bb4-agents-island`,
+  kept when it's uninstalled.
+- **Chat** still needs a coding agent signed in on that PC: Claude Code (`claude`, then `/login`)
+  or the Codex app. Everything else (music, lyrics, Focus, Tray, voice, BB) works without one.
+- **Building it** needs this folder set up (`backend\.venv` from BB4.bat, Node) and the voice
+  models; the script installs PyInstaller and electron-builder itself.
+
 # BB4
 
 Local-first personal AI desktop assistant for Windows. Runs as a local web app

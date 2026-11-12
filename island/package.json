@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win nsis"
   },
   "type": "module",
   "dependencies": {
@@ -24,10 +25,55 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "electron": "^45.2.1",
+    "electron-builder": "^26.18.0",
     "jsdom": "^30.1.2",
     "typescript": "^7.0.2",
     "vite": "^8.3.4",
     "vitest": "^5.0.3"
   },
-  "private": true
+  "private": true,
+  "build": {
+    "appId": "com.bb4.agents",
+    "productName": "BB4 Agents",
+    "executableName": "BB4 Agents",
+    "directories": {
+      "output": "release",
+      "buildResources": "../assets"
+    },
+    "files": [
+      "electron/**/*",
+      "!electron/**/*.test.mjs",
+      "dist/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend/packaging/dist/bb4-server",
+        "to": "bb4-server"
+      },
+      {
+        "from": "../backend/packaging/dist/models",
+        "to": "models"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "../assets/bb4.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "BB4 Agents",
+      "runAfterFinish": true,
+      "installerIcon": "../assets/bb4.ico",
+      "uninstallerIcon": "../assets/bb4.ico",
+      "deleteAppDataOnUninstall": false
+    }
+  }
 }
