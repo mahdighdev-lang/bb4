@@ -36,7 +36,7 @@ The repository is private, so cloning needs a GitHub account with access to it (
 
 ```bash
 brew install python node
-git clone -b macos https://github.com/zeronotzero/BB4-agents.git ~/BB4-Agents
+git clone -b macos https://github.com/mahdighdev-lang/bb4.git ~/BB4-Agents
 cd ~/BB4-Agents
 scripts/start-bb4.sh
 ```

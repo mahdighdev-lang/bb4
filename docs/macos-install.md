@@ -30,7 +30,7 @@ gh auth login
 ```
 
 ```bash
-gh repo clone zeronotzero/BB4-agents ~/BB4-Agents -- -b macos
+gh repo clone mahdighdev-lang/bb4 ~/BB4-Agents -- -b macos
 ```
 
 Later, to update: `cd ~/BB4-Agents && git pull`.
