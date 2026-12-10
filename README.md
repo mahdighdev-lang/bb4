@@ -341,8 +341,9 @@ Setup (once):
 
 ```powershell
 winget install Ollama.Ollama
-# keep models off C: (set before the first pull, then restart Ollama):
-[Environment]::SetEnvironmentVariable('OLLAMA_MODELS','D:\ollama-models','User')
+# optional: keep models on another drive (set before the first pull, then restart Ollama).
+# Replace X:\ollama-models with any folder you like:
+# [Environment]::SetEnvironmentVariable('OLLAMA_MODELS','X:\ollama-models','User')
 ollama pull qwen2.5:7b           # ~4.7 GB; the tested default (see ADR 0007)
 ollama pull llama3.2:3b          # optional: ~2 GB, faster but less accurate
 ```

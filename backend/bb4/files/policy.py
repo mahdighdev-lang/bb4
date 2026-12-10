@@ -80,7 +80,7 @@ def validate_grant_path(raw: str, data_dir: Path | None = None) -> Path:
         raise ValidationError("Network (UNC) paths are not supported")
     candidate = Path(text)
     if not candidate.is_absolute():
-        raise ValidationError("path must be absolute, e.g. D:\\Documents")
+        raise ValidationError("path must be absolute, e.g. C:\\Users\\you\\Documents")
     try:
         resolved = candidate.resolve(strict=True)
     except OSError:
