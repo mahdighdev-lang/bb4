@@ -1,0 +1,5 @@
+# Text files are stored with LF line endings, whatever system they are committed from:
+# a shell script stored with CRLF does not run on a Mac.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
