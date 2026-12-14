@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from bb4.media.base import Action, MediaState, SessionInfo, choose, track_id
+from bb4.media.base import Action, MediaState, SessionInfo, choose, image_type, track_id
 
 APPS = ("Spotify", "Music")
 NOTE = "On a Mac, BB4 can read Spotify and Music only; other players (a browser, VLC…) don't show here."
@@ -162,18 +162,6 @@ def cover_allowed(url: str | None, env: dict | None = None) -> bool:
         return False
     parts = urlsplit(url)
     return parts.scheme == "https" and (parts.hostname or "") in COVER_HOSTS and not parts.username
-
-
-def image_type(data: bytes) -> str | None:
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    if data.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp"
-    if data[4:12] in (b"ftypheic", b"ftypavif"):
-        return "image/heic" if data[8:12] == b"heic" else "image/avif"
-    return None
 
 
 def control_script(app: str, action: Action, position_ms: int | None = None) -> str | None:
