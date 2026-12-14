@@ -343,6 +343,13 @@ describe("Music", () => {
     expect(screen.getByRole("button", { name: "Open BB4 Island" })).toHaveTextContent("One More TimeDaft Punk");
   });
 
+  it("shows the empty cover instead of a broken picture when the artwork won't load", () => {
+    render(<Island />);
+    playSong(song());
+    fireEvent.error(screen.getByRole("img", { name: "Cover of One More Time" }));
+    expect(screen.queryByRole("img", { name: /Cover of/ })).toBeNull();
+  });
+
   it("opens straight on the Music page, with the song, its progress and the controls", async () => {
     const user = userEvent.setup();
     render(<Island />);
