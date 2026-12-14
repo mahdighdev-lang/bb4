@@ -45,6 +45,7 @@ const MESSAGES: Record<string, string> = {
   instrumental: "Instrumental",
   none: "No lyrics found for this song.",
   error: "Couldn't reach lrclib.net. Trying again with the next song.",
+  unplaced: "This app doesn't say where the song is, so the lyrics can't follow along.",
 };
 
 /** Previous, current and next line under the song on the Music page. */
@@ -62,7 +63,9 @@ export function LyricsPanel({ media }: { media: Media }) {
   } else if (media.lyrics == null) {
     body = <p className="lyrics-note">Looking for lyrics…</p>;
   } else if (!lines) {
-    body = <p className="lyrics-note">{MESSAGES[media.lyrics.kind] ?? ""}</p>;
+    // timed lyrics, but the app doesn't say where the song is
+    const kind = media.lyrics.kind === "synced" ? "unplaced" : media.lyrics.kind;
+    body = <p className="lyrics-note">{MESSAGES[kind] ?? ""}</p>;
   } else {
     const at = position == null ? -1 : lineAt(lines, position);
     const show = (line: LyricLine | undefined, role: string) => (

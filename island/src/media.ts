@@ -56,8 +56,11 @@ export function lineAt(lines: LyricLine[], positionMs: number): number {
   return found;
 }
 
-/** Timed lyrics to show for this song (only those can follow along). */
+/** Timed lyrics to show for this song (only those can follow along). Not when the app doesn't
+ *  say where the song is (Telegram and many other non-music apps): without a position no line can
+ *  be picked, and the pill would only sit wide and empty. */
 export function syncedLines(update: MediaUpdate): LyricLine[] | null {
+  if (update.state?.position_ms == null) return null;
   return update.lyrics?.kind === "synced" && update.lyrics.lines.length ? update.lyrics.lines : null;
 }
 

@@ -922,6 +922,13 @@ describe("Lyrics", () => {
     expect(island().style.width).toBe("400px");
   });
 
+  it("leave the pill small when the app doesn't say where the song is (Telegram)", async () => {
+    render(<Island />);
+    playSong(song({ app: "Telegram", app_name: "Telegram", position_ms: null, duration_ms: null }), { lyrics: LYRICS, lyricsOn: true });
+    await settle();
+    expect(island().style.width).toBe("190px");
+  });
+
   it("keep the line with an agent at work: its mark and the eyes on the left, its time at the end", async () => {
     agentsNow = agentsInfo("working");
     render(<Island />);
