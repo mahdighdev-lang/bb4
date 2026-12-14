@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from bb4.main import create_app
 from bb4.media.base import (
-    MediaState, SessionInfo, app_name, choose, position_now, track_id, worth_sending,
+    MediaState, SessionInfo, app_name, choose, image_type, position_now, track_id, worth_sending,
 )
 
 SPOTIFY = "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"
@@ -140,3 +140,14 @@ def test_controls(client):
         assert c.post("/api/media/control", json={"action": "explode"}).status_code == 422
         assert c.post("/api/media/control", json={"action": "play", "x": 1}).status_code == 422
     assert source.calls == [("next", None), ("seek", 5000)]
+
+
+def test_image_type_reads_the_bytes_not_the_label():
+    assert image_type(b"\x89PNG\r\n\x1a\n" + b"x" * 10) == "image/png"
+    assert image_type(b"\xff\xd8\xff\xe0" + b"x" * 10) == "image/jpeg"
+    assert image_type(b"RIFF\0\0\0\0WEBPVP8 ") == "image/webp"
+    assert image_type(b"GIF89a" + b"x" * 10) == "image/gif"
+    assert image_type(b"\0\0\0\x1cftypavif") == "image/avif"
+    assert image_type(b"\0\0\0\x1cftypheic") is None  # Chromium can't draw HEIC
+    assert image_type(b"<html>not a picture</html>") is None
+    assert image_type(b"") is None

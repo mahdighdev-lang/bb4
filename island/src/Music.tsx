@@ -16,8 +16,15 @@ function useTicking(on: boolean): number {
 
 export function Cover({ media, size }: { media: Media; size: number }) {
   const style = { width: size, height: size, borderRadius: Math.max(5, size * 0.16) };
-  if (media.cover) {
-    return <img className="cover" src={media.cover} alt={media.state ? `Cover of ${media.state.title}` : ""} style={style} />;
+  // A cover the browser can't draw (some apps hand over odd artwork) shows the empty cover
+  // instead of a broken image; a new cover gets its own try.
+  const [broken, setBroken] = useState<string | null>(null);
+  if (media.cover && media.cover !== broken) {
+    const cover = media.cover;
+    return (
+      <img className="cover" src={cover} alt={media.state ? `Cover of ${media.state.title}` : ""} style={style}
+        onError={() => setBroken(cover)} />
+    );
   }
   return (
     <span className="cover empty" style={style} aria-hidden="true">

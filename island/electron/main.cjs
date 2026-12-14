@@ -645,7 +645,9 @@ async function fetchCover() {
   try {
     const res = await net.fetch(bb4Url + '/api/media/cover', { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return null;
-    const type = res.headers.get('content-type') || 'image/jpeg';
+    // only a picture: anything else would show as a broken image on the pill
+    const type = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!type.startsWith('image/')) return null;
     return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`;
   } catch {
     return null;

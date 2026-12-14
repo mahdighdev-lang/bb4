@@ -46,6 +46,25 @@ def app_name(app: str) -> str:
     return name[:1].upper() + name[1:] if name else "Media"
 
 
+def image_type(data: bytes) -> str | None:
+    """The picture's type from its first bytes, for the formats the island can show; None for
+    anything else. Apps don't all label their artwork (browsers often give no type, or a wrong
+    one), so the bytes decide rather than the label."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:2] == b"BM":
+        return "image/bmp"
+    if data[4:12] == b"ftypavif":
+        return "image/avif"
+    return None
+
+
 def is_spotify(app: str) -> bool:
     return "spotify" in app.lower()
 

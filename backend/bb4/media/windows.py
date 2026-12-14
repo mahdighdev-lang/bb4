@@ -4,7 +4,7 @@
 import time
 
 from bb4.media.base import (
-    Action, MediaState, SessionInfo, app_name, choose, track_id,
+    Action, MediaState, SessionInfo, app_name, choose, image_type, track_id,
 )
 
 _PLAYING = 4  # GlobalSystemMediaTransportControlsSessionPlaybackStatus.PLAYING
@@ -88,8 +88,10 @@ class WindowsMediaSource:
             buffer = Buffer(size)
             filled = await stream.read_async(buffer, size, InputStreamOptions.READ_AHEAD)
             data = bytes(memoryview(filled))[: filled.length]
-            kind = stream.content_type or "image/jpeg"
         except Exception:
+            return None
+        kind = image_type(data)
+        if kind is None:  # not a picture the island can show: the empty cover instead
             return None
         self._cover = (state.track_id, data, kind)
         return data, kind
