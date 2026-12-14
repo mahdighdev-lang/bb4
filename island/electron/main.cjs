@@ -4,7 +4,7 @@
 // The window is created once at the island's largest size and never resized: only the shape
 // drawn inside it changes, so Windows never has to repaint a resizing window mid-animation.
 // Its empty, transparent parts let clicks through to whatever is underneath.
-const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, net, screen, session } = require('electron');
+const { app, BrowserWindow, desktopCapturer, globalShortcut, ipcMain, nativeImage, net, screen, session } = require('electron');
 const path = require('node:path');
 const fullscreen = require('./fullscreen.cjs');
 const glass = require('./glass.cjs');
@@ -553,7 +553,11 @@ async function fetchCover() {
     // only a picture: anything else would show as a broken image on the pill
     const type = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
     if (!type.startsWith('image/')) return null;
-    return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`;
+    const bytes = Buffer.from(await res.arrayBuffer());
+    // PNG and JPEG (nearly every cover) are decoded here first: one that won't decode, such as
+    // a picture cut short, would only show as a broken image
+    if ((type === 'image/png' || type === 'image/jpeg') && nativeImage.createFromBuffer(bytes).isEmpty()) return null;
+    return `data:${type};base64,${bytes.toString('base64')}`;
   } catch {
     return null;
   }
