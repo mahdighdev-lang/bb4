@@ -85,10 +85,18 @@ class WindowsMediaSource:
             size = int(stream.size)
             if not 0 < size <= 5_000_000:
                 return None
-            buffer = Buffer(size)
-            filled = await stream.read_async(buffer, size, InputStreamOptions.READ_AHEAD)
-            data = bytes(memoryview(filled))[: filled.length]
+            # one read can stop short (browsers hand their artwork over in pieces): read until
+            # all of it is in, and give up on a picture that ends early rather than show half
+            data = b""
+            while len(data) < size:
+                want = size - len(data)
+                filled = await stream.read_async(Buffer(want), want, InputStreamOptions.READ_AHEAD)
+                if not filled.length:
+                    break
+                data += bytes(memoryview(filled))[: filled.length]
         except Exception:
+            return None
+        if len(data) != size:
             return None
         kind = image_type(data)
         if kind is None:  # not a picture the island can show: the empty cover instead
