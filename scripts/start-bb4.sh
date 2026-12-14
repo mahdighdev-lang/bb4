@@ -141,6 +141,18 @@ if [ "$ISLAND" = 1 ]; then
   fi
 fi
 
+# After an update (git pull) the island's page is rebuilt when its source is newer than the build:
+# Electron shows the build, never the source, so without this an update wouldn't show.
+BUILT="$ROOT/island/dist/index.html"
+if [ "$ISLAND" = 1 ] && [ -f "$BUILT" ] && command -v npm >/dev/null 2>&1; then
+  if [ -n "$(cd "$ROOT/island" && find src index.html package.json package-lock.json vite.config.* tsconfig*.json \
+      -type f -newer "$BUILT" 2>/dev/null | head -1)" ]; then
+    say "The island changed since it was last built: rebuilding it..."
+    (cd "$ROOT/island" && npm install --no-audit --no-fund && npm run build) \
+      || warn "Rebuilding the island failed; it shows its previous version."
+  fi
+fi
+
 # The calendar on the island's Home page (Windows also gets its media packages from this extra;
 # on a Mac, what's playing needs nothing extra: it asks Spotify and Music through osascript).
 if [ "$ISLAND" = 1 ] && ! "$PY" -c "import recurring_ical_events" 2>/dev/null; then
