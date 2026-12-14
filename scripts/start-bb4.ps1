@@ -98,6 +98,24 @@ if ($island -and -not ((Test-Path $electron) -and (Test-Path "$root\island\dist\
     }
 }
 
+# After an update (git pull) the island's page is rebuilt when its source is newer than the build:
+# Electron shows the build, never the source, so without this an update wouldn't show.
+$built = "$root\island\dist\index.html"
+if ($island -and (Test-Path $built) -and (Get-Command npm -ErrorAction SilentlyContinue)) {
+    $builtAt = (Get-Item $built).LastWriteTimeUtc
+    $sources = @(Get-ChildItem "$root\island\src" -Recurse -File -ErrorAction SilentlyContinue) +
+        @(Get-ChildItem "$root\island\*" -File -Include 'index.html', 'package.json', 'package-lock.json', 'vite.config.*', 'tsconfig*.json' -ErrorAction SilentlyContinue)
+    if ($sources | Where-Object { $_.LastWriteTimeUtc -gt $builtAt } | Select-Object -First 1) {
+        Say "The island changed since it was last built: rebuilding it..."
+        Push-Location "$root\island"
+        try {
+            & npm install --no-audit --no-fund
+            if ($LASTEXITCODE -eq 0) { & npm run build }
+            if ($LASTEXITCODE -ne 0) { Warn "Rebuilding the island failed; it shows its previous version." }
+        } finally { Pop-Location }
+    }
+}
+
 # The island's music view reads Windows' media controls through small Python packages.
 if ($island) {
     & $py -c "import winrt.windows.media.control, winrt.windows.devices.radios, recurring_ical_events" 2>$null
