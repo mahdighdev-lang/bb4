@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LYRIC_LEAD_MS, type MediaState, formatTime, lineAt, optimistic, positionAt } from "./media";
+import { LYRIC_LEAD_MS, type MediaState, formatTime, lineAt, optimistic, positionAt, syncedLines } from "./media";
 
 const T = 1_800_000_000_000; // ms
 const s: MediaState = {
@@ -13,6 +13,12 @@ describe("media", () => {
     expect(positionAt({ ...s, playing: false }, T + 2500)).toBe(10_000);
     expect(positionAt(s, T + 999_999)).toBe(200_000);
     expect(positionAt({ ...s, position_ms: null }, T)).toBeNull();
+  });
+
+  it("has no timed lyrics to follow when the app doesn't say where the song is (Telegram)", () => {
+    const lyrics = { kind: "synced" as const, lines: [{ t: 0, text: "la" }] };
+    expect(syncedLines({ state: s, cover: null, lyrics })).toEqual(lyrics.lines);
+    expect(syncedLines({ state: { ...s, position_ms: null, duration_ms: null }, cover: null, lyrics })).toBeNull();
   });
 
   it("formats times like a player", () => {
